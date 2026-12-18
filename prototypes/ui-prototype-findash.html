@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>manager-mcp — FinDash Desktop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-app: #F6F8FC;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F1F4FA;
+      --bg-sidebar: #1E2235;
+      --bg-sidebar-hover: rgba(255, 255, 255, 0.06);
+      --bg-tooltip: #1E2235;
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-muted: #9CA3AF;
+      --border: #E5E7EB;
+      --border-strong: #D1D5DB;
+      --accent: #2E64F6;
+      --accent-bright: #3B71FE;
+      --accent-soft: rgba(46, 100, 246, 0.10);
+      --green: #10B981;
+      --green-soft: rgba(16, 185, 129, 0.12);
+      --amber: #F59E0B;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --red: #EF4444;
+      --red-soft: rgba(239, 68, 68, 0.12);
+      --shadow-card: 0 2px 12px rgba(17, 24, 39, 0.04);
+      --shadow-float: 0 12px 32px rgba(17, 24, 39, 0.14);
+      --radius-card: 16px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --font-sans: 'Inter', 'Segoe UI Variable', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    html.dark {
+      --bg-app: #131624;
+      --bg-card: #1C2033;
+      --bg-subtle: #242942;
+      --bg-sidebar: #171A2B;
+      --bg-sidebar-hover: rgba(255, 255, 255, 0.06);
+      --bg-tooltip: #0F121E;
+      --text-primary: #F3F4F6;
+      --text-secondary: #9CA3AF;
+      --text-muted: #6B7280;
+      --border: #2A304A;
+      --border-strong: #374063;
+      --accent: #3B71FE;
+      --accent-bright: #5B89FF;
+      --accent-soft: rgba(59, 113, 254, 0.16);
+      --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.22);
+      --shadow-float: 0 16px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    input, textarea, pre, code, .selectable { user-select: text; -webkit-user-select: text; }
+    button, select, input, textarea { font-family: inherit; color: inherit; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.35); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.55); }
+
+    .app-shell { display: flex; width: 100vw; height: 100vh; overflow: hidden; }
+
+    /* SIDEBAR AZUL-MARINHO (#1E2235) */
+    .sidebar {
+      width: 232px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      color: #E5E7EB;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px 18px;
+      border-right: 1px solid rgba(255, 255, 255, 0.05);
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 10px 16px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .brand-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; }
+    .brand-title span { color: #3B71FE; }
+    .daemon-pill { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9CA3AF; padding: 4px 10px 0; font-family: var(--font-mono); }
+    .dot-online { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22); flex-shrink: 0; }
+
+    .nav-section-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6B7280; padding: 14px 12px 6px; }
+    .nav-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 2px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: #9CA3AF;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-btn:hover { background: var(--bg-sidebar-hover); color: #F3F4F6; }
+    .nav-btn.active { background: rgba(59, 113, 254, 0.14); color: #FFFFFF; font-weight: 600; }
+    .nav-btn.active svg { color: #60A5FA; }
+    .nav-btn.active::before {
+      content: ''; position: absolute; left: -14px; top: 8px; bottom: 8px;
+      width: 4px; border-radius: 0 4px 4px 0; background: #3B71FE;
+    }
+
+    .theme-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 12px; border-radius: 10px; color: #9CA3AF; font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: background 0.15s, color 0.15s;
+    }
+    .theme-row:hover { background: var(--bg-sidebar-hover); color: #F3F4F6; }
+
+    /* ÁREA PRINCIPAL */
+    .main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .topbar { height: 68px; flex-shrink: 0; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--bg-app); }
+    .page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+    .search-wrap { position: relative; width: 260px; }
+    .search-input {
+      width: 100%; height: 38px; padding: 0 14px 0 36px; border-radius: 99px;
+      border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary);
+      font-size: 12.5px; outline: none; box-shadow: var(--shadow-card); transition: border-color 0.15s;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+    .search-dropdown {
+      position: absolute; top: 44px; left: 0; right: 0; background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-float);
+      padding: 6px; z-index: 60; max-height: 280px; overflow-y: auto; display: none;
+    }
+    .search-dropdown.open { display: block; }
+
+    .icon-circle-btn {
+      position: relative; width: 38px; height: 38px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--bg-card);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; color: var(--text-secondary); box-shadow: var(--shadow-card);
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .icon-circle-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .badge-red {
+      position: absolute; top: -2px; right: -2px; min-width: 18px; height: 18px; border-radius: 99px;
+      background: var(--red); color: #FFF; font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; border: 2px solid var(--bg-app);
+    }
+
+    .gateway-chip {
+      height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--border);
+      background: var(--bg-card); display: flex; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: 600; box-shadow: var(--shadow-card); cursor: pointer;
+    }
+    .gateway-chip:hover { border-color: var(--accent); }
+
+    .content-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 28px 28px; }
+
+    /* COMPONENTES COMUNS */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+      padding: 18px 20px; transition: background-color 0.2s, border-color 0.2s;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-primary); font-size: 12.5px; font-weight: 500;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; font-weight: 600; }
+    .btn-primary:hover { background: #2354D8; border-color: #2354D8; color: #FFFFFF; }
+    .btn-danger { color: var(--red); border-color: rgba(239, 68, 68, 0.35); }
+    .btn-danger:hover { background: var(--red-soft); border-color: var(--red); color: var(--red); }
+    .btn-sm { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 7px; }
+
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+    .badge-green { background: var(--green-soft); color: var(--green); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); }
+    .badge-red { background: var(--red-soft); color: var(--red); }
+    .badge-blue { background: var(--accent-soft); color: var(--accent); }
+    .badge-gray { background: var(--bg-subtle); color: var(--text-secondary); }
+
+    .switch {
+      position: relative; width: 38px; height: 21px; border-radius: 99px;
+      background: #4B5563; border: none; cursor: pointer; flex-shrink: 0;
+      transition: background 0.18s; padding: 0;
+    }
+    .switch::after {
+      content: ''; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px;
+      border-radius: 50%; background: #FFFFFF; transition: transform 0.18s;
+    }
+    .switch.on { background: var(--accent); }
+    .switch.on::after { transform: translateX(17px); }
+
+    .input-field {
+      width: 100%; height: 36px; padding: 0 12px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--bg-subtle);
+      color: var(--text-primary); font-size: 12.5px; outline: none;
+    }
+    .input-field:focus { border-color: var(--accent); background: var(--bg-card); }
+    .mono { font-family: var(--font-mono); }
+
+    .tabs-bar { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 8px 14px; border: none; border-bottom: 2px solid transparent;
+      background: transparent; color: var(--text-secondary); font-size: 12.5px; font-weight: 500;
+      cursor: pointer; transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text-primary); }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+    /* DASHBOARD GRID */
+    .dash-grid { display: grid; grid-template-columns: minmax(0, 68%) minmax(280px, 32%); gap: 20px; align-items: start; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: 10px;
+    }
+    .kpi-card.primary {
+      background: linear-gradient(135deg, #2E64F6 0%, #3B71FE 100%);
+      border-color: transparent; color: #FFFFFF; box-shadow: 0 10px 24px rgba(46, 100, 246, 0.28);
+    }
+    .kpi-icon {
+      width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      background: var(--bg-subtle); color: var(--accent);
+    }
+    .kpi-card.primary .kpi-icon { background: rgba(255, 255, 255, 0.2); color: #FFFFFF; }
+    .kpi-label { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+    .kpi-card.primary .kpi-label { color: rgba(255, 255, 255, 0.85); }
+    .kpi-value { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+
+    .chart-box { position: relative; width: 100%; }
+    .svg-tooltip {
+      position: absolute; pointer-events: none; background: var(--bg-tooltip); color: #FFFFFF;
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25); transform: translate(-50%, -115%);
+      white-space: nowrap; opacity: 0; transition: opacity 0.12s; z-index: 10;
+    }
+    .svg-tooltip.show { opacity: 1; }
+
+    .prog-track { width: 100%; height: 6px; border-radius: 99px; background: var(--bg-subtle); overflow: hidden; margin-top: 6px; }
+    .prog-fill { height: 100%; border-radius: 99px; background: var(--accent); transition: width 0.3s ease; }
+
+    .split-2 { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .list-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-radius: 10px; cursor: pointer;
+      border: 1px solid transparent; transition: background 0.15s, border-color 0.15s;
+    }
+    .list-item:hover { background: var(--bg-subtle); }
+    .list-item.active { background: var(--accent-soft); border-color: rgba(46, 100, 246, 0.3); }
+
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.data-table th {
+      text-align: left; padding: 10px 12px; color: var(--text-secondary);
+      font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--border);
+    }
+    table.data-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    table.data-table tr.clickable:hover td { background: var(--bg-subtle); cursor: pointer; }
+
+    .popover {
+      position: fixed; top: 62px; right: 28px; width: 320px; background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-float);
+      padding: 14px; z-index: 80; display: none;
+    }
+    .popover.open { display: block; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 18, 30, 0.58);
+      backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 620px; background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-float); overflow: hidden;
+    }
+
+    .choice-card {
+      padding: 12px; border-radius: 12px; border: 1.5px solid var(--border);
+      background: var(--bg-subtle); text-align: left; cursor: pointer; transition: all 0.15s;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .choice-card.active { border-color: var(--accent); background: var(--accent-soft); }
+
+    .toast-wrap { position: fixed; bottom: 20px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 120; pointer-events: none; }
+    .toast {
+      background: var(--bg-tooltip); color: #FFFFFF; padding: 10px 14px; border-radius: 10px;
+      font-size: 12.5px; font-weight: 500; box-shadow: var(--shadow-float);
+      display: flex; align-items: center; gap: 8px; animation: fadeUp 0.18s ease-out;
+    }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    @media (max-width: 1100px) {
+      .dash-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .split-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .sidebar { width: 68px; padding: 16px 8px; }
+      .brand-title, .daemon-pill, .nav-section-label, .nav-btn span, .theme-row span { display: none; }
+      .nav-btn { justify-content: center; padding: 10px; }
+      .topbar { padding: 0 16px; }
+      .search-wrap { width: 170px; }
+      .content-scroll { padding: 4px 16px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR FIXA (232px — AZUL-MARINHO #1E2235) -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div>
+            <div class="brand-title">manager<span>MCP</span></div>
+            <div class="daemon-pill">
+              <span class="dot-online"></span>
+              <span id="sidebar-daemon-addr">127.0.0.1:3848 • 18.4 MB</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="nav-section-label">GERENCIAR</div>
+        <button class="nav-btn active" data-nav="dashboard" onclick="go('dashboard')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-btn" data-nav="servers" onclick="go('servers')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><circle cx="6" cy="7" r="1" fill="currentColor"/><circle cx="6" cy="17" r="1" fill="currentColor"/></svg>
+          <span>Servidores</span>
+        </button>
+        <button class="nav-btn" data-nav="profiles" onclick="go('profiles')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Perfis</span>
+        </button>
+        <button class="nav-btn" data-nav="playground" onclick="go('playground')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span>Playground</span>
+        </button>
+        <button class="nav-btn" data-nav="logs" onclick="go('logs')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+          <span>Logs e Sessões</span>
+        </button>
+        <button class="nav-btn" onclick="openAddServerModal('ai')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/></svg>
+          <span>Adicionar Servidor</span>
+        </button>
+
+        <div class="nav-section-label">OUTROS</div>
+        <div class="theme-row" onclick="toggleTheme()">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span>Tema Escuro</span>
+          </div>
+          <button id="sidebar-theme-switch" class="switch" aria-label="Alternar Tema Escuro"></button>
+        </div>
+        <button class="nav-btn" data-nav="settings" onclick="go('settings')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Runtimes & Ajustes</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <div class="main-area">
+      <header class="topbar">
+        <h1 id="topbar-title" class="page-title">Dashboard</h1>
+        <div class="topbar-right">
+          <div class="search-wrap">
+            <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="global-search" class="search-input" type="text" placeholder="Pesquisar... Ctrl+K" oninput="onSearch(this.value)" onfocus="onSearch(this.value)" />
+            <div id="search-dropdown" class="search-dropdown"></div>
+          </div>
+
+          <button class="icon-circle-btn" onclick="toggleAlertsPopover(event)" title="Alertas e Sessões">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="badge-red">2</span>
+          </button>
+
+          <div class="gateway-chip" onclick="go('logs')" title="Gateway MCP Online">
+            <span class="dot-online"></span>
+            <span id="topbar-gw-label">Gateway :3847</span>
+          </div>
+
+          <button class="btn btn-sm" onclick="toggleTrayPopover(event)" title="Menu da Bandeja do Sistema">▴ Bandeja</button>
+        </div>
+      </header>
+
+      <main id="content" class="content-scroll"></main>
+    </div>
+  </div>
+
+  <!-- POPOVER DE ALERTAS -->
+  <div id="alerts-popover" class="popover" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong style="font-size:13px;">Alertas & Sessões Ativas</strong>
+      <span class="badge badge-blue">2 avisos</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+      <div style="padding:9px;border-radius:10px;background:var(--amber-soft);color:var(--amber);">
+        <strong>Runtime ausente:</strong> <span class="mono">uvx</span> não encontrado no PATH.
+      </div>
+      <div style="padding:9px;border-radius:10px;background:var(--bg-subtle);">
+        <strong>2 clientes conectados:</strong> <span class="mono">dev</span> (Cursor) e <span class="mono">analise</span> (Claude).
+      </div>
+    </div>
+  </div>
+
+  <!-- POPOVER BANDEJA DO SISTEMA (SYSTEM TRAY) -->
+  <div id="tray-popover" class="popover" style="width:270px;" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:8px;">
+      <strong>Bandeja do Sistema</strong>
+      <span class="badge badge-green mono">18.4 MB · 0.2% CPU</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:4px;">
+      <button class="list-item" style="width:100%;background:none;text-align:left;" onclick="closePopovers();toast('Painel restaurado em primeiro plano')">Restaurar Painel</button>
+      <button class="list-item" style="width:100%;background:none;text-align:left;" onclick="closePopovers();restartDaemonSim()">↻ Reiniciar Servidores Ativos</button>
+      <button class="list-item" style="width:100%;background:none;text-align:left;" onclick="closePopovers();toast('Janela minimizada para a bandeja')">Minimizar para Bandeja</button>
+      <button class="list-item" style="width:100%;background:none;text-align:left;color:var(--red);" onclick="closePopovers();toast('Daemon encerrado graciosamente (simulação)')">Encerrar Daemon</button>
+    </div>
+  </div>
+
+  <!-- MODAL UNIFICADO: ADICIONAR SERVIDOR (3 CAMINHOS: IA / JSON / MANUAL) -->
+  <div id="modal-add-server" class="modal-backdrop" onclick="if(event.target===this) closeModals()">
+    <div class="modal-box">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:15px;">Adicionar Servidor MCP</strong>
+        <button class="btn btn-sm" onclick="closeModals()">✕</button>
+      </div>
+
+      <!-- 3 Choice Cards -->
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px 20px;border-bottom:1px solid var(--border);background:var(--bg-subtle);">
+        <button type="button" id="add-tab-ai" class="choice-card active" onclick="setAddMode('ai')">
+          <strong style="font-size:12.5px;color:var(--accent);">⚡ Página / GitHub (IA)</strong>
+          <span style="font-size:12px;color:var(--text-secondary);">Cole a URL e a IA extrai o servidor</span>
+        </button>
+        <button type="button" id="add-tab-json" class="choice-card" onclick="setAddMode('json')">
+          <strong style="font-size:12.5px;color:var(--accent);">📋 Colagem de JSON</strong>
+          <span style="font-size:12px;color:var(--text-secondary);">Cole snippets ou arquivo .json</span>
+        </button>
+        <button type="button" id="add-tab-manual" class="choice-card" onclick="setAddMode('manual')">
+          <strong style="font-size:12.5px;color:var(--accent);">✏️ Cadastro Manual</strong>
+          <span style="font-size:12px;color:var(--text-secondary);">Formulário ↔ JSON sincronizado</span>
+        </button>
+      </div>
+
+      <!-- Mode 1: AI Page -->
+      <div id="add-body-ai" style="padding:16px 20px;display:flex;flex-direction:column;gap:12px;">
+        <label>
+          <span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">URL do Repositório GitHub ou Página</span>
+          <div style="display:flex;gap:8px;">
+            <input id="ai-url" class="input-field mono" value="https://github.com/modelcontextprotocol/servers/tree/main/src/postgres" />
+            <button class="btn btn-primary" style="flex-shrink:0;" onclick="analyzeAiPage()">Analisar com IA</button>
+          </div>
+        </label>
+        <div id="ai-result" style="display:none;padding:12px;border-radius:12px;background:var(--bg-subtle);border:1px solid var(--border);flex-direction:column;gap:10px;">
+          <div style="font-size:12px;font-weight:600;color:var(--green);">✓ Configuração extraída pela IA (revise antes de instalar):</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <input id="ai-name" class="input-field mono" value="postgres-erp" />
+            <input id="ai-transport" class="input-field mono" value="stdio" />
+          </div>
+          <input id="ai-cmd" class="input-field mono" value="npx -y @modelcontextprotocol/server-postgres" />
+          <input id="ai-env" class="input-field mono" value="POSTGRES_CONNECTION_STRING=postgresql://..." />
+          <div style="display:flex;justify-content:flex-end;">
+            <button class="btn btn-primary" onclick="installAiServer()">Instalar Servidor</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode 2: Paste JSON -->
+      <div id="add-body-json" style="padding:16px 20px;display:none;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <span style="font-size:12px;color:var(--text-secondary);">Suporta <span class="mono">mcpServers</span>, <span class="mono">serverUrl</span>, cercas Markdown ou arquivo:</span>
+          <label class="btn btn-sm" style="cursor:pointer;">
+            Selecionar arquivo…
+            <input type="file" accept=".json,.md,.txt" style="display:none;" onchange="loadImportFile(event)" />
+          </label>
+        </div>
+        <textarea id="imp-text" rows="6" class="input-field mono" style="height:auto;padding:10px;" placeholder='{ "mcpServers": { "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"] } } }' oninput="previewImport()"></textarea>
+        <div id="imp-preview" style="padding:9px 12px;border-radius:9px;background:var(--bg-subtle);font-size:12px;color:var(--text-secondary);">Preview: aguardando JSON válido…</div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn" onclick="closeModals()">Cancelar</button>
+          <button class="btn btn-primary" onclick="confirmImport()">Importar Servidores</button>
+        </div>
+      </div>
+
+      <!-- Mode 3: Manual (Form <-> JSON Sync) -->
+      <div id="add-body-manual" style="padding:16px 20px;display:none;flex-direction:column;gap:12px;">
+        <div class="tabs-bar" style="margin-bottom:4px;">
+          <button id="ms-tab-form" class="tab-btn active" onclick="setNewServerTab('form')">Formulário</button>
+          <button id="ms-tab-json" class="tab-btn" onclick="setNewServerTab('json')">JSON Sincronizado</button>
+        </div>
+        <div id="ms-pane-form" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <label><span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">Nome</span>
+              <input id="ns-name" class="input-field mono" value="postgres-erp" oninput="syncServerJson()" />
+            </label>
+            <label><span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">Transporte</span>
+              <select id="ns-transport" class="input-field" onchange="syncServerJson()">
+                <option value="stdio">stdio</option>
+                <option value="streamable-http">streamable-http</option>
+                <option value="sse">sse</option>
+              </select>
+            </label>
+          </div>
+          <label><span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">Comando / URL</span>
+            <input id="ns-cmd" class="input-field mono" value="npx -y @modelcontextprotocol/server-postgres" oninput="syncServerJson()" />
+          </label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <label><span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">Env / Headers (CHAVE=VALOR)</span>
+              <input id="ns-env" class="input-field mono" placeholder="API_KEY=..." />
+            </label>
+            <label><span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">Descrição</span>
+              <input id="ns-desc" class="input-field" placeholder="ex: Banco de dados ERP" />
+            </label>
+          </div>
+        </div>
+        <div id="ms-pane-json" style="display:none;">
+          <textarea id="ns-json" rows="6" class="input-field mono" style="height:auto;padding:10px;"></textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn" onclick="closeModals()">Cancelar</button>
+          <button class="btn btn-primary" onclick="saveNewServer()">Salvar Servidor</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVO PERFIL -->
+  <div id="modal-profile" class="modal-backdrop" onclick="if(event.target===this) closeModals()">
+    <div class="modal-box" style="max-width:440px;">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:15px;">Novo Perfil de Acesso</strong>
+        <button class="btn btn-sm" onclick="closeModals()">✕</button>
+      </div>
+      <div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px;">
+        <label><span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">Nome do Perfil (slug)</span>
+          <input id="np-name" class="input-field mono" placeholder="ex: qa-auditoria" />
+        </label>
+        <label><span style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">Descrição</span>
+          <input id="np-desc" class="input-field" placeholder="Para qual agente ou fluxo este perfil serve" />
+        </label>
+      </div>
+      <div style="padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;background:var(--bg-subtle);">
+        <button class="btn" onclick="closeModals()">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmNewProfile()">Criar Perfil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <script>
+    const state = {
+      route: 'dashboard',
+      dark: false,
+      dashPeriod: '7d',
+      dashBottomMode: 'bars',
+      selectedServer: 'sqlserver',
+      selectedInstance: 'banco-a',
+      serverFilterText: '',
+      serverFilterStatus: 'all',
+      serverTab: 'config', // config | ts | caps | profiles | json
+      capSubTab: 'tools', // tools | resources | prompts
+      expandedServers: { sqlserver: true },
+      profilesMode: 'split', // split | matrix
+      selectedProfile: 'dev',
+      snippetMode: 'http',
+      pgProfile: 'analise',
+      pgSearch: '',
+      pgCode: '// Orquestração multi-instância via Code Mode\nconst fin = await sqlserver.with("banco-a").query({ sql: "SELECT COUNT(*) AS total FROM dbo.clientes" });\nconst dw  = await sqlserver.with("banco-b").query({ sql: "SELECT COUNT(*) AS total FROM dw.dim_clientes" });\nconsole.log("Financeiro:", fin.rows[0].total, "| DW:", dw.rows[0].total);\nreturn { bancoA: fin.rows[0].total, bancoB: dw.rows[0].total, divergencia: fin.rows[0].total - dw.rows[0].total };',
+      pgResultTab: 'json',
+      pgOutput: null,
+      ssePaused: false,
+      logFilterProfile: '',
+      logFilterServer: '',
+      logFilterType: '',
+      logFilterStatus: '',
+      expandedLogId: null,
+      settings: {
+        gatewayPort: 3847,
+        adminPort: 3848,
+        lazyMinutes: 15,
+        logRetention: 30,
+        sandboxScriptSec: 60,
+        sandboxToolSec: 30,
+        sandboxMemMb: 64,
+        sandboxMaxCalls: 50,
+        autostart: true,
+        trayOnClose: true,
+        autoBackoff: true
+      },
+      servers: [
+        {
+          name: 'sqlserver',
+          enabled: true,
+          transport: 'stdio',
+          baseCmd: 'npx -y @company/mcp-sqlserver',
+          sourceUrl: 'https://github.com/company/mcp-sqlserver',
+          desc: 'Consultas e auditoria em SQL Server',
+          baseEnv: { LOG_LEVEL: 'info', TRUST_CERT: 'true' },
+          tools: [
+            { name: 'query', sig: 'query(args: { sql: string }): Promise<{ rows: any[] }>', desc: 'Executa consulta SQL somente-leitura.' },
+            { name: 'list_tables', sig: 'list_tables(args?: { schema?: string }): Promise<string[]>', desc: 'Lista tabelas e views do schema.' },
+            { name: 'describe_table', sig: 'describe_table(args: { table: string }): Promise<Column[]>', desc: 'Retorna colunas, tipos e índices.' }
+          ],
+          resources: [{ name: 'schema://dbo', uri: 'sql://dbo/tables', mime: 'application/json' }],
+          prompts: [{ name: 'explain_query', args: 'sql (obrigatório)' }],
+          instances: [
+            { name: 'banco-a', status: 'active', policy: 'always-on', pid: 14202, desc: 'Financeiro — Leitura', overrides: { DB_HOST: '10.0.1.24', DB_NAME: 'ERP_FINANCEIRO' }, lastError: '' },
+            { name: 'banco-b', status: 'idle', policy: 'lazy', pid: null, desc: 'Analytics — Data Warehouse', overrides: { DB_HOST: '10.0.1.48', DB_NAME: 'DW_ANALYTICS' }, lastError: '' }
+          ]
+        },
+        {
+          name: 'filesystem',
+          enabled: true,
+          transport: 'stdio',
+          baseCmd: 'npx -y @modelcontextprotocol/server-filesystem C:\\Projetos',
+          sourceUrl: 'https://github.com/modelcontextprotocol/servers',
+          desc: 'Leitura e escrita local em C:\\Projetos',
+          baseEnv: { NODE_ENV: 'production' },
+          tools: [
+            { name: 'read_file', sig: 'read_file(args: { path: string }): Promise<string>', desc: 'Lê conteúdo de um arquivo.' },
+            { name: 'write_file', sig: 'write_file(args: { path: string; content: string }): Promise<void>', desc: 'Escreve conteúdo em arquivo.' },
+            { name: 'list_directory', sig: 'list_directory(args: { path: string }): Promise<{ entries: string[] }>', desc: 'Lista arquivos de um diretório.' }
+          ],
+          resources: [{ name: 'file://workspace', uri: 'file:///C:/Projetos', mime: 'inode/directory' }],
+          prompts: [],
+          instances: [
+            { name: 'default', status: 'active', policy: 'lazy', pid: 18410, desc: 'Workspace local C:\\Projetos', overrides: {}, lastError: '' }
+          ]
+        },
+        {
+          name: 'github',
+          enabled: true,
+          transport: 'streamable-http',
+          baseCmd: 'https://api.githubcopilot.com/mcp',
+          sourceUrl: 'https://github.com/github/github-mcp-server',
+          desc: 'Issues, PRs e código via GitHub MCP',
+          baseEnv: { AUTHORIZATION: 'Bearer ***' },
+          tools: [
+            { name: 'list_issues', sig: 'list_issues(args: { repo: string; state?: "open"|"closed" }): Promise<Issue[]>', desc: 'Lista issues do repositório.' },
+            { name: 'get_pr', sig: 'get_pr(args: { repo: string; number: number }): Promise<PullRequest>', desc: 'Obtém detalhes de um Pull Request.' }
+          ],
+          resources: [],
+          prompts: [{ name: 'review_pr', args: 'repo, number' }],
+          instances: [
+            { name: 'default', status: 'error', policy: 'lazy', pid: null, desc: 'Endpoint GitHub MCP', overrides: {}, lastError: '401 Unauthorized: token pessoal expirado em 16/12/2026.' }
+          ]
+        }
+      ],
+      profiles: [
+        { name: 'dev', desc: 'Desenvolvimento diário com banco financeiro e arquivos locais.', sessions: 1, governance: 'disabled', bindings: ['sqlserver/banco-a', 'filesystem/default'] },
+        { name: 'analise', desc: 'Análise cruzada entre Financeiro, Data Warehouse e GitHub.', sessions: 1, governance: 'readonly', bindings: ['sqlserver/banco-a', 'sqlserver/banco-b', 'github/default'] },
+        { name: 'admin-agente', desc: 'Agente autônomo de diagnóstico e administração do Gateway.', sessions: 0, governance: 'admin', bindings: ['sqlserver/banco-a', 'sqlserver/banco-b', 'filesystem/default', 'github/default'] }
+      ],
+      sessions: [
+        { clientId: 'cursor-ide-8f2a', profile: 'dev', since: '07:12', uptime: '1h 02m' },
+        { clientId: 'claude-desktop-3c19', profile: 'analise', since: '07:54', uptime: '20m' }
+      ],
+      logs: [
+        { id: 1, time: '08:11:42', type: 'code_exec', profile: 'dev', server: 'sqlserver/banco-a', summary: 'Orquestração: contagem de clientes + arquivos', ms: 48, status: 'success', script: 'await sqlserver.with("banco-a").query({ sql: "SELECT COUNT(*) FROM clientes" })', response: '{ "total": 12480 }', traces: ['sqlserver/banco-a.query (34ms)', 'filesystem/default.list_directory (14ms)'] },
+        { id: 2, time: '08:09:15', type: 'tool_call', profile: 'analise', server: 'github/default', summary: 'list_issues repo="manager-mcp"', ms: 312, status: 'error', script: 'await github.list_issues({ repo: "manager-mcp" })', response: '{ "error": "401 Unauthorized" }', traces: ['github/default.list_issues (312ms)'] },
+        { id: 3, time: '08:05:01', type: 'self_admin', profile: 'admin-agente', server: 'manager_mcp', summary: 'get_system_status()', ms: 3, status: 'success', script: 'await manager_mcp.get_system_status()', response: '{ "status": "online", "activeInstances": 2 }', traces: [] },
+        { id: 4, time: '07:58:20', type: 'process', profile: '-', server: 'sqlserver/banco-b', summary: 'Instância hibernada após 15m de ociosidade', ms: 0, status: 'success', script: '-', response: '{ "reason": "lazy_timeout" }', traces: [] },
+        { id: 5, time: '07:54:02', type: 'connection', profile: 'analise', server: 'gateway:3847', summary: 'Cliente claude-desktop-3c19 conectado', ms: 5, status: 'success', script: '-', response: '{ "transport": "streamable-http" }', traces: [] }
+      ],
+      runtimes: [
+        { name: 'node', ver: 'v22.11.0', ok: true, path: 'C:\\Program Files\\nodejs\\node.exe' },
+        { name: 'npx', ver: 'v10.8.2', ok: true, path: 'C:\\Program Files\\nodejs\\npx.cmd' },
+        { name: 'python', ver: '3.12.7', ok: true, path: 'C:\\Python312\\python.exe' },
+        { name: 'uvx', ver: 'Ausente', ok: false, path: 'Não encontrado no PATH — instale com: winget install astral-sh.uv' },
+        { name: 'docker', ver: '27.3.1', ok: true, path: 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe' }
+      ]
+    };
+
+    const titles = {
+      dashboard: 'Dashboard',
+      servers: 'Servidores & Instâncias',
+      profiles: 'Perfis & Vínculos',
+      playground: 'Code Mode Playground',
+      logs: 'Logs, Traces & Sessões',
+      settings: 'Runtimes & Ajustes'
+    };
+
+    function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+    function go(route) {
+      state.route = route;
+      document.getElementById('topbar-title').textContent = titles[route];
+      document.querySelectorAll('.nav-btn[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === route));
+      document.getElementById('search-dropdown').classList.remove('open');
+      render();
+    }
+
+    function toggleTheme() {
+      state.dark = !state.dark;
+      document.documentElement.classList.toggle('dark', state.dark);
+      document.getElementById('sidebar-theme-switch').classList.toggle('on', state.dark);
+    }
+
+    function render() {
+      const el = document.getElementById('content');
+      if (!el) return;
+      if (state.route === 'dashboard') el.innerHTML = renderDashboard();
+      if (state.route === 'servers') el.innerHTML = renderServers();
+      if (state.route === 'profiles') el.innerHTML = renderProfiles();
+      if (state.route === 'playground') el.innerHTML = renderPlayground();
+      if (state.route === 'logs') el.innerHTML = renderLogs();
+      if (state.route === 'settings') el.innerHTML = renderSettings();
+    }
+
+    // =========================================================================
+    // TELA 1: DASHBOARD (ESTILO FINDASH)
+    // =========================================================================
+    function renderDashboard() {
+      const totalInst = state.servers.reduce((a, s) => a + s.instances.length, 0);
+      const activeInst = state.servers.reduce((a, s) => a + s.instances.filter(i => i.status === 'active').length, 0);
+      const totalTools = state.servers.reduce((a, s) => a + s.tools.length, 0);
+      const lineData = state.dashPeriod === '7d'
+        ? [{ l: '11 Dez', v: 420 }, { l: '12 Dez', v: 680 }, { l: '13 Dez', v: 590 }, { l: '14 Dez', v: 940 }, { l: '15 Dez', v: 820 }, { l: '16 Dez', v: 1120 }, { l: '17 Dez', v: 1284 }]
+        : [{ l: '08h', v: 110 }, { l: '10h', v: 240 }, { l: '12h', v: 195 }, { l: '14h', v: 320 }, { l: '16h', v: 280 }, { l: '18h', v: 410 }, { l: 'Agora', v: 490 }];
+
+      const maxVal = Math.max(...lineData.map(d => d.v)) * 1.15;
+      const pts = lineData.map((d, i) => ({ ...d, x: 36 + (i * (520 / (lineData.length - 1))), y: 155 - (d.v / maxVal) * 125 }));
+      const poly = pts.map(p => `${p.x},${p.y}`).join(' ');
+      const area = `${pts[0].x},160 ${poly} ${pts[pts.length - 1].x},160`;
+      const bars = [
+        { l: '11 Dez', v: 42 }, { l: '12 Dez', v: 68 }, { l: '13 Dez', v: 54 },
+        { l: '14 Dez', v: 39 }, { l: '15 Dez', v: 85, active: true }, { l: '16 Dez', v: 61 }, { l: '17 Dez', v: 48 }
+      ];
+
+      return `
+        <div class="dash-grid">
+          <div style="display:flex;flex-direction:column;gap:20px;">
+            <div class="kpi-grid">
+              <div class="kpi-card primary">
+                <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/></svg></div>
+                <div><div class="kpi-label">Instâncias Ativas</div><div class="kpi-value">${activeInst} / ${totalInst}</div></div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>
+                <div><div class="kpi-label">Tools Indexadas (-92% tokens)</div><div class="kpi-value">${totalTools}</div></div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div>
+                <div><div class="kpi-label">Sessões Conectadas</div><div class="kpi-value">${state.sessions.length}</div></div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+                <div><div class="kpi-label">Execuções Hoje</div><div class="kpi-value">1.284</div></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <strong style="font-size:15px;">Chamadas & Execuções</strong>
+                <select class="input-field" style="width:130px;height:30px;font-size:12px;" onchange="state.dashPeriod=this.value;render()">
+                  <option value="7d" ${state.dashPeriod==='7d'?'selected':''}>Últimos 7 dias</option>
+                  <option value="today" ${state.dashPeriod==='today'?'selected':''}>Hoje</option>
+                </select>
+              </div>
+              <div class="chart-box" id="line-chart-box">
+                <div id="line-tooltip" class="svg-tooltip"></div>
+                <svg viewBox="0 0 600 185" style="width:100%;height:auto;display:block;">
+                  <defs>
+                    <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#2E64F6" stop-opacity="0.22"/>
+                      <stop offset="100%" stop-color="#2E64F6" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <line x1="36" y1="40" x2="560" y2="40" stroke="var(--border)" stroke-dasharray="3 3"/>
+                  <line x1="36" y1="100" x2="560" y2="100" stroke="var(--border)" stroke-dasharray="3 3"/>
+                  <line x1="36" y1="160" x2="560" y2="160" stroke="var(--border)"/>
+                  <polygon points="${area}" fill="url(#areaGrad)"/>
+                  <polyline points="${poly}" fill="none" stroke="#2E64F6" stroke-width="2.5" stroke-linejoin="round"/>
+                  <line id="hover-vline" x1="0" y1="20" x2="0" y2="160" stroke="var(--text-muted)" stroke-dasharray="3 3" opacity="0"/>
+                  ${pts.map(p => `
+                    <text x="${p.x}" y="178" text-anchor="middle" fill="var(--text-secondary)" font-size="11">${p.l}</text>
+                    <circle cx="${p.x}" cy="${p.y}" r="5" fill="#FFFFFF" stroke="#2E64F6" stroke-width="2.5" style="cursor:pointer;"
+                      onmouseenter="showLineTip(event, ${p.x}, ${p.y}, '${p.l}: ${p.v} chamadas')"
+                      onmouseleave="hideLineTip()"/>
+                  `).join('')}
+                </svg>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <strong style="font-size:15px;">Latência Média (ms) & Atividade Recente</strong>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-sm ${state.dashBottomMode==='bars'?'btn-primary':''}" onclick="state.dashBottomMode='bars';render()">Gráfico</button>
+                  <button class="btn btn-sm ${state.dashBottomMode==='table'?'btn-primary':''}" onclick="state.dashBottomMode='table';render()">Últimos Traces</button>
+                </div>
+              </div>
+              ${state.dashBottomMode === 'bars' ? `
+                <div class="chart-box" id="bar-chart-box">
+                  <div id="bar-tooltip" class="svg-tooltip"></div>
+                  <svg viewBox="0 0 600 155" style="width:100%;height:auto;display:block;">
+                    ${bars.map((b, i) => {
+                      const x = 42 + i * 76, h = (b.v / 100) * 110, y = 130 - h;
+                      return `
+                        <rect x="${x}" y="${y}" width="32" height="${h}" rx="7" fill="${b.active ? '#2E64F6' : 'var(--bg-subtle)'}" style="cursor:pointer;transition:fill 0.15s;"
+                          onmouseenter="showBarTip(event, ${x+16}, ${y}, '${b.l}: ${b.v}ms')" onmouseleave="hideBarTip()"/>
+                        <text x="${x+16}" y="148" text-anchor="middle" fill="var(--text-secondary)" font-size="11">${b.l}</text>
+                      `;
+                    }).join('')}
+                  </svg>
+                </div>
+              ` : `
+                <table class="data-table">
+                  <thead><tr><th>Hora</th><th>Perfil</th><th>Alvo</th><th>Latência</th><th>Status</th></tr></thead>
+                  <tbody>
+                    ${state.logs.slice(0, 4).map(l => `
+                      <tr class="clickable" onclick="go('logs')">
+                        <td class="mono">${l.time}</td><td><strong>${l.profile}</strong></td><td class="mono">${esc(l.server)}</td>
+                        <td class="mono">${l.ms}ms</td><td><span class="badge ${l.status==='success'?'badge-green':'badge-red'}">${l.status}</span></td>
+                      </tr>`).join('')}
+                  </tbody>
+                </table>
+              `}
+            </div>
+          </div>
+
+          <!-- COLUNA DIREITA (32%) -->
+          <div style="display:flex;flex-direction:column;gap:20px;">
+            <!-- Donut: Uso por Perfil (cores contrastantes no claro e no escuro) -->
+            <div class="card">
+              <strong style="font-size:15px;display:block;margin-bottom:14px;">Uso por Perfil</strong>
+              <div style="display:flex;align-items:center;gap:18px;">
+                <svg width="116" height="116" viewBox="0 0 120 120" style="flex-shrink:0;">
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="var(--bg-subtle)" stroke-width="12"/>
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="#2E64F6" stroke-width="12" stroke-dasharray="185 289" stroke-dashoffset="0" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="#10B981" stroke-width="12" stroke-dasharray="68 289" stroke-dashoffset="-192" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="#F59E0B" stroke-width="12" stroke-dasharray="26 289" stroke-dashoffset="-266" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+                  <text x="60" y="65" text-anchor="middle" fill="var(--text-primary)" font-size="20" font-weight="700">64%</text>
+                </svg>
+                <div style="display:flex;flex-direction:column;gap:9px;font-size:12px;flex:1;">
+                  <div style="display:flex;justify-content:space-between;"><span style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#2E64F6;"></span>dev</span><strong>821</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#10B981;"></span>analise</span><strong>346</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#F59E0B;"></span>admin</span><strong>117</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <strong style="font-size:15px;display:block;margin-bottom:14px;">Saúde & Runtimes</strong>
+              <div style="display:flex;flex-direction:column;gap:14px;font-size:12px;">
+                <div><div style="display:flex;justify-content:space-between;"><span>Node / npx</span><strong style="color:var(--green);">OK</strong></div><div class="prog-track"><div class="prog-fill" style="width:100%;background:var(--green);"></div></div></div>
+                <div><div style="display:flex;justify-content:space-between;"><span>Python / uvx</span><strong style="color:var(--amber);">uvx ausente</strong></div><div class="prog-track"><div class="prog-fill" style="width:55%;background:var(--amber);"></div></div></div>
+                <div><div style="display:flex;justify-content:space-between;"><span>Docker Engine</span><strong style="color:var(--green);">OK</strong></div><div class="prog-track"><div class="prog-fill" style="width:100%;background:var(--accent);"></div></div></div>
+                <div><div style="display:flex;justify-content:space-between;"><span>Memória Sandbox</span><strong class="mono">24 / ${state.settings.sandboxMemMb} MB</strong></div><div class="prog-track"><div class="prog-fill" style="width:38%;"></div></div></div>
+              </div>
+            </div>
+
+            <div class="card" style="background:#1E2235;border-color:transparent;color:#FFFFFF;">
+              <div style="font-size:15px;font-weight:700;margin-bottom:6px;">Code Mode Playground</div>
+              <p style="font-size:12px;color:#9CA3AF;margin:0 0 14px;">Orquestre múltiplas instâncias (<span class="mono">banco-a</span> + <span class="mono">banco-b</span>) em JS/TS e inspecione traces em tempo real.</p>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <button class="btn btn-primary" style="width:100%;" onclick="go('playground')">Abrir Playground →</button>
+                <button class="btn" style="width:100%;background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.14);color:#FFF;" onclick="openAddServerModal('ai')">+ Adicionar Servidor</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function showLineTip(e, x, y, text) {
+      const tip = document.getElementById('line-tooltip'), vl = document.getElementById('hover-vline');
+      if (!tip || !vl) return;
+      vl.setAttribute('x1', x); vl.setAttribute('x2', x); vl.setAttribute('opacity', '1');
+      tip.textContent = text; tip.style.left = (x / 600 * 100) + '%'; tip.style.top = (y / 185 * 100) + '%'; tip.classList.add('show');
+    }
+    function hideLineTip() { document.getElementById('line-tooltip')?.classList.remove('show'); document.getElementById('hover-vline')?.setAttribute('opacity', '0'); }
+    function showBarTip(e, x, y, text) {
+      const tip = document.getElementById('bar-tooltip');
+      if (!tip) return;
+      tip.textContent = text; tip.style.left = (x / 600 * 100) + '%'; tip.style.top = (y / 155 * 100) + '%'; tip.classList.add('show');
+    }
+    function hideBarTip() { document.getElementById('bar-tooltip')?.classList.remove('show'); }
+
+    // =========================================================================
+    // TELA 2: SERVIDORES & INSTÂNCIAS (COMPLETO)
+    // =========================================================================
+    function buildTsSignature(srv) {
+      const ns = srv.name.replace(/[^a-zA-Z0-9_]/g, '_');
+      const insts = srv.instances.map(i => `"${i.name}"`).join(' | ');
+      const withFn = srv.instances.length > 1 ? `  function with(instance: ${insts}): typeof ${ns};\n` : '';
+      return `declare namespace ${ns} {\n${withFn}${srv.tools.map(t => `  function ${t.sig};`).join('\n')}\n}`;
+    }
+
+    function renderServers() {
+      const q = state.serverFilterText.trim().toLowerCase();
+      const filtered = state.servers.filter(s => {
+        const matchText = !q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q) || s.baseCmd.toLowerCase().includes(q);
+        if (!matchText) return false;
+        if (state.serverFilterStatus === 'active') return s.enabled && s.instances.some(i => i.status === 'active');
+        if (state.serverFilterStatus === 'error') return s.instances.some(i => i.status === 'error');
+        if (state.serverFilterStatus === 'disabled') return !s.enabled;
+        return true;
+      });
+      const srv = state.servers.find(s => s.name === state.selectedServer) || state.servers[0];
+      const inst = srv.instances.find(i => i.name === state.selectedInstance) || srv.instances[0];
+      const overrideText = Object.entries(inst.overrides || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+      const baseEnvText = Object.entries(srv.baseEnv || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <input class="input-field" style="width:230px;height:34px;" value="${esc(state.serverFilterText)}" placeholder="Filtrar servidor…" oninput="state.serverFilterText=this.value;render()" />
+            ${[
+              { id: 'all', label: 'Todos' },
+              { id: 'active', label: 'Ativos' },
+              { id: 'error', label: 'Com Erro' },
+              { id: 'disabled', label: 'Desabilitados' }
+            ].map(f => `<button class="btn btn-sm ${state.serverFilterStatus===f.id?'btn-primary':''}" onclick="state.serverFilterStatus='${f.id}';render()">${f.label}</button>`).join('')}
+          </div>
+          <button class="btn btn-primary" onclick="openAddServerModal('ai')">+ Adicionar Servidor</button>
+        </div>
+
+        <div class="split-2">
+          <!-- Lista Esquerda -->
+          <div class="card" style="padding:12px;">
+            <div style="font-size:12px;font-weight:600;color:var(--text-secondary);text-transform:uppercase;padding:4px 8px 10px;">Servidores (${filtered.length})</div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              ${filtered.map(s => {
+                const isMulti = s.instances.length > 1;
+                const exp = !!state.expandedServers[s.name];
+                return `
+                  <div>
+                    <div class="list-item ${state.selectedServer===s.name && !isMulti ? 'active':''}" onclick="selectSrv('${s.name}', '${s.instances[0].name}')">
+                      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        ${isMulti ? `<span onclick="event.stopPropagation();state.expandedServers['${s.name}']=!state.expandedServers['${s.name}'];render()" style="width:14px;text-align:center;color:var(--text-secondary);">${exp?'▾':'▸'}</span>` : `<span style="width:14px;"></span>`}
+                        <strong class="mono">${esc(s.name)}</strong>
+                        ${!s.enabled ? `<span class="badge badge-gray">Off</span>` : ''}
+                      </div>
+                      <span class="badge badge-gray">${s.tools.length}t</span>
+                    </div>
+                    ${isMulti && exp ? `
+                      <div style="padding-left:24px;display:flex;flex-direction:column;gap:3px;margin-top:3px;">
+                        ${s.instances.map(i => `
+                          <div class="list-item ${state.selectedServer===s.name && state.selectedInstance===i.name ? 'active':''}" style="padding:7px 10px;" onclick="selectSrv('${s.name}', '${i.name}')">
+                            <span class="mono" style="font-size:12px;">${esc(i.name)}</span>
+                            <span class="badge ${i.status==='active'?'badge-green':i.status==='error'?'badge-red':'badge-amber'}">${i.status==='active'?'Ativo':i.status==='error'?'Erro':'Hibernando'}</span>
+                          </div>`).join('')}
+                      </div>` : ''}
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Detalhe Direita -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong class="mono" style="font-size:17px;">${esc(srv.name)} / ${esc(inst.name)}</strong>
+                  <span class="badge ${inst.status==='active'?'badge-green':inst.status==='error'?'badge-red':'badge-amber'}">${inst.status==='active'?'Ativo':inst.status==='error'?'Erro':'Hibernando'}</span>
+                  <span class="badge badge-gray mono">${srv.transport}</span>
+                  ${srv.sourceUrl ? `<span class="badge badge-blue">GitHub</span>` : ''}
+                </div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${esc(inst.desc)} ${inst.pid ? `· PID ${inst.pid}` : ''}</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span style="font-size:12px;color:var(--text-secondary);">${srv.enabled?'Habilitado':'Desabilitado'}</span>
+                <button class="switch ${srv.enabled?'on':''}" onclick="toggleServerGlobal('${srv.name}')" title="Habilitar / Desabilitar servidor"></button>
+                <button class="btn btn-sm btn-primary" onclick="toggleInstStatus('${srv.name}','${inst.name}')">${inst.status==='active'?'Hibernar':'Acordar'}</button>
+                <button class="btn btn-sm" onclick="toast('Instância ${inst.name} reiniciada')">Reiniciar</button>
+                <button class="btn btn-sm" onclick="toast('Catálogo de ${srv.name} atualizado')">↻ Catálogo</button>
+                <button class="btn btn-sm" onclick="addInstance('${srv.name}')">+ Nova Instância</button>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:10px;background:var(--bg-subtle);margin-bottom:16px;">
+              <strong style="font-size:12.5px;">Ciclo de Vida: ${inst.policy==='always-on'?'Sempre Ativo (Always-On)':`Lazy Start (hiberna após ${state.settings.lazyMinutes} min)`}</strong>
+              <button class="switch ${inst.policy==='always-on'?'on':''}" onclick="togglePolicy('${srv.name}','${inst.name}')"></button>
+            </div>
+
+            <div class="tabs-bar">
+              <button class="tab-btn ${state.serverTab==='config'?'active':''}" onclick="state.serverTab='config';render()">Configuração & Herança</button>
+              <button class="tab-btn ${state.serverTab==='ts'?'active':''}" onclick="state.serverTab='ts';render()">Assinatura TS</button>
+              <button class="tab-btn ${state.serverTab==='caps'?'active':''}" onclick="state.serverTab='caps';render()">Capacidades (${srv.tools.length})</button>
+              <button class="tab-btn ${state.serverTab==='profiles'?'active':''}" onclick="state.serverTab='profiles';render()">Perfis Vinculados</button>
+              <button class="tab-btn ${state.serverTab==='json'?'active':''}" onclick="state.serverTab='json';render()">JSON & Ações</button>
+            </div>
+
+            ${state.serverTab === 'config' ? `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+                <div style="padding:14px;border-radius:12px;background:var(--bg-subtle);display:flex;flex-direction:column;gap:8px;">
+                  <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);">Servidor Base (Herdado)</div>
+                  <input id="edit-base-cmd" class="input-field mono" value="${esc(srv.baseCmd)}" />
+                  <input id="edit-base-desc" class="input-field" value="${esc(srv.desc)}" />
+                  <textarea id="edit-base-env" rows="2" class="input-field mono" style="height:auto;padding:8px;">${esc(baseEnvText)}</textarea>
+                  <button class="btn btn-sm btn-primary" style="align-self:flex-end;" onclick="saveBaseConfig('${srv.name}')">Salvar Base</button>
+                </div>
+                <div style="padding:14px;border-radius:12px;background:var(--bg-subtle);display:flex;flex-direction:column;gap:8px;">
+                  <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--accent);">Overrides da Instância (${esc(inst.name)})</div>
+                  <input id="edit-inst-desc" class="input-field" value="${esc(inst.desc)}" />
+                  <textarea id="edit-inst-env" rows="3" class="input-field mono" style="height:auto;padding:8px;" placeholder="CHAVE=VALOR">${esc(overrideText)}</textarea>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    ${srv.instances.length > 1 ? `<button class="btn btn-sm btn-danger" onclick="removeInstance('${srv.name}','${inst.name}')">Remover Instância</button>` : '<span></span>'}
+                    <button class="btn btn-sm btn-primary" onclick="saveInstanceOverrides('${srv.name}','${inst.name}')">Salvar Instância</button>
+                  </div>
+                </div>
+              </div>
+            ` : state.serverTab === 'ts' ? `
+              <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+                <button class="btn btn-sm" onclick="copyText(${JSON.stringify(buildTsSignature(srv)).replace(/"/g, '&quot;')}, 'Assinatura TS copiada!')">Copiar TS</button>
+              </div>
+              <pre class="mono selectable" style="padding:14px;border-radius:12px;background:var(--bg-subtle);overflow-x:auto;font-size:12px;margin:0;">${esc(buildTsSignature(srv))}</pre>
+            ` : state.serverTab === 'caps' ? `
+              <div style="display:flex;gap:6px;margin-bottom:12px;">
+                <button class="btn btn-sm ${state.capSubTab==='tools'?'btn-primary':''}" onclick="state.capSubTab='tools';render()">Tools (${srv.tools.length})</button>
+                <button class="btn btn-sm ${state.capSubTab==='resources'?'btn-primary':''}" onclick="state.capSubTab='resources';render()">Resources (${srv.resources.length})</button>
+                <button class="btn btn-sm ${state.capSubTab==='prompts'?'btn-primary':''}" onclick="state.capSubTab='prompts';render()">Prompts (${srv.prompts.length})</button>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                ${state.capSubTab === 'tools' ? srv.tools.map(t => `<div style="padding:10px 12px;border-radius:10px;background:var(--bg-subtle);"><strong class="mono">${esc(t.name)}</strong><div class="mono" style="font-size:12px;color:var(--accent);margin-top:2px;">${esc(t.sig)}</div><div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${esc(t.desc)}</div></div>`).join('') :
+                  state.capSubTab === 'resources' ? (srv.resources.length ? srv.resources.map(r => `<div style="padding:10px 12px;border-radius:10px;background:var(--bg-subtle);"><strong class="mono">${esc(r.name)}</strong><div class="mono" style="font-size:12px;color:var(--text-secondary);">${esc(r.uri)} (${r.mime})</div></div>`).join('') : '<span style="color:var(--text-secondary);">Nenhum resource.</span>') :
+                  (srv.prompts.length ? srv.prompts.map(p => `<div style="padding:10px 12px;border-radius:10px;background:var(--bg-subtle);"><strong class="mono">${esc(p.name)}</strong><div style="font-size:12px;color:var(--text-secondary);">args: ${esc(p.args)}</div></div>`).join('') : '<span style="color:var(--text-secondary);">Nenhum prompt.</span>')}
+              </div>
+            ` : state.serverTab === 'profiles' ? `
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${state.profiles.map(p => {
+                  const k = `${srv.name}/${inst.name}`;
+                  const on = p.bindings.includes(k);
+                  return `
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--bg-subtle);">
+                      <div><strong class="mono">${esc(p.name)}</strong><div style="font-size:12px;color:var(--text-secondary);">${esc(p.desc)}</div></div>
+                      <button class="switch ${on?'on':''}" onclick="toggleBinding('${p.name}','${k}')"></button>
+                    </div>`;
+                }).join('')}
+              </div>
+            ` : `
+              ${inst.lastError ? `<div style="padding:10px 12px;border-radius:10px;background:var(--red-soft);color:var(--red);margin-bottom:12px;font-size:12px;" class="selectable"><strong>Último erro (stderr):</strong> ${esc(inst.lastError)}</div>` : ''}
+              <textarea rows="6" class="input-field mono" style="height:auto;padding:12px;margin-bottom:12px;">${esc(JSON.stringify({ server: srv.name, transport: srv.transport, baseCmd: srv.baseCmd, instance: inst }, null, 2))}</textarea>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <input id="rename-srv-inp" class="input-field mono" style="width:180px;height:32px;" value="${esc(srv.name)}" />
+                  <button class="btn btn-sm" onclick="renameServer('${srv.name}')">Renomear (cascata)</button>
+                </div>
+                <button class="btn btn-sm btn-danger" onclick="deleteServer('${srv.name}')">Excluir Servidor</button>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function selectSrv(s, i) { state.selectedServer = s; state.selectedInstance = i; render(); }
+    function toggleServerGlobal(s) {
+      const srv = state.servers.find(x => x.name === s); if (!srv) return;
+      srv.enabled = !srv.enabled;
+      if (!srv.enabled) srv.instances.forEach(i => { i.status = 'idle'; i.pid = null; });
+      toast(`Servidor "${s}" ${srv.enabled ? 'habilitado' : 'desabilitado'}`); render();
+    }
+    function toggleInstStatus(s, i) {
+      const inst = state.servers.find(x => x.name === s).instances.find(x => x.name === i);
+      inst.status = inst.status === 'active' ? 'idle' : 'active';
+      inst.pid = inst.status === 'active' ? Math.floor(10000 + Math.random() * 20000) : null;
+      toast(`${s}/${i} ${inst.status==='active'?'iniciada':'hibernada'}`); render();
+    }
+    function togglePolicy(s, i) {
+      const inst = state.servers.find(x => x.name === s).instances.find(x => x.name === i);
+      inst.policy = inst.policy === 'always-on' ? 'lazy' : 'always-on';
+      toast(`Ciclo de vida atualizado para ${inst.policy==='always-on'?'Sempre Ativo':'Lazy Start'}`); render();
+    }
+    function addInstance(s) {
+      const srv = state.servers.find(x => x.name === s);
+      const name = `inst-${srv.instances.length + 1}`;
+      srv.instances.push({ name, status: 'idle', policy: 'lazy', pid: null, desc: 'Nova instância nomeada', overrides: { INSTANCE: name }, lastError: '' });
+      state.expandedServers[s] = true; state.selectedInstance = name;
+      toast(`Instância ${s}/${name} criada`); render();
+    }
+    function removeInstance(s, i) {
+      const srv = state.servers.find(x => x.name === s);
+      if (!srv || srv.instances.length <= 1) return;
+      srv.instances = srv.instances.filter(x => x.name !== i);
+      state.profiles.forEach(p => { p.bindings = p.bindings.filter(b => b !== `${s}/${i}`); });
+      state.selectedInstance = srv.instances[0].name;
+      toast(`Instância ${s}/${i} removida`); render();
+    }
+    function saveBaseConfig(s) {
+      const srv = state.servers.find(x => x.name === s); if (!srv) return;
+      srv.baseCmd = document.getElementById('edit-base-cmd').value.trim() || srv.baseCmd;
+      srv.desc = document.getElementById('edit-base-desc').value.trim();
+      const envObj = {};
+      document.getElementById('edit-base-env').value.split('\n').forEach(line => {
+        const idx = line.indexOf('=');
+        if (idx > 0) envObj[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      });
+      srv.baseEnv = envObj;
+      toast(`Configuração base de "${s}" salva`); render();
+    }
+    function saveInstanceOverrides(s, i) {
+      const inst = state.servers.find(x => x.name === s)?.instances.find(x => x.name === i); if (!inst) return;
+      inst.desc = document.getElementById('edit-inst-desc').value.trim();
+      const ov = {};
+      document.getElementById('edit-inst-env').value.split('\n').forEach(line => {
+        const idx = line.indexOf('=');
+        if (idx > 0) ov[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      });
+      inst.overrides = ov;
+      toast(`Overrides de "${s}/${i}" salvos`); render();
+    }
+    function renameServer(oldName) {
+      const nw = document.getElementById('rename-srv-inp').value.trim();
+      if (!nw || nw === oldName) return;
+      if (state.servers.some(s => s.name === nw)) { toast('Nome já existente'); return; }
+      const srv = state.servers.find(s => s.name === oldName);
+      srv.name = nw;
+      state.profiles.forEach(p => { p.bindings = p.bindings.map(b => b.startsWith(oldName + '/') ? nw + b.slice(oldName.length) : b); });
+      state.logs.forEach(l => { if (l.server.startsWith(oldName)) l.server = nw + l.server.slice(oldName.length); });
+      state.selectedServer = nw;
+      toast(`Renomeado para "${nw}" (perfis atualizados)`); render();
+    }
+    function deleteServer(name) {
+      if (state.servers.length <= 1) { toast('Mantenha ao menos 1 servidor no protótipo'); return; }
+      state.servers = state.servers.filter(s => s.name !== name);
+      state.profiles.forEach(p => { p.bindings = p.bindings.filter(b => !b.startsWith(name + '/')); });
+      state.selectedServer = state.servers[0].name; state.selectedInstance = state.servers[0].instances[0].name;
+      toast(`Servidor "${name}" excluído`); render();
+    }
+
+    // =========================================================================
+    // TELA 3: PERFIS & VÍNCULOS (VISÃO POR PERFIL + MATRIZ GERAL)
+    // =========================================================================
+    function renderProfiles() {
+      const p = state.profiles.find(x => x.name === state.selectedProfile) || state.profiles[0];
+      const snippet = state.snippetMode === 'http'
+        ? JSON.stringify({ mcpServers: { [`manager-${p.name}`]: { url: `http://127.0.0.1:${state.settings.gatewayPort}/mcp/${p.name}` } } }, null, 2)
+        : `manager-mcp connect --profile ${p.name}`;
+
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm ${state.profilesMode==='split'?'btn-primary':''}" onclick="state.profilesMode='split';render()">Visão por Perfil</button>
+            <button class="btn btn-sm ${state.profilesMode==='matrix'?'btn-primary':''}" onclick="state.profilesMode='matrix';render()">Matriz Geral</button>
+          </div>
+          <button class="btn btn-primary" onclick="openProfileModal()">+ Novo Perfil</button>
+        </div>
+
+        ${state.profilesMode === 'matrix' ? `
+          <div class="card" style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Servidor / Instância</th>
+                  ${state.profiles.map(pr => `<th><div class="mono" style="color:var(--accent);font-size:13px;">${esc(pr.name)}</div><div style="font-weight:400;color:var(--text-secondary);">${pr.governance}</div></th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${state.servers.map(s => s.instances.map(i => {
+                  const k = `${s.name}/${i.name}`;
+                  return `<tr><td class="mono"><strong>${esc(s.name)}</strong> / ${esc(i.name)}</td>${state.profiles.map(pr => `<td><button class="switch ${pr.bindings.includes(k)?'on':''}" onclick="toggleBinding('${pr.name}','${k}')"></button></td>`).join('')}</tr>`;
+                }).join('')).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `
+          <div class="split-2">
+            <div class="card" style="padding:12px;">
+              <div style="font-size:12px;font-weight:600;color:var(--text-secondary);text-transform:uppercase;padding:4px 6px 10px;">Perfis (${state.profiles.length})</div>
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                ${state.profiles.map(x => `
+                  <div class="list-item ${x.name===p.name?'active':''}" onclick="state.selectedProfile='${x.name}';render()">
+                    <div><strong class="mono">${esc(x.name)}</strong><div style="font-size:12px;color:var(--text-secondary);">${x.bindings.length} vínculo(s)</div></div>
+                    ${x.sessions > 0 ? `<span class="badge badge-green">● ${x.sessions}</span>` : ''}
+                  </div>`).join('')}
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:16px;">
+              <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;"><strong class="mono" style="font-size:18px;">${esc(p.name)}</strong><span class="badge ${p.sessions>0?'badge-green':'badge-gray'}">${p.sessions} sessão(ões) ativa(s)</span></div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">${esc(p.desc)}</div>
+                </div>
+                <button class="btn btn-sm btn-danger" onclick="deleteProfile('${p.name}')">Excluir Perfil</button>
+              </div>
+
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                  <strong style="font-size:14px;">Snippet de Conexão</strong>
+                  <div style="display:flex;gap:6px;">
+                    <button class="btn btn-sm ${state.snippetMode==='http'?'btn-primary':''}" onclick="state.snippetMode='http';render()">HTTP Gateway</button>
+                    <button class="btn btn-sm ${state.snippetMode==='cli'?'btn-primary':''}" onclick="state.snippetMode='cli';render()">CLI</button>
+                    <button class="btn btn-sm" onclick="copyText(${JSON.stringify(snippet).replace(/"/g, '&quot;')}, 'Snippet copiado!')">Copiar</button>
+                  </div>
+                </div>
+                <pre class="mono selectable" style="padding:12px;border-radius:10px;background:var(--bg-subtle);font-size:12px;overflow-x:auto;margin:0;">${esc(snippet)}</pre>
+              </div>
+
+              <div class="card">
+                <strong style="font-size:14px;display:block;margin-bottom:10px;">Governança de Auto-Gerenciamento (<span class="mono">manager_mcp</span>)</strong>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                  ${[
+                    { id: 'disabled', label: 'Desabilitado', sub: 'Padrão seguro' },
+                    { id: 'readonly', label: 'Somente Leitura', sub: 'Diagnóstico e logs' },
+                    { id: 'admin', label: 'Administração Completa', sub: 'Gerencia MCPs e perfis' }
+                  ].map(g => `
+                    <button onclick="setGov('${p.name}','${g.id}')" style="padding:10px;border-radius:10px;text-align:left;cursor:pointer;border:1.5px solid ${p.governance===g.id?'var(--accent)':'var(--border)'};background:${p.governance===g.id?'var(--accent-soft)':'var(--bg-subtle)'};">
+                      <div style="font-weight:600;font-size:12.5px;">${g.label}</div>
+                      <div style="font-size:12px;color:var(--text-secondary);">${g.sub}</div>
+                    </button>`).join('')}
+                </div>
+                ${p.governance === 'admin' ? `<div style="margin-top:10px;padding:9px 12px;border-radius:9px;background:var(--amber-soft);color:var(--amber);font-size:12px;">⚠️ <strong>Trava ativa:</strong> o agente conectado neste perfil não pode apagar ou rebaixar o próprio perfil em uso.</div>` : ''}
+              </div>
+
+              <div class="card">
+                <strong style="font-size:14px;display:block;margin-bottom:12px;">Servidores e Instâncias Vinculados</strong>
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  ${state.servers.map(s => {
+                    const keys = s.instances.map(i => `${s.name}/${i.name}`);
+                    const count = keys.filter(k => p.bindings.includes(k)).length;
+                    const all = count === keys.length;
+                    const badgeTxt = count === 0 ? 'Desvinculado' : all ? 'Todas' : `Parcial (${count}/${keys.length})`;
+                    const badgeCls = count === 0 ? 'badge-gray' : all ? 'badge-blue' : 'badge-amber';
+                    return `
+                      <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+                        <div style="padding:11px 14px;display:flex;justify-content:space-between;align-items:center;background:var(--bg-subtle);">
+                          <div style="display:flex;align-items:center;gap:8px;"><strong class="mono">${esc(s.name)}</strong><span class="badge ${badgeCls}">${badgeTxt}</span></div>
+                          <button class="switch ${all?'on':''}" onclick="toggleAllBindings('${p.name}','${s.name}')"></button>
+                        </div>
+                        ${s.instances.length > 1 ? `
+                          <div style="padding:8px 14px 8px 28px;display:flex;flex-direction:column;gap:8px;background:var(--bg-card);">
+                            ${s.instances.map(i => {
+                              const k = `${s.name}/${i.name}`, on = p.bindings.includes(k);
+                              return `<div style="display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:500;">${esc(i.name)}</span> <span style="font-size:12px;color:var(--text-secondary);">— ${esc(i.desc)}</span></div><button class="switch ${on?'on':''}" onclick="toggleBinding('${p.name}','${k}')"></button></div>`;
+                            }).join('')}
+                          </div>` : ''}
+                      </div>`;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `}
+      `;
+    }
+
+    function setGov(pName, g) { state.profiles.find(x => x.name === pName).governance = g; toast('Governança atualizada'); render(); }
+    function toggleBinding(pName, k) {
+      const p = state.profiles.find(x => x.name === pName);
+      p.bindings = p.bindings.includes(k) ? p.bindings.filter(b => b !== k) : [...p.bindings, k]; render();
+    }
+    function toggleAllBindings(pName, sName) {
+      const p = state.profiles.find(x => x.name === pName);
+      const keys = state.servers.find(s => s.name === sName).instances.map(i => `${sName}/${i.name}`);
+      const all = keys.every(k => p.bindings.includes(k));
+      p.bindings = all ? p.bindings.filter(b => !keys.includes(b)) : Array.from(new Set([...p.bindings, ...keys])); render();
+    }
+    function openProfileModal() { document.getElementById('np-name').value = ''; document.getElementById('np-desc').value = ''; document.getElementById('modal-profile').classList.add('open'); }
+    function confirmNewProfile() {
+      const name = document.getElementById('np-name').value.trim();
+      if (!name) { toast('Informe o nome do perfil'); return; }
+      state.profiles.push({ name, desc: document.getElementById('np-desc').value.trim() || 'Novo perfil customizado.', sessions: 0, governance: 'disabled', bindings: [] });
+      state.selectedProfile = name; state.profilesMode = 'split'; closeModals(); toast(`Perfil "${name}" criado`); render();
+    }
+    function deleteProfile(name) {
+      const p = state.profiles.find(x => x.name === name);
+      if (p.sessions > 0) { toast(`Bloqueado: o perfil "${name}" possui ${p.sessions} sessão ativa.`); return; }
+      state.profiles = state.profiles.filter(x => x.name !== name);
+      state.selectedProfile = state.profiles[0]?.name || ''; toast(`Perfil "${name}" excluído`); render();
+    }
+
+    // =========================================================================
+    // TELA 4: PLAYGROUND CODE MODE (search_tools + execute + TRACES)
+    // =========================================================================
+    function getFilteredPgSignatures(prof, query) {
+      const q = (query || '').trim().toLowerCase();
+      const list = [];
+      state.servers.forEach(s => {
+        if (!s.enabled) return;
+        const insts = s.instances.filter(i => prof.bindings.includes(`${s.name}/${i.name}`));
+        if (!insts.length) return;
+        if (q && !s.name.toLowerCase().includes(q) && !s.tools.some(t => t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q))) return;
+        const ns = s.name.replace(/[^a-zA-Z0-9_]/g, '_');
+        const withLn = insts.length > 1 ? `  function with(instance: ${insts.map(i => `"${i.name}"`).join(' | ')}): typeof ${ns};\n` : '';
+        list.push({
+          name: s.name,
+          firstInst: insts.length > 1 ? insts[0].name : null,
+          sig: `declare namespace ${ns} {\n${withLn}${s.tools.map(t => `  function ${t.sig};`).join('\n')}\n}`
+        });
+      });
+      if (prof.governance !== 'disabled' && (!q || 'manager_mcp list_servers create_profile'.includes(q))) {
+        list.push({
+          name: 'manager_mcp',
+          firstInst: null,
+          sig: `declare namespace manager_mcp {\n  function list_servers(): Promise<Server[]>;\n${prof.governance==='admin'?'  function create_profile(args: { name: string }): Promise<Profile>;\n':''}}`
+        });
+      }
+      return list;
+    }
+
+    function renderPlayground() {
+      const prof = state.profiles.find(p => p.name === state.pgProfile) || state.profiles[0];
+      const sigList = getFilteredPgSignatures(prof, state.pgSearch);
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;color:var(--text-secondary);">Simular perfil:</span>
+            <select class="input-field" style="width:190px;height:32px;" onchange="state.pgProfile=this.value;render()">
+              ${state.profiles.map(p => `<option value="${p.name}" ${state.pgProfile===p.name?'selected':''}>${esc(p.name)} (${p.governance})</option>`).join('')}
+            </select>
+            <button class="btn btn-sm" onclick="loadPgPreset('multi')">Preset Multi-Instância</button>
+            <button class="btn btn-sm" onclick="loadPgPreset('admin')">Preset Auto-Admin</button>
+          </div>
+          <button class="btn btn-primary" onclick="runPlayground()">▶ Executar (F5)</button>
+        </div>
+
+        <div class="split-2">
+          <div class="card" style="padding:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong style="font-size:13px;">search_tools</strong>
+              <span class="badge badge-green">-92% tokens</span>
+            </div>
+            <input id="pg-search" class="input-field mono" value="${esc(state.pgSearch)}" placeholder="Filtrar tools no perfil…" oninput="state.pgSearch=this.value;render()" style="margin-bottom:12px;" />
+            <div style="display:flex;flex-direction:column;gap:10px;max-height:430px;overflow-y:auto;">
+              ${sigList.length ? sigList.map(item => `
+                <div style="padding:10px;border-radius:10px;background:var(--bg-subtle);cursor:pointer;" onclick="insertSnippet('${item.name}', '${item.firstInst || ''}')">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><strong class="mono" style="color:var(--accent);">${esc(item.name)}</strong><span style="font-size:12px;color:var(--text-secondary);">Clique p/ inserir</span></div>
+                  <pre class="mono selectable" style="font-size:12px;margin:0;white-space:pre-wrap;color:var(--text-secondary);">${esc(item.sig)}</pre>
+                </div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">Nenhuma tool encontrada para este perfil/filtro.</div>'}
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card" style="padding:14px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+                <span>Editor JS/TS — Orquestração (<span class="mono">execute</span>)</span>
+                <span class="mono">${state.settings.sandboxScriptSec}s · ${state.settings.sandboxMemMb}MB · max ${state.settings.sandboxMaxCalls} calls</span>
+              </div>
+              <textarea id="pg-code" rows="8" oninput="state.pgCode=this.value" class="input-field mono" style="height:auto;padding:12px;line-height:1.5;">${esc(state.pgCode)}</textarea>
+            </div>
+
+            <div class="card" style="padding:14px;">
+              <div class="tabs-bar">
+                <button class="tab-btn ${state.pgResultTab==='json'?'active':''}" onclick="state.pgResultTab='json';render()">Retorno JSON</button>
+                <button class="tab-btn ${state.pgResultTab==='console'?'active':''}" onclick="state.pgResultTab='console';render()">Console Logs</button>
+                <button class="tab-btn ${state.pgResultTab==='traces'?'active':''}" onclick="state.pgResultTab='traces';render()">Traces (ms)</button>
+              </div>
+              ${!state.pgOutput ? `<div style="font-size:12px;color:var(--text-secondary);">Pressione <strong>Executar (F5)</strong> para rodar o script na sandbox.</div>` :
+                state.pgResultTab === 'json' ? `<pre class="mono selectable" style="margin:0;padding:12px;border-radius:10px;background:var(--bg-subtle);color:var(--green);">${esc(JSON.stringify(state.pgOutput.json, null, 2))}</pre>` :
+                state.pgResultTab === 'console' ? `<pre class="mono selectable" style="margin:0;padding:12px;border-radius:10px;background:var(--bg-subtle);">${esc(state.pgOutput.logs.join('\n'))}</pre>` :
+                `<div style="display:flex;flex-direction:column;gap:6px;">${state.pgOutput.traces.map(t => `<div style="display:flex;justify-content:space-between;padding:8px 12px;border-radius:8px;background:var(--bg-subtle);" class="mono"><span>${esc(t.call)}</span><strong style="color:var(--accent);">${t.ms}ms</strong></div>`).join('')}</div>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function insertSnippet(name, inst) {
+      const call = inst ? `await ${name}.with("${inst}").` : `await ${name}.`;
+      state.pgCode += `\n${call}`;
+      toast(`Snippet de ${name} inserido`);
+      render();
+    }
+    function loadPgPreset(kind) {
+      if (kind === 'admin') {
+        state.pgProfile = 'admin-agente';
+        state.pgCode = 'const servidores = await manager_mcp.list_servers();\nconst perfil = await manager_mcp.create_profile({ name: "qa-ro" });\nreturn { totalServidores: servidores.length, criado: perfil.name };';
+      } else {
+        state.pgProfile = 'analise';
+        state.pgCode = 'const fin = await sqlserver.with("banco-a").query({ sql: "SELECT COUNT(*) AS total FROM dbo.clientes" });\nconst dw  = await sqlserver.with("banco-b").query({ sql: "SELECT COUNT(*) AS total FROM dw.dim_clientes" });\nconsole.log("Financeiro:", fin.rows[0].total, "| DW:", dw.rows[0].total);\nreturn { bancoA: fin.rows[0].total, bancoB: dw.rows[0].total, divergencia: fin.rows[0].total - dw.rows[0].total };';
+      }
+      render();
+    }
+    function runPlayground() {
+      const b = state.servers.find(s => s.name === 'sqlserver')?.instances.find(i => i.name === 'banco-b');
+      let woke = false;
+      if (b && b.status === 'idle' && state.pgCode.includes('banco-b')) {
+        b.status = 'active'; b.pid = Math.floor(10000 + Math.random() * 20000); woke = true;
+      }
+      state.pgOutput = {
+        json: { bancoA: 12480, bancoB: 12465, divergencia: 15 },
+        logs: ['> Financeiro: 12480 | DW: 12465'],
+        traces: [
+          { call: 'sqlserver/banco-a.query', ms: 34 },
+          { call: `sqlserver/banco-b.query${woke ? ' (Lazy Wake)' : ''}`, ms: woke ? 128 : 58 }
+        ]
+      };
+      state.logs.unshift({
+        id: Date.now(), time: 'agora', type: 'code_exec', profile: state.pgProfile, server: 'playground/sandbox',
+        summary: 'Execução manual Code Mode', ms: woke ? 162 : 92, status: 'success',
+        script: state.pgCode, response: JSON.stringify(state.pgOutput.json), traces: state.pgOutput.traces.map(t => `${t.call} (${t.ms}ms)`)
+      });
+      toast(`Script executado (${woke ? '162ms · Lazy Wake' : '92ms'})`); render();
+    }
+
+    // =========================================================================
+    // TELA 5: LOGS, TRACES & SESSÕES
+    // =========================================================================
+    function renderLogs() {
+      const filtered = state.logs.filter(l =>
+        (!state.logFilterProfile || l.profile === state.logFilterProfile) &&
+        (!state.logFilterServer || l.server.includes(state.logFilterServer)) &&
+        (!state.logFilterType || l.type === state.logFilterType) &&
+        (!state.logFilterStatus || l.status === state.logFilterStatus)
+      );
+
+      return `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;">
+          ${state.sessions.map(s => `
+            <div class="card" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="display:flex;align-items:center;gap:6px;"><span class="dot-online"></span><strong class="mono">${esc(s.profile)}</strong></div>
+                <div class="mono" style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${esc(s.clientId)}</div>
+              </div>
+              <span class="badge badge-blue">uptime ${s.uptime}</span>
+            </div>`).join('')}
+        </div>
+
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;">
+            <select class="input-field" style="width:135px;height:32px;" onchange="state.logFilterProfile=this.value;render()">
+              <option value="">Todos perfis</option>
+              ${state.profiles.map(p => `<option value="${p.name}" ${state.logFilterProfile===p.name?'selected':''}>${p.name}</option>`).join('')}
+            </select>
+            <select class="input-field" style="width:135px;height:32px;" onchange="state.logFilterServer=this.value;render()">
+              <option value="">Todos servidores</option>
+              ${state.servers.map(s => `<option value="${s.name}" ${state.logFilterServer===s.name?'selected':''}>${s.name}</option>`).join('')}
+            </select>
+            <select class="input-field" style="width:135px;height:32px;" onchange="state.logFilterType=this.value;render()">
+              <option value="">Todos tipos</option>
+              ${['code_exec','tool_call','self_admin','connection','process'].map(t => `<option value="${t}" ${state.logFilterType===t?'selected':''}>${t}</option>`).join('')}
+            </select>
+            <select class="input-field" style="width:125px;height:32px;" onchange="state.logFilterStatus=this.value;render()">
+              <option value="">Status: Todos</option>
+              <option value="success" ${state.logFilterStatus==='success'?'selected':''}>success</option>
+              <option value="error" ${state.logFilterStatus==='error'?'selected':''}>error</option>
+            </select>
+            <div style="margin-left:auto;display:flex;gap:8px;">
+              <button class="btn btn-sm" onclick="simulateLogEvent()">+ Simular Evento</button>
+              <button class="btn btn-sm ${state.ssePaused?'btn-primary':''}" onclick="state.ssePaused=!state.ssePaused;render()">${state.ssePaused?'▶ Retomar SSE':'⏸ Pausar SSE'}</button>
+            </div>
+          </div>
+
+          <table class="data-table selectable">
+            <thead><tr><th>Hora</th><th>Tipo</th><th>Perfil</th><th>Servidor</th><th>Resumo</th><th>Latência</th><th>Status</th></tr></thead>
+            <tbody>
+              ${filtered.map(l => `
+                <tr class="clickable" onclick="state.expandedLogId=state.expandedLogId===${l.id}?null:${l.id};render()">
+                  <td class="mono">${l.time}</td>
+                  <td><span class="badge badge-blue mono">${l.type}</span></td>
+                  <td class="mono">${esc(l.profile)}</td>
+                  <td class="mono">${esc(l.server)}</td>
+                  <td>${esc(l.summary)}</td>
+                  <td class="mono">${l.ms}ms</td>
+                  <td><span class="badge ${l.status==='success'?'badge-green':'badge-red'}">${l.status}</span></td>
+                </tr>
+                ${state.expandedLogId === l.id ? `
+                  <tr><td colspan="7" style="background:var(--bg-subtle);padding:14px;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                      <div><strong style="font-size:12px;color:var(--text-secondary);">SCRIPT / CHAMADA</strong><pre class="mono" style="margin:6px 0 0;font-size:12px;white-space:pre-wrap;">${esc(l.script)}</pre></div>
+                      <div><strong style="font-size:12px;color:var(--text-secondary);">RESPOSTA / DETALHE</strong><pre class="mono" style="margin:6px 0 0;font-size:12px;white-space:pre-wrap;">${esc(l.response)}</pre></div>
+                    </div>
+                    ${l.traces && l.traces.length ? `<div style="margin-top:10px;font-size:12px;" class="mono"><strong>Sub-chamadas:</strong> ${l.traces.map(esc).join(' · ')}</div>` : ''}
+                  </td></tr>` : ''}
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function simulateLogEvent() {
+      const now = new Date().toTimeString().slice(0, 8);
+      state.logs.unshift({ id: Date.now(), time: now, type: 'tool_call', profile: 'dev', server: 'sqlserver/banco-a', summary: 'SELECT TOP 10 * FROM dbo.pedidos', ms: 27, status: 'success', script: 'await sqlserver.with("banco-a").query(...)', response: '{ "rows": 10 }', traces: ['sqlserver/banco-a.query (27ms)'] });
+      toast('Novo evento recebido via SSE'); render();
+    }
+
+    // =========================================================================
+    // TELA 6: RUNTIMES & AJUSTES
+    // =========================================================================
+    function renderSettings() {
+      return `
+        <div style="display:flex;flex-direction:column;gap:18px;max-width:860px;">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <strong style="font-size:15px;">Diagnóstico de Runtimes no PATH</strong>
+              <button class="btn btn-sm" onclick="toast('PATH revalidado com sucesso')">↻ Revalidar PATH</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${state.runtimes.map(r => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--bg-subtle);">
+                  <div><strong class="mono">${r.name}</strong> <span style="font-size:12px;color:var(--text-secondary);">${r.ver}</span><div class="mono" style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${esc(r.path)}</div></div>
+                  <span class="badge ${r.ok?'badge-green':'badge-amber'}">${r.ok?'Disponível':'Ausente'}</span>
+                </div>`).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <strong style="font-size:15px;display:block;margin-bottom:12px;">Configurações Globais, Resiliência & Sandbox</strong>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px;">
+              <label><span style="font-size:12px;color:var(--text-secondary);">Porta Gateway MCP</span><input class="input-field mono" type="number" value="${state.settings.gatewayPort}" onchange="state.settings.gatewayPort=+this.value;document.getElementById('topbar-gw-label').textContent='Gateway :'+this.value;" /></label>
+              <label><span style="font-size:12px;color:var(--text-secondary);">Porta Admin API</span><input class="input-field mono" type="number" value="${state.settings.adminPort}" onchange="state.settings.adminPort=+this.value" /></label>
+              <label><span style="font-size:12px;color:var(--text-secondary);">Timeout Lazy Start (min)</span><input class="input-field mono" type="number" value="${state.settings.lazyMinutes}" onchange="state.settings.lazyMinutes=+this.value" /></label>
+              <label><span style="font-size:12px;color:var(--text-secondary);">Retenção de Logs (dias)</span><input class="input-field mono" type="number" value="${state.settings.logRetention}" onchange="state.settings.logRetention=+this.value" /></label>
+              <label><span style="font-size:12px;color:var(--text-secondary);">Timeout Script (s)</span><input class="input-field mono" type="number" value="${state.settings.sandboxScriptSec}" onchange="state.settings.sandboxScriptSec=+this.value" /></label>
+              <label><span style="font-size:12px;color:var(--text-secondary);">Timeout Tool (s)</span><input class="input-field mono" type="number" value="${state.settings.sandboxToolSec}" onchange="state.settings.sandboxToolSec=+this.value" /></label>
+              <label><span style="font-size:12px;color:var(--text-secondary);">Memória Sandbox (MB)</span><input class="input-field mono" type="number" value="${state.settings.sandboxMemMb}" onchange="state.settings.sandboxMemMb=+this.value" /></label>
+              <label><span style="font-size:12px;color:var(--text-secondary);">Max Calls / Exec</span><input class="input-field mono" type="number" value="${state.settings.sandboxMaxCalls}" onchange="state.settings.sandboxMaxCalls=+this.value" /></label>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--border);">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><span>Iniciar automaticamente com o Windows</span><button class="switch ${state.settings.autostart?'on':''}" onclick="state.settings.autostart=!state.settings.autostart;render()"></button></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;"><span>Minimizar para a Bandeja do Sistema ao fechar</span><button class="switch ${state.settings.trayOnClose?'on':''}" onclick="state.settings.trayOnClose=!state.settings.trayOnClose;render()"></button></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;"><span>Auto-recuperação com backoff exponencial</span><button class="switch ${state.settings.autoBackoff?'on':''}" onclick="state.settings.autoBackoff=!state.settings.autoBackoff;render()"></button></div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-primary" onclick="toast('Configurações salvas!')">Salvar Alterações</button></div>
+          </div>
+
+          <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+              <strong style="font-size:14px;">Backup & Controle do Daemon</strong>
+              <div style="font-size:12px;color:var(--text-secondary);">Exporte, restaure ou reinicie o serviço em segundo plano.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn" onclick="toast('Backup manager-mcp-backup.json exportado')">Exportar JSON</button>
+              <button class="btn" onclick="openAddServerModal('json')">Restaurar Backup</button>
+              <button class="btn" onclick="restartDaemonSim()">↻ Reiniciar Daemon</button>
+              <button class="btn btn-danger" onclick="toast('Daemon encerrado graciosamente (simulação)')">Encerrar</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function restartDaemonSim() {
+      state.servers.forEach(s => s.instances.forEach(i => { if (i.status === 'active') i.pid = Math.floor(10000 + Math.random() * 20000); }));
+      toast('Daemon reiniciado com sucesso'); render();
+    }
+
+    // =========================================================================
+    // BUSCA GLOBAL, POPOVERS & MODAL UNIFICADO (+ ADICIONAR SERVIDOR)
+    // =========================================================================
+    function onSearch(q) {
+      const dd = document.getElementById('search-dropdown'), term = q.trim().toLowerCase();
+      if (!term) { dd.classList.remove('open'); return; }
+      const hits = [
+        ...state.servers.map(s => ({ label: `Servidor: ${s.name}`, fn: () => { state.selectedServer = s.name; state.selectedInstance = s.instances[0].name; go('servers'); } })),
+        ...state.profiles.map(p => ({ label: `Perfil: ${p.name}`, fn: () => { state.selectedProfile = p.name; go('profiles'); } })),
+        { label: 'Ação: + Adicionar Servidor (IA / JSON / Manual)', fn: () => openAddServerModal('ai') },
+        { label: 'Tela: Code Mode Playground', fn: () => go('playground') },
+        { label: 'Tela: Logs e Sessões', fn: () => go('logs') },
+        { label: 'Tela: Runtimes & Ajustes', fn: () => go('settings') }
+      ].filter(h => h.label.toLowerCase().includes(term));
+
+      window.__hits = hits.map(h => h.fn);
+      dd.innerHTML = hits.length
+        ? hits.map((h, i) => `<div class="list-item" style="padding:8px 10px;" onclick="window.__hits[${i}]()">${esc(h.label)}</div>`).join('')
+        : `<div style="padding:10px;color:var(--text-secondary);font-size:12px;">Nenhum resultado.</div>`;
+      dd.classList.add('open');
+    }
+
+    function closePopovers() {
+      document.getElementById('alerts-popover')?.classList.remove('open');
+      document.getElementById('tray-popover')?.classList.remove('open');
+      document.getElementById('search-dropdown')?.classList.remove('open');
+    }
+    function toggleAlertsPopover(e) { e.stopPropagation(); document.getElementById('tray-popover').classList.remove('open'); document.getElementById('alerts-popover').classList.toggle('open'); }
+    function toggleTrayPopover(e) { e.stopPropagation(); document.getElementById('alerts-popover').classList.remove('open'); document.getElementById('tray-popover').classList.toggle('open'); }
+    window.addEventListener('click', closePopovers);
+
+    function openAddServerModal(mode) { syncServerJson(); document.getElementById('modal-add-server').classList.add('open'); setAddMode(mode || 'ai'); }
+    function setAddMode(mode) {
+      ['ai', 'json', 'manual'].forEach(m => {
+        document.getElementById('add-tab-' + m).classList.toggle('active', m === mode);
+        document.getElementById('add-body-' + m).style.display = m === mode ? 'flex' : 'none';
+      });
+    }
+    function analyzeAiPage() { document.getElementById('ai-result').style.display = 'flex'; toast('Página analisada via IA'); }
+    function installAiServer() {
+      const name = document.getElementById('ai-name').value.trim() || 'postgres-erp';
+      state.servers.push({
+        name, enabled: true, transport: document.getElementById('ai-transport').value.trim() || 'stdio',
+        baseCmd: document.getElementById('ai-cmd').value.trim(), sourceUrl: document.getElementById('ai-url').value.trim(),
+        desc: 'Extraído automaticamente via IA', baseEnv: {}, tools: [{ name: 'query', sig: 'query(args: { sql: string }): Promise<any[]>', desc: 'Executa consulta.' }],
+        resources: [], prompts: [], instances: [{ name: 'default', status: 'idle', policy: 'lazy', pid: null, desc: 'Instância principal', overrides: {}, lastError: '' }]
+      });
+      state.selectedServer = name; state.selectedInstance = 'default'; closeModals(); toast(`Servidor "${name}" instalado via IA`); go('servers');
+    }
+    function setNewServerTab(t) {
+      document.getElementById('ms-pane-form').style.display = t === 'form' ? 'flex' : 'none';
+      document.getElementById('ms-pane-json').style.display = t === 'json' ? 'block' : 'none';
+      document.getElementById('ms-tab-form').classList.toggle('active', t === 'form');
+      document.getElementById('ms-tab-json').classList.toggle('active', t === 'json');
+    }
+    function syncServerJson() {
+      const n = document.getElementById('ns-name').value || 'novo-mcp', tr = document.getElementById('ns-transport').value, cmd = document.getElementById('ns-cmd').value;
+      document.getElementById('ns-json').value = JSON.stringify({ mcpServers: { [n]: tr === 'stdio' ? { command: cmd.split(' ')[0], args: cmd.split(' ').slice(1) } : { url: cmd } } }, null, 2);
+    }
+    function saveNewServer() {
+      const name = document.getElementById('ns-name').value.trim(); if (!name) return;
+      state.servers.push({
+        name, enabled: true, transport: document.getElementById('ns-transport').value, baseCmd: document.getElementById('ns-cmd').value, sourceUrl: '',
+        desc: document.getElementById('ns-desc').value.trim() || 'Cadastrado manualmente', baseEnv: {},
+        tools: [{ name: 'ping', sig: 'ping(): Promise<string>', desc: 'Verifica conectividade.' }], resources: [], prompts: [],
+        instances: [{ name: 'default', status: 'idle', policy: 'lazy', pid: null, desc: 'Instância inicial', overrides: {}, lastError: '' }]
+      });
+      state.selectedServer = name; state.selectedInstance = 'default'; closeModals(); toast(`Servidor "${name}" adicionado`); go('servers');
+    }
+    function parseFlexibleJson(raw) {
+      const clean = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+      const obj = JSON.parse(clean);
+      const map = obj.mcpServers || obj.mcp_servers || obj.servers || obj;
+      return Object.entries(map).filter(([, v]) => v && typeof v === 'object' && (v.command || v.url || v.serverUrl || v.httpUrl)).map(([k, v]) => ({
+        name: k, transport: v.url || v.serverUrl || v.httpUrl ? (v.transport || 'streamable-http') : 'stdio',
+        baseCmd: v.url || v.serverUrl || v.httpUrl || [v.command, ...(v.args || [])].join(' '), baseEnv: v.env || {}
+      }));
+    }
+    function loadImportFile(e) {
+      const f = e.target.files?.[0]; if (!f) return;
+      const r = new FileReader(); r.onload = () => { document.getElementById('imp-text').value = r.result; previewImport(); }; r.readAsText(f);
+    }
+    function previewImport() {
+      const el = document.getElementById('imp-preview');
+      try {
+        const list = parseFlexibleJson(document.getElementById('imp-text').value);
+        if (!list.length) throw new Error('empty');
+        el.textContent = `✓ JSON válido — ${list.length} servidor(es): ${list.map(x => x.name).join(', ')}`;
+        el.style.color = 'var(--green)';
+      } catch {
+        el.textContent = 'Preview: aguardando JSON válido…'; el.style.color = 'var(--text-secondary)';
+      }
+    }
+    function confirmImport() {
+      try {
+        const list = parseFlexibleJson(document.getElementById('imp-text').value);
+        if (!list.length) throw new Error('empty');
+        list.forEach(item => {
+          state.servers.push({
+            name: item.name, enabled: true, transport: item.transport, baseCmd: item.baseCmd, sourceUrl: '', desc: 'Importado via JSON',
+            baseEnv: item.baseEnv, tools: [{ name: 'inspect', sig: 'inspect(): Promise<any>', desc: 'Ferramenta indexada.' }],
+            resources: [], prompts: [], instances: [{ name: 'default', status: 'idle', policy: 'lazy', pid: null, desc: 'Instância principal', overrides: {}, lastError: '' }]
+          });
+        });
+        state.selectedServer = list[0].name; state.selectedInstance = 'default';
+        closeModals(); toast(`${list.length} servidor(es) importado(s)`); go('servers');
+      } catch { toast('JSON inválido ou sem servidores'); }
+    }
+    function closeModals() { document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open')); }
+
+    function copyText(txt, msg) {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast(msg);
+    }
+    function toast(msg) {
+      const wrap = document.getElementById('toast-wrap'), d = document.createElement('div');
+      d.className = 'toast'; d.innerHTML = `<span class="dot-online"></span><span>${esc(msg)}</span>`;
+      wrap.appendChild(d); setTimeout(() => d.remove(), 3000);
+    }
+
+    window.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('global-search').focus(); }
+      else if (e.key === 'Escape') { closeModals(); closePopovers(); }
+      else if (e.key === 'F5' && state.route === 'playground') { e.preventDefault(); runPlayground(); }
+    });
+
+    render();
+  </script>
+</body>
+</html>

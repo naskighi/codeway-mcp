@@ -1,0 +1,125 @@
+name: Release
+
+# Builds all binaries + Windows installer and publishes a GitHub Release
+# whenever a version tag is pushed:
+#   git tag v1.2.3 && git push origin v1.2.3
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v1.2.3"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Resolve tag and version
+        id: ver
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+') { throw "Tag invalida: $tag (esperado vX.Y.Z)" }
+          $version = $tag.TrimStart('v')
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Tag: $tag  Version: $version"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.ver.outputs.tag }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build binaries
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $ld = "-s -w -X github.com/naskighi/codeway-mcp/internal/updater.Version=$v"
+          New-Item -ItemType Directory -Force bin | Out-Null
+
+          $env:GOOS = "windows"; $env:GOARCH = "amd64"
+          go build -trimpath -ldflags "$ld" -o bin/codeway-mcp.exe ./cmd/codeway-mcp
+          go build -trimpath -ldflags "$ld -H windowsgui" -o bin/codeway-mcp-desktop.exe ./cmd/codeway-mcp-desktop
+
+          $env:GOOS = "linux"; $env:GOARCH = "amd64"
+          go build -trimpath -ldflags "$ld" -o bin/codeway-mcp-linux-amd64 ./cmd/codeway-mcp
+
+          # Release asset names (used by the self-updater)
+          Copy-Item bin/codeway-mcp.exe bin/codeway-mcp-windows-amd64.exe
+          Copy-Item bin/codeway-mcp-desktop.exe bin/codeway-mcp-desktop-windows-amd64.exe
+          Get-ChildItem bin | Format-Table Name, Length
+
+      - name: Install Inno Setup (if missing)
+        id: iscc
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe nao encontrado" }
+          "path=$iscc" >> $env:GITHUB_OUTPUT
+
+      - name: Build Windows installer
+        run: |
+          & "${{ steps.iscc.outputs.path }}" /Q "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer/codeway-mcp.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $v = "${{ steps.ver.outputs.version }}"
+          $assets = @(
+            "bin/codeway-mcp-desktop-windows-amd64.exe",
+            "bin/codeway-mcp-windows-amd64.exe",
+            "bin/codeway-mcp-linux-amd64",
+            "dist/codeway-mcp-$v-setup.exe"
+          )
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag ja existe: substituindo assets"
+            gh release upload $tag @assets --clobber
+          } else {
+            gh release create $tag @assets --title $tag --generate-notes --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release falhou" }

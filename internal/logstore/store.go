@@ -1,0 +1,279 @@
+package logstore
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/naskighi/codeway-mcp/internal/domain"
+	_ "modernc.org/sqlite"
+)
+
+// LogEntry aliases domain.LogEntry for convenience across packages.
+type LogEntry = domain.LogEntry
+
+// QueryFilters narrows log queries.
+type QueryFilters struct {
+	Profile string
+	Server  string
+	Type    string
+	Result  string
+	From    string
+	To      string
+	Limit   int
+	Offset  int
+}
+
+// Store persists structured audit logs in pure-Go SQLite and streams live events.
+type Store struct {
+	db     *sql.DB
+	mu     sync.RWMutex
+	subs   map[string]chan domain.LogEntry
+	closed bool
+}
+
+// Open opens (or creates) logs.db inside logDir with WAL mode and indexes.
+func Open(logDir string) (*Store, error) {
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		return nil, fmt.Errorf("create log dir: %w", err)
+	}
+	dbPath := filepath.Join(logDir, "logs.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
+	db.SetMaxOpenConns(1) // avoid SQLITE_BUSY on single-writer embedded workload
+
+	for _, pragma := range []string{
+		"PRAGMA journal_mode=WAL;",
+		"PRAGMA busy_timeout=5000;",
+		"PRAGMA synchronous=NORMAL;",
+	} {
+		if _, err := db.Exec(pragma); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("sqlite pragma %s: %w", pragma, err)
+		}
+	}
+
+	schema := `
+	CREATE TABLE IF NOT EXISTS logs (
+		id TEXT PRIMARY KEY,
+		timestamp TEXT NOT NULL,
+		type TEXT NOT NULL,
+		profile TEXT,
+		server TEXT,
+		instance TEXT,
+		tool TEXT,
+		event TEXT,
+		result TEXT,
+		duration_ms INTEGER,
+		client_id TEXT,
+		details TEXT,
+		request_payload TEXT,
+		response_payload TEXT
+	);
+	CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON logs(timestamp);
+	CREATE INDEX IF NOT EXISTS idx_logs_type ON logs(type);
+	CREATE INDEX IF NOT EXISTS idx_logs_profile ON logs(profile);
+	CREATE INDEX IF NOT EXISTS idx_logs_server ON logs(server);
+	`
+	if _, err := db.Exec(schema); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("create logs schema: %w", err)
+	}
+
+	return &Store{
+		db:   db,
+		subs: make(map[string]chan domain.LogEntry),
+	}, nil
+}
+
+// Record inserts a log entry and broadcasts it to live subscribers.
+func (s *Store) Record(entry domain.LogEntry) {
+	if entry.ID == "" {
+		entry.ID = uuid.NewString()
+	}
+	if entry.Timestamp == "" {
+		entry.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+
+	s.mu.RLock()
+	if s.closed {
+		s.mu.RUnlock()
+		return
+	}
+	_, _ = s.db.Exec(`
+		INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, details, request_payload, response_payload)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		entry.ID, entry.Timestamp, entry.Type,
+		nullStr(entry.Profile), nullStr(entry.Server), nullStr(entry.Instance),
+		nullStr(entry.Tool), nullStr(entry.Event), nullStr(entry.Result),
+		nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.Details),
+		nullStr(entry.RequestPayload), nullStr(entry.ResponsePayload),
+	)
+	for _, ch := range s.subs {
+		select {
+		case ch <- entry:
+		default: // drop if subscriber is slow
+		}
+	}
+	s.mu.RUnlock()
+}
+
+// Query returns matching log entries ordered newest-first.
+func (s *Store) Query(f QueryFilters) ([]domain.LogEntry, error) {
+	var conds []string
+	var args []any
+	if f.Profile != "" {
+		conds = append(conds, "profile = ?")
+		args = append(args, f.Profile)
+	}
+	if f.Server != "" {
+		conds = append(conds, "server = ?")
+		args = append(args, f.Server)
+	}
+	if f.Type != "" {
+		conds = append(conds, "(type = ? OR event = ?)")
+		args = append(args, f.Type, f.Type)
+	}
+	if f.Result != "" {
+		conds = append(conds, "result = ?")
+		args = append(args, f.Result)
+	}
+	if f.From != "" {
+		conds = append(conds, "timestamp >= ?")
+		args = append(args, f.From)
+	}
+	if f.To != "" {
+		conds = append(conds, "timestamp <= ?")
+		args = append(args, f.To)
+	}
+
+	where := ""
+	if len(conds) > 0 {
+		where = "WHERE " + strings.Join(conds, " AND ")
+	}
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 200
+	}
+	offset := f.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	query := fmt.Sprintf(`
+		SELECT id, timestamp, type, COALESCE(profile,''), COALESCE(server,''), COALESCE(instance,''),
+		       COALESCE(tool,''), COALESCE(event,''), COALESCE(result,''), COALESCE(duration_ms,0),
+		       COALESCE(client_id,''), COALESCE(details,''), COALESCE(request_payload,''), COALESCE(response_payload,'')
+		FROM logs %s ORDER BY timestamp DESC LIMIT ? OFFSET ?`, where)
+	args = append(args, limit, offset)
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []domain.LogEntry
+	for rows.Next() {
+		var e domain.LogEntry
+		if err := rows.Scan(
+			&e.ID, &e.Timestamp, &e.Type, &e.Profile, &e.Server, &e.Instance,
+			&e.Tool, &e.Event, &e.Result, &e.DurationMs,
+			&e.ClientID, &e.Details, &e.RequestPayload, &e.ResponsePayload,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// GetByID fetches a single log entry by ID.
+func (s *Store) GetByID(id string) (*domain.LogEntry, error) {
+	row := s.db.QueryRow(`
+		SELECT id, timestamp, type, COALESCE(profile,''), COALESCE(server,''), COALESCE(instance,''),
+		       COALESCE(tool,''), COALESCE(event,''), COALESCE(result,''), COALESCE(duration_ms,0),
+		       COALESCE(client_id,''), COALESCE(details,''), COALESCE(request_payload,''), COALESCE(response_payload,'')
+		FROM logs WHERE id = ?`, id)
+	var e domain.LogEntry
+	err := row.Scan(
+		&e.ID, &e.Timestamp, &e.Type, &e.Profile, &e.Server, &e.Instance,
+		&e.Tool, &e.Event, &e.Result, &e.DurationMs,
+		&e.ClientID, &e.Details, &e.RequestPayload, &e.ResponsePayload,
+	)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+// Subscribe creates a buffered channel receiving live log entries and returns an unsubscribe function.
+func (s *Store) Subscribe() (<-chan domain.LogEntry, func()) {
+	id := uuid.NewString()
+	ch := make(chan domain.LogEntry, 128)
+	s.mu.Lock()
+	if !s.closed {
+		s.subs[id] = ch
+	} else {
+		close(ch)
+	}
+	s.mu.Unlock()
+
+	return ch, func() {
+		s.mu.Lock()
+		if c, ok := s.subs[id]; ok {
+			delete(s.subs, id)
+			close(c)
+		}
+		s.mu.Unlock()
+	}
+}
+
+// Prune deletes entries older than retentionDays.
+func (s *Store) Prune(retentionDays int) (int64, error) {
+	if retentionDays <= 0 {
+		retentionDays = 30
+	}
+	cutoff := time.Now().UTC().Add(-time.Duration(retentionDays) * 24 * time.Hour).Format(time.RFC3339Nano)
+	res, err := s.db.Exec("DELETE FROM logs WHERE timestamp < ?", cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// Close closes the database and subscriber channels.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	s.closed = true
+	for id, ch := range s.subs {
+		delete(s.subs, id)
+		close(ch)
+	}
+	s.mu.Unlock()
+	return s.db.Close()
+}
+
+func nullStr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullInt64(v int64) any {
+	if v == 0 {
+		return nil
+	}
+	return v
+}

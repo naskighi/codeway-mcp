@@ -1,0 +1,196 @@
+import type {
+  AppSettings,
+  CatalogResponse,
+  ExecResult,
+  InstanceConfig,
+  LogEntry,
+  Profile,
+  RuntimeDiagnostic,
+  SearchResult,
+  ServerConfig,
+  SessionInfo,
+  SystemStatus,
+  ToolRunResponse,
+} from './types';
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers || {}),
+    },
+  });
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  const text = await res.text();
+  let parsed: any = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = text;
+    }
+  }
+  if (!res.ok) {
+    const msg = parsed?.error?.message || (typeof parsed === 'string' ? parsed : `HTTP ${res.status}`);
+    const err = new Error(msg) as Error & { code?: string };
+    err.code = parsed?.error?.code;
+    throw err;
+  }
+  return parsed as T;
+}
+
+export const api = {
+  getSystemStatus: () => request<SystemStatus>('/api/system/status'),
+  getRuntimes: () => request<RuntimeDiagnostic[]>('/api/system/runtimes'),
+  restartDaemon: () => request<{ ok: boolean }>('/api/system/restart', { method: 'POST' }),
+  shutdownDaemon: () => request<{ ok: boolean }>('/api/system/shutdown', { method: 'POST' }),
+
+  getServers: () => request<ServerConfig[]>('/api/servers'),
+  createServer: (srv: ServerConfig) =>
+    request<ServerConfig>('/api/servers', { method: 'POST', body: JSON.stringify(srv) }),
+  updateServer: (name: string, srv: ServerConfig) =>
+    request<ServerConfig>(`/api/servers/${encodeURIComponent(name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(srv),
+    }),
+  renameServer: (name: string, newName: string) =>
+    request<ServerConfig>(`/api/servers/${encodeURIComponent(name)}/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ newName }),
+    }),
+  deleteServer: (name: string) =>
+    request<void>(`/api/servers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+
+  importServersJson: (rawJson: string, name?: string) =>
+    request<{ results: Array<{ name: string; ok: boolean; error?: string }> }>('/api/servers/import', {
+      method: 'POST',
+      body: JSON.stringify({ rawJson, name: name || '' }),
+    }),
+  extractServerFromUrl: (url: string, install = false, name?: string) =>
+    request<{ server: ServerConfig; installed: boolean }>('/api/servers/extract-url', {
+      method: 'POST',
+      body: JSON.stringify({ url, install, name: name || '' }),
+    }),
+
+  addInstance: (server: string, inst: InstanceConfig) =>
+    request<InstanceConfig>(`/api/servers/${encodeURIComponent(server)}/instances`, {
+      method: 'POST',
+      body: JSON.stringify(inst),
+    }),
+  updateInstance: (server: string, instName: string, inst: InstanceConfig) =>
+    request<InstanceConfig>(
+      `/api/servers/${encodeURIComponent(server)}/instances/${encodeURIComponent(instName)}`,
+      { method: 'PUT', body: JSON.stringify(inst) },
+    ),
+  deleteInstance: (server: string, instName: string) =>
+    request<void>(
+      `/api/servers/${encodeURIComponent(server)}/instances/${encodeURIComponent(instName)}`,
+      { method: 'DELETE' },
+    ),
+
+  startInstance: (server: string, instance = 'default') =>
+    request<{ ok: boolean }>(
+      `/api/servers/${encodeURIComponent(server)}/start?instance=${encodeURIComponent(instance)}`,
+      { method: 'POST' },
+    ),
+  stopInstance: (server: string, instance = 'default') =>
+    request<{ ok: boolean }>(
+      `/api/servers/${encodeURIComponent(server)}/stop?instance=${encodeURIComponent(instance)}`,
+      { method: 'POST' },
+    ),
+  refreshCatalog: (server: string, instance = 'default') =>
+    request<unknown>(
+      `/api/servers/${encodeURIComponent(server)}/refresh?instance=${encodeURIComponent(instance)}`,
+      { method: 'POST' },
+    ),
+  getCatalog: (server: string, instance = 'default', refresh = false) =>
+    request<CatalogResponse>(
+      `/api/servers/${encodeURIComponent(server)}/catalog?instance=${encodeURIComponent(instance)}${refresh ? '&refresh=1' : ''}`,
+    ),
+  runTool: (server: string, tool: string, instance: string, args: Record<string, unknown>) =>
+    request<ToolRunResponse>(
+      `/api/servers/${encodeURIComponent(server)}/tools/${encodeURIComponent(tool)}/run?instance=${encodeURIComponent(instance)}`,
+      { method: 'POST', body: JSON.stringify({ arguments: args }) },
+    ),
+
+  getProfiles: () => request<Profile[]>('/api/profiles'),
+  createProfile: (prof: Profile) =>
+    request<Profile>('/api/profiles', { method: 'POST', body: JSON.stringify(prof) }),
+  updateProfile: (name: string, prof: Profile) =>
+    request<Profile>(`/api/profiles/${encodeURIComponent(name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(prof),
+    }),
+  deleteProfile: (name: string) =>
+    request<void>(`/api/profiles/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+
+  getConnections: () => request<SessionInfo[]>('/api/connections'),
+
+  searchTools: (profile: string, query: string, server = '', limit = 40) =>
+    request<SearchResult>('/api/codemode/search', {
+      method: 'POST',
+      body: JSON.stringify({ profile, query, server, limit }),
+    }),
+  executeCode: (profile: string, code: string, timeoutMs?: number) =>
+    request<ExecResult>('/api/codemode/execute', {
+      method: 'POST',
+      body: JSON.stringify({ profile, code, timeoutMs: timeoutMs || 0 }),
+    }),
+
+  getLogs: (params?: {
+    profile?: string;
+    server?: string;
+    type?: string;
+    result?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.profile) qs.set('profile', params.profile);
+    if (params?.server) qs.set('server', params.server);
+    if (params?.type) qs.set('type', params.type);
+    if (params?.result) qs.set('result', params.result);
+    qs.set('limit', String(params?.limit || 100));
+    return request<LogEntry[]>(`/api/logs?${qs.toString()}`);
+  },
+
+  getSettings: () => request<AppSettings>('/api/settings'),
+  saveSettings: (cfg: AppSettings) =>
+    request<AppSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(cfg) }),
+
+  exportBackup: () =>
+    request<{ servers: ServerConfig[]; profiles: Profile[]; settings: AppSettings }>('/api/config/export'),
+  importBackup: (payload: unknown) =>
+    request<{ ok: boolean; serversImported?: number; profilesImported?: number }>('/api/config/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Update endpoints
+  checkForUpdate: () =>
+    request<{
+      currentVersion: string;
+      latestVersion: string;
+      updateAvailable: boolean;
+      releaseNotes?: string;
+      releaseUrl?: string;
+      publishedAt?: string;
+      downloadUrl?: string;
+      assetName?: string;
+      assetSize?: number;
+    }>('/api/system/update/check'),
+
+  applyUpdate: (force = false) =>
+    request<{
+      updated: boolean;
+      previousVersion?: string;
+      newVersion?: string;
+      currentVersion?: string;
+      message: string;
+    }>('/api/system/update/apply', {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    }),
+};

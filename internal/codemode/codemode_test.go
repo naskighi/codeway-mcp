@@ -1,0 +1,280 @@
+package codemode
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/naskighi/codeway-mcp/internal/config"
+	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/supervisor"
+)
+
+func TestDeduplicatedSignaturesAndSelfAdmin(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{
+			Name:        "sqlserver",
+			Description: "Corp SQL",
+			Command:     "mock",
+			Instances: []domain.InstanceConfig{
+				{Name: "banco-a", Description: "Financeiro"},
+				{Name: "banco-b", Description: "RH"},
+			},
+		},
+	})
+	_ = store.SaveCatalog("sqlserver", "banco-a", domain.ServerCatalog{
+		Tools: []domain.ToolInfo{
+			{
+				Name:        "query",
+				Description: "Run SQL query",
+				InputSchema: map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"sql": map[string]any{"type": "string"},
+					},
+					"required": []any{"sql"},
+				},
+			},
+		},
+	})
+	sup.SyncFromConfig()
+
+	prof := domain.Profile{
+		Name: "analise",
+		Access: map[string]domain.ProfileServerAccess{
+			"sqlserver": {Enabled: true},
+		},
+		SelfManagement: domain.SelfMgmtAdmin,
+	}
+	_ = store.SaveProfiles([]domain.Profile{prof})
+
+	res := SearchTools(store, sup, prof, "sql", "", 20)
+	if res.Servers != 1 || res.MatchCount != 1 {
+		t.Fatalf("expected deduplicated 1 server / 1 tool, got servers=%d matches=%d", res.Servers, res.MatchCount)
+	}
+	if !strings.Contains(res.Signatures, `with(instance: "banco-a" | "banco-b")`) {
+		t.Fatalf("expected multi-instance signature, got:\n%s", res.Signatures)
+	}
+
+	// Test sandbox isolation + TS transpilation + self-protection
+	sb := NewSandbox(store, sup, logs)
+	execRes, err := sb.Execute(context.Background(), prof, ExecRequest{
+		Code: `
+			interface Check { hasProcess: boolean; hasRequire: boolean; }
+			const check: Check = {
+				hasProcess: typeof (globalThis as any).process !== "undefined",
+				hasRequire: typeof (globalThis as any).require !== "undefined",
+			};
+			const profiles = await codeway_mcp.list_profiles();
+			console.log("profiles:", profiles.length);
+			return { check, count: profiles.length };
+		`,
+	})
+	if err != nil {
+		t.Fatalf("sandbox execute failed: %v", err)
+	}
+	m := execRes.Value.(map[string]any)
+	chk := m["check"].(map[string]any)
+	if chk["hasProcess"] != false || chk["hasRequire"] != false {
+		t.Fatalf("sandbox leaked host globals: %+v", chk)
+	}
+
+	// Self-protection: cannot delete active profile
+	_, err = sb.Execute(context.Background(), prof, ExecRequest{
+		Code: `await codeway_mcp.delete_profile({ name: "analise" });`,
+	})
+	if err == nil || !strings.Contains(err.Error(), "SELF_PROTECTION_VIOLATION") {
+		t.Fatalf("expected SELF_PROTECTION_VIOLATION, got: %v", err)
+	}
+
+	// Infinite loop must be interrupted by timeout
+	_, err = sb.Execute(context.Background(), prof, ExecRequest{
+		Code:      `while (true) {}`,
+		TimeoutMs: 200,
+	})
+	if err == nil {
+		t.Fatalf("expected timeout error on infinite loop")
+	}
+}
+
+func TestSearchTools_AutoIndexesUncachedMockServer(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{
+			Name:        "sqlserver",
+			Description: "Corp SQL",
+			Command:     "mock",
+			Instances: []domain.InstanceConfig{
+				{Name: "banco-a", Description: "Financeiro"},
+			},
+		},
+		{
+			Name:        "broken-mcp",
+			Description: "Uncached failing server",
+			Command:     "nonexistent-mcp-binary-xyz-12345",
+		},
+	})
+	_ = store.SaveCatalog("sqlserver", "banco-a", domain.ServerCatalog{
+		Tools: []domain.ToolInfo{
+			{
+				Name:        "query",
+				Description: "Execute SQL",
+			},
+		},
+	})
+	sup.SyncFromConfig()
+
+	prof := domain.Profile{
+		Name: "dev",
+		Access: map[string]domain.ProfileServerAccess{
+			"sqlserver":  {Enabled: true, Instances: []string{"banco-a"}},
+			"broken-mcp": {Enabled: true},
+		},
+	}
+
+	res := SearchTools(store, sup, prof, "query", "", 20)
+	if !strings.Contains(res.Signatures, `namespace sqlserver`) || !strings.Contains(res.Signatures, `query(`) {
+		t.Fatalf("expected cached sqlserver tool in output, got:\n%s", res.Signatures)
+	}
+
+	var brokenErr string
+	for _, st := range sup.GetStatuses() {
+		if st.ServerName == "broken-mcp" {
+			brokenErr = st.LastError
+			break
+		}
+	}
+	if brokenErr == "" {
+		t.Fatalf("expected auto-indexing to attempt starting uncached broken-mcp and record LastError")
+	}
+}
+
+func TestSearchToolsDetailed_ServersSummary(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{Name: "alpha", Description: "Alpha service", Command: "mock"},
+		{Name: "beta", Description: "Beta service", Command: "mock"},
+	})
+	_ = store.SaveCatalog("alpha", "default", domain.ServerCatalog{
+		Tools: []domain.ToolInfo{{Name: "a1", Description: "Tool A1"}, {Name: "a2", Description: "Tool A2"}},
+	})
+	_ = store.SaveCatalog("beta", "default", domain.ServerCatalog{
+		Tools: []domain.ToolInfo{{Name: "b1", Description: "Tool B1"}},
+	})
+	sup.SyncFromConfig()
+
+	prof := domain.Profile{
+		Name: "dev",
+		Access: map[string]domain.ProfileServerAccess{
+			"alpha": {Enabled: true},
+			"beta":  {Enabled: true},
+		},
+	}
+
+	// 1. detail="servers" returns compact server list without tool signatures
+	srvOnly := SearchToolsDetailed(store, sup, prof, "*", "", 30, "servers")
+	if srvOnly.Servers != 2 {
+		t.Fatalf("expected 2 servers, got %d", srvOnly.Servers)
+	}
+	if !strings.Contains(srvOnly.Signatures, "alpha [default: hibernated] (2 tools)") ||
+		!strings.Contains(srvOnly.Signatures, "beta [default: hibernated] (1 tools)") {
+		t.Fatalf("unexpected server summary:\n%s", srvOnly.Signatures)
+	}
+	if strings.Contains(srvOnly.Signatures, "declare namespace") {
+		t.Fatalf("expected no TypeScript tool signatures in detail=servers mode, got:\n%s", srvOnly.Signatures)
+	}
+
+	// 2. query="*" with limit=1 still includes the server index header so beta is visible
+	browse := SearchToolsDetailed(store, sup, prof, "*", "", 1, "signatures")
+	if !strings.Contains(browse.Signatures, "beta [default: hibernated] (1 tools)") {
+		t.Fatalf("expected server index header to include beta even with limit=1, got:\n%s", browse.Signatures)
+	}
+}
+
+func TestRenderServerSignature_NoArgsHintsAndOutputSchema(t *testing.T) {
+	sig := RenderServerSignature("svc", "Service", []InstanceSummary{{Name: "default", State: domain.StateOnline}}, []domain.ToolInfo{
+		{
+			Name:        "overview",
+			Description: "Overview with empty properties",
+			InputSchema: map[string]any{
+				"type":                 "object",
+				"properties":           map[string]any{},
+				"additionalProperties": map[string]any{},
+			},
+			OutputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"ok":    map[string]any{"type": "boolean"},
+					"count": map[string]any{"type": "integer"},
+				},
+				"required": []any{"ok", "count"},
+			},
+		},
+		{
+			Name:        "find",
+			Description: "Find items",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"date":  map[string]any{"type": "string", "description": "YYYY-MM-DD"},
+					"limit": map[string]any{"type": "integer", "default": 25},
+				},
+				"required": []any{"date"},
+			},
+		},
+	})
+
+	if !strings.Contains(sig, "function overview(): Promise<{ count: number; ok: boolean }>;") {
+		t.Fatalf("expected empty-arg signature with typed Promise, got:\n%s", sig)
+	}
+	if !strings.Contains(sig, `date: string /* YYYY-MM-DD */`) || !strings.Contains(sig, `limit?: number /* default: 25 */`) {
+		t.Fatalf("expected inline param hints/defaults, got:\n%s", sig)
+	}
+}

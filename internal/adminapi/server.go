@@ -1,0 +1,1253 @@
+package adminapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/naskighi/codeway-mcp/internal/aiextract"
+	"github.com/naskighi/codeway-mcp/internal/codemode"
+	"github.com/naskighi/codeway-mcp/internal/config"
+	"github.com/naskighi/codeway-mcp/internal/desktop"
+	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/gateway"
+	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/supervisor"
+	"github.com/naskighi/codeway-mcp/internal/updater"
+	"github.com/naskighi/codeway-mcp/internal/webui"
+)
+
+// MaskedSecret is returned instead of plaintext API keys over HTTP.
+const MaskedSecret = "••••••••"
+
+// Server exposes the Admin REST API and SSE streams bound exclusively to localhost.
+type Server struct {
+	store       *config.Store
+	sup         *supervisor.Supervisor
+	logs        *logstore.Store
+	gw          *gateway.Server
+	sandbox     *codemode.Sandbox
+	startedAt   time.Time
+	httpSrv     *http.Server
+	onStop      func()
+	gatewayPort int
+	adminPort   int
+}
+
+// New creates a new Admin API Server.
+func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store, gw *gateway.Server, onStop func()) *Server {
+	return &Server{
+		store:     store,
+		sup:       sup,
+		logs:      logs,
+		gw:        gw,
+		sandbox:   codemode.NewSandbox(store, sup, logs),
+		startedAt: time.Now(),
+		onStop:    onStop,
+	}
+}
+
+// SetPorts records the actual ports in use (called after Start).
+func (s *Server) SetPorts(gatewayPort, adminPort int) {
+	s.gatewayPort = gatewayPort
+	s.adminPort = adminPort
+}
+
+// Handler returns the HTTP handler for testing or embedding.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", webui.Handler())
+	mux.HandleFunc("/api/system/status", s.handleSystemStatus)
+	mux.HandleFunc("/api/system/runtimes", s.handleSystemRuntimes)
+	mux.HandleFunc("/api/system/restart", s.handleSystemRestart)
+	mux.HandleFunc("/api/system/shutdown", s.handleSystemShutdown)
+	mux.HandleFunc("/api/system/update/check", s.handleUpdateCheck)
+	mux.HandleFunc("/api/system/update/apply", s.handleUpdateApply)
+
+	mux.HandleFunc("/api/servers", s.handleServers)
+	mux.HandleFunc("/api/servers/import", s.handleServersImport)
+	mux.HandleFunc("/api/servers/extract-url", s.handleServersExtractURL)
+	mux.HandleFunc("/api/servers/", s.handleServerByName)
+
+	mux.HandleFunc("/api/profiles", s.handleProfiles)
+	mux.HandleFunc("/api/profiles/", s.handleProfileByName)
+
+	mux.HandleFunc("/api/connections", s.handleConnections)
+	mux.HandleFunc("/api/codemode/search", s.handleCodeModeSearch)
+	mux.HandleFunc("/api/codemode/execute", s.handleCodeModeExecute)
+
+	mux.HandleFunc("/api/logs", s.handleLogs)
+	mux.HandleFunc("/api/logs/stream", s.handleLogStream)
+	mux.HandleFunc("/api/logs/", s.handleLogByID)
+	mux.HandleFunc("/api/events", s.handleServerEvents)
+
+	mux.HandleFunc("/api/settings", s.handleSettings)
+	mux.HandleFunc("/api/config/export", s.handleConfigExport)
+	mux.HandleFunc("/api/config/import", s.handleConfigImport)
+
+	return localhostGuard(mux)
+}
+
+// Start binds and serves the Admin API on 127.0.0.1:port.
+func (s *Server) Start(port int) error {
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	s.httpSrv = &http.Server{Handler: s.Handler()}
+	go func() {
+		_ = s.httpSrv.Serve(ln)
+	}()
+	return nil
+}
+
+// Stop shuts down the Admin API server.
+func (s *Server) Stop(ctx context.Context) error {
+	if s.httpSrv == nil {
+		return nil
+	}
+	return s.httpSrv.Shutdown(ctx)
+}
+
+func (s *Server) handleServersExtractURL(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	var body struct {
+		URL     string `json:"url"`
+		Name    string `json:"name"`
+		Install bool   `json:"install"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	cfg, err := aiextract.ExtractServerFromURL(r.Context(), s.store.GetSettings().AI, body.URL)
+	if err != nil {
+		code := "AI_EXTRACT_ERROR"
+		if strings.Contains(err.Error(), "AI_NOT_CONFIGURED") {
+			code = "AI_NOT_CONFIGURED"
+		}
+		writeErr(w, http.StatusBadRequest, code, err.Error())
+		return
+	}
+	if strings.TrimSpace(body.Name) != "" {
+		cfg.Name = strings.TrimSpace(body.Name)
+	}
+	if err := domain.ValidateSlug(cfg.Name); err != nil {
+		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	if !body.Install {
+		writeJSON(w, http.StatusOK, map[string]any{"server": cfg, "installed": false})
+		return
+	}
+	servers := s.store.GetServers()
+	for _, existing := range servers {
+		if existing.Name == cfg.Name {
+			writeErr(w, http.StatusConflict, "CONFLICT", fmt.Sprintf("Server %q already exists", cfg.Name))
+			return
+		}
+	}
+	servers = append(servers, cfg)
+	if err := s.store.SaveServers(servers); err != nil {
+		writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+		return
+	}
+	s.sup.SyncFromConfig()
+	writeJSON(w, http.StatusCreated, map[string]any{"server": cfg, "installed": true})
+}
+
+func (s *Server) handleSystemStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":      "ok",
+		"version":     updater.Version,
+		"uptimeSec":   int64(time.Since(s.startedAt).Seconds()),
+		"instances":   s.sup.GetStatuses(),
+		"connections": len(s.gw.GetActiveSessions()),
+		"gatewayPort": s.gatewayPort,
+		"adminPort":   s.adminPort,
+	})
+}
+
+func (s *Server) handleSystemRuntimes(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, supervisor.CheckRuntimes(s.store.GetServers()))
+}
+
+func (s *Server) handleSystemRestart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	s.sup.Shutdown()
+	s.sup.StartAlwaysOn(context.Background())
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleSystemShutdown(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	if s.onStop != nil {
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			s.onStop()
+		}()
+	}
+}
+
+func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		servers := s.store.GetServers()
+		statuses := s.sup.GetStatuses()
+		bySrv := make(map[string][]domain.InstanceStatus)
+		for _, st := range statuses {
+			bySrv[st.ServerName] = append(bySrv[st.ServerName], st)
+		}
+		type serverWithStatus struct {
+			domain.ServerConfig
+			InstanceStatuses []domain.InstanceStatus `json:"instanceStatuses"`
+		}
+		out := make([]serverWithStatus, 0, len(servers))
+		for _, srv := range servers {
+			out = append(out, serverWithStatus{
+				ServerConfig:     srv,
+				InstanceStatuses: bySrv[srv.Name],
+			})
+		}
+		writeJSON(w, http.StatusOK, out)
+
+	case http.MethodPost:
+		var cfg domain.ServerConfig
+		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		if err := domain.ValidateSlug(cfg.Name); err != nil {
+			writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		servers := s.store.GetServers()
+		for _, existing := range servers {
+			if existing.Name == cfg.Name {
+				writeErr(w, http.StatusConflict, "CONFLICT", fmt.Sprintf("Server %q already exists", cfg.Name))
+				return
+			}
+		}
+		if cfg.SourceURL == "" {
+			cfg.SourceURL = config.DetectSourceURL(cfg)
+		}
+		servers = append(servers, cfg)
+		if err := s.store.SaveServers(servers); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		s.sup.SyncFromConfig()
+		if cfg.Lifecycle == domain.LifecycleAlwaysOn && !cfg.Disabled {
+			go func() {
+				_ = s.sup.EnsureOnline(context.Background(), cfg.Name, "default")
+			}()
+		}
+		writeJSON(w, http.StatusCreated, cfg)
+
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET or POST required")
+	}
+}
+
+func (s *Server) handleServersImport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	var body struct {
+		RawJSON string `json:"rawJson"`
+		Name    string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	parsed, err := config.ParseFlexibleImport(body.RawJSON, body.Name)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "IMPORT_PARSE_ERROR", err.Error())
+		return
+	}
+	servers := s.store.GetServers()
+	existing := make(map[string]bool)
+	for _, srv := range servers {
+		existing[srv.Name] = true
+	}
+	type itemRes struct {
+		Name  string `json:"name"`
+		OK    bool   `json:"ok"`
+		Error string `json:"error,omitempty"`
+	}
+	var results []itemRes
+	for _, srv := range parsed {
+		if existing[srv.Name] {
+			results = append(results, itemRes{Name: srv.Name, OK: false, Error: "already exists"})
+			continue
+		}
+		servers = append(servers, srv)
+		existing[srv.Name] = true
+		results = append(results, itemRes{Name: srv.Name, OK: true})
+	}
+	if err := s.store.SaveServers(servers); err != nil {
+		writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+		return
+	}
+	s.sup.SyncFromConfig()
+	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/api/servers/")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Server name missing")
+		return
+	}
+	srvName := parts[0]
+
+	// Sub-routes: /api/servers/{name}/instances[/{inst}]
+	if len(parts) >= 2 && parts[1] == "instances" {
+		s.handleServerInstances(w, r, srvName, parts[2:])
+		return
+	}
+
+	// Sub-route: /api/servers/{name}/tools/{tool}/run
+	if len(parts) == 4 && parts[1] == "tools" && parts[3] == "run" {
+		s.handleServerRunTool(w, r, srvName, parts[2])
+		return
+	}
+
+	// Sub-routes: /api/servers/{name}/{action}
+	if len(parts) == 2 {
+		inst := r.URL.Query().Get("instance")
+		if inst == "" {
+			inst = "default"
+		}
+		switch parts[1] {
+		case "start":
+			if err := s.sup.StartInstance(r.Context(), srvName, inst); err != nil {
+				writeErr(w, http.StatusBadRequest, "START_ERROR", err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+			return
+		case "stop":
+			if err := s.sup.StopInstance(srvName, inst); err != nil {
+				writeErr(w, http.StatusBadRequest, "STOP_ERROR", err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+			return
+		case "refresh":
+			cat, err := s.sup.RefreshCatalog(r.Context(), srvName, inst)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, "REFRESH_ERROR", err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, cat)
+			return
+		case "catalog":
+			if r.URL.Query().Get("refresh") == "1" {
+				_, _ = s.sup.RefreshCatalog(r.Context(), srvName, inst)
+			}
+			cat, ok := s.sup.GetCatalog(srvName, inst)
+			if !ok {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"catalog": domain.ServerCatalog{
+						Tools:     []domain.ToolInfo{},
+						Resources: []domain.ResourceInfo{},
+						Prompts:   []domain.PromptInfo{},
+					},
+					"signature": "",
+				})
+				return
+			}
+			instSummaries := s.buildServerInstanceSummaries(srvName, inst)
+			sig := codemode.RenderServerSignature(srvName, cat.Description, instSummaries, cat.Tools)
+			writeJSON(w, http.StatusOK, map[string]any{"catalog": cat, "signature": sig})
+			return
+		case "rename":
+			var body struct {
+				NewName string `json:"newName"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+			if err := domain.ValidateSlug(body.NewName); err != nil {
+				writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+				return
+			}
+			servers := s.store.GetServers()
+			idx := -1
+			for i, srv := range servers {
+				if srv.Name == body.NewName && body.NewName != srvName {
+					writeErr(w, http.StatusConflict, "CONFLICT", "Target name already exists")
+					return
+				}
+				if srv.Name == srvName {
+					idx = i
+				}
+			}
+			if idx == -1 {
+				writeErr(w, http.StatusNotFound, "NOT_FOUND", "Server not found")
+				return
+			}
+			servers[idx].Name = body.NewName
+			if err := s.store.SaveServers(servers); err != nil {
+				writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+				return
+			}
+			// Cascade rename to profiles
+			profiles := s.store.GetProfiles()
+			changed := false
+			for i, p := range profiles {
+				if acc, ok := p.Access[srvName]; ok {
+					delete(profiles[i].Access, srvName)
+					profiles[i].Access[body.NewName] = acc
+					changed = true
+				}
+			}
+			if changed {
+				_ = s.store.SaveProfiles(profiles)
+			}
+			s.sup.SyncFromConfig()
+			writeJSON(w, http.StatusOK, servers[idx])
+			return
+		}
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		srv, ok := s.store.GetServer(srvName)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Server not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, srv)
+
+	case http.MethodPut:
+		var updated domain.ServerConfig
+		if err := json.NewDecoder(r.Body).Decode(&updated); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		servers := s.store.GetServers()
+		idx := -1
+		for i, srv := range servers {
+			if srv.Name == srvName {
+				idx = i
+				break
+			}
+		}
+		if idx == -1 {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Server not found")
+			return
+		}
+		updated.Name = srvName
+		servers[idx] = updated
+		if err := s.store.SaveServers(servers); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		s.sup.SyncFromConfig()
+		writeJSON(w, http.StatusOK, updated)
+
+	case http.MethodDelete:
+		servers := s.store.GetServers()
+		var next []domain.ServerConfig
+		found := false
+		for _, srv := range servers {
+			if srv.Name == srvName {
+				found = true
+				continue
+			}
+			next = append(next, srv)
+		}
+		if !found {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Server not found")
+			return
+		}
+		if err := s.store.SaveServers(next); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		profiles := s.store.GetProfiles()
+		profChanged := false
+		for i, p := range profiles {
+			if _, has := p.Access[srvName]; has {
+				delete(profiles[i].Access, srvName)
+				profChanged = true
+			}
+		}
+		if profChanged {
+			_ = s.store.SaveProfiles(profiles)
+		}
+		s.sup.SyncFromConfig()
+		w.WriteHeader(http.StatusNoContent)
+
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Unsupported method")
+	}
+}
+
+func (s *Server) handleServerInstances(w http.ResponseWriter, r *http.Request, srvName string, tail []string) {
+	servers := s.store.GetServers()
+	idx := -1
+	for i, srv := range servers {
+		if srv.Name == srvName {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Server not found")
+		return
+	}
+
+	if len(tail) == 0 && r.Method == http.MethodPost {
+		var inst domain.InstanceConfig
+		if err := json.NewDecoder(r.Body).Decode(&inst); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		if err := domain.ValidateSlug(inst.Name); err != nil {
+			writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		for _, existing := range servers[idx].Instances {
+			if existing.Name == inst.Name {
+				writeErr(w, http.StatusConflict, "CONFLICT", "Instance already exists")
+				return
+			}
+		}
+		servers[idx].Instances = append(servers[idx].Instances, inst)
+		if err := s.store.SaveServers(servers); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		s.sup.SyncFromConfig()
+		writeJSON(w, http.StatusCreated, inst)
+		return
+	}
+
+	if len(tail) == 1 && r.Method == http.MethodPut {
+		instName := tail[0]
+		var updated domain.InstanceConfig
+		if err := json.NewDecoder(r.Body).Decode(&updated); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		updated.Name = instName
+		found := false
+		for i, existing := range servers[idx].Instances {
+			if existing.Name == instName {
+				servers[idx].Instances[i] = updated
+				found = true
+				break
+			}
+		}
+		if !found {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Instance not found")
+			return
+		}
+		if err := s.store.SaveServers(servers); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		s.sup.SyncFromConfig()
+		writeJSON(w, http.StatusOK, updated)
+		return
+	}
+
+	if len(tail) == 1 && r.Method == http.MethodDelete {
+		instName := tail[0]
+		var next []domain.InstanceConfig
+		found := false
+		for _, existing := range servers[idx].Instances {
+			if existing.Name == instName {
+				found = true
+				continue
+			}
+			next = append(next, existing)
+		}
+		if !found {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Instance not found")
+			return
+		}
+		servers[idx].Instances = next
+		if err := s.store.SaveServers(servers); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		s.sup.SyncFromConfig()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Invalid instance request")
+}
+
+func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, s.store.GetProfiles())
+
+	case http.MethodPost:
+		var prof domain.Profile
+		if err := json.NewDecoder(r.Body).Decode(&prof); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		if err := domain.ValidateSlug(prof.Name); err != nil {
+			writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		profiles := s.store.GetProfiles()
+		for _, existing := range profiles {
+			if existing.Name == prof.Name {
+				writeErr(w, http.StatusConflict, "CONFLICT", "Profile already exists")
+				return
+			}
+		}
+		if prof.Access == nil {
+			prof.Access = make(map[string]domain.ProfileServerAccess)
+		}
+		if prof.SelfManagement == "" {
+			prof.SelfManagement = domain.SelfMgmtDisabled
+		}
+		profiles = append(profiles, prof)
+		if err := s.store.SaveProfiles(profiles); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusCreated, prof)
+
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET or POST required")
+	}
+}
+
+func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
+	name := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/profiles/"), "/")
+	if name == "" {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Profile name required")
+		return
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		prof, ok := s.store.GetProfile(name)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Profile not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, prof)
+
+	case http.MethodPut:
+		var updated domain.Profile
+		if err := json.NewDecoder(r.Body).Decode(&updated); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		profiles := s.store.GetProfiles()
+		idx := -1
+		for i, p := range profiles {
+			if p.Name == name {
+				idx = i
+				break
+			}
+		}
+		if idx == -1 {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Profile not found")
+			return
+		}
+		updated.Name = name
+		if updated.Access == nil {
+			updated.Access = profiles[idx].Access
+		}
+		if updated.SelfManagement == "" {
+			updated.SelfManagement = profiles[idx].SelfManagement
+		}
+		profiles[idx] = updated
+		if err := s.store.SaveProfiles(profiles); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, updated)
+
+	case http.MethodDelete:
+		if s.gw.HasActiveSessionsForProfile(name) {
+			writeErr(w, http.StatusConflict, "CONFLICT", fmt.Sprintf("Cannot delete profile %q: active client sessions connected", name))
+			return
+		}
+		profiles := s.store.GetProfiles()
+		var next []domain.Profile
+		found := false
+		for _, p := range profiles {
+			if p.Name == name {
+				found = true
+				continue
+			}
+			next = append(next, p)
+		}
+		if !found {
+			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Profile not found")
+			return
+		}
+		if err := s.store.SaveProfiles(next); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Unsupported method")
+	}
+}
+
+func (s *Server) handleConnections(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.gw.GetActiveSessions())
+}
+
+func (s *Server) handleCodeModeSearch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	var body struct {
+		Profile string `json:"profile"`
+		Query   string `json:"query"`
+		Server  string `json:"server"`
+		Limit   int    `json:"limit"`
+		Detail  string `json:"detail"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	prof, ok := s.store.GetProfile(body.Profile)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Profile %q not found", body.Profile))
+		return
+	}
+	res := codemode.SearchToolsDetailed(s.store, s.sup, prof, body.Query, body.Server, body.Limit, body.Detail)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleCodeModeExecute(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	var body struct {
+		Profile   string `json:"profile"`
+		Code      string `json:"code"`
+		TimeoutMs int    `json:"timeoutMs"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	prof, ok := s.store.GetProfile(body.Profile)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Profile %q not found", body.Profile))
+		return
+	}
+	res, err := s.sandbox.Execute(r.Context(), prof, codemode.ExecRequest{
+		Code:      body.Code,
+		TimeoutMs: body.TimeoutMs,
+	})
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "EXECUTION_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	entries, err := s.logs.Query(logstore.QueryFilters{
+		Profile: q.Get("profile"),
+		Server:  q.Get("server"),
+		Type:    q.Get("type"),
+		Result:  q.Get("result"),
+		From:    q.Get("from"),
+		To:      q.Get("to"),
+		Limit:   limit,
+		Offset:  offset,
+	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "LOG_QUERY_ERROR", err.Error())
+		return
+	}
+	if entries == nil {
+		entries = []domain.LogEntry{}
+	}
+	writeJSON(w, http.StatusOK, entries)
+}
+
+func (s *Server) handleLogByID(w http.ResponseWriter, r *http.Request) {
+	id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/logs/"), "/")
+	if id == "" {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Log ID required")
+		return
+	}
+	entry, err := s.logs.GetByID(id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "LOG_ERROR", err.Error())
+		return
+	}
+	if entry == nil {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Log entry not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, entry)
+}
+
+func (s *Server) handleLogStream(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	fl, _ := w.(http.Flusher)
+	if fl != nil {
+		fl.Flush()
+	}
+
+	ch, unsub := s.logs.Subscribe()
+	defer unsub()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case entry, ok := <-ch:
+			if !ok {
+				return
+			}
+			b, _ := json.Marshal(entry)
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
+			if fl != nil {
+				fl.Flush()
+			}
+		}
+	}
+}
+
+func (s *Server) handleServerEvents(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	fl, _ := w.(http.Flusher)
+	if fl != nil {
+		fl.Flush()
+	}
+
+	ch, unsub := s.sup.Subscribe()
+	defer unsub()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			b, _ := json.Marshal(ev)
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
+			if fl != nil {
+				fl.Flush()
+			}
+		}
+	}
+}
+
+func maskSettings(cfg domain.AppSettings) domain.AppSettings {
+	if cfg.AI.APIKey != "" {
+		cfg.AI.HasAPIKey = true
+		cfg.AI.APIKey = MaskedSecret
+	} else {
+		cfg.AI.HasAPIKey = false
+	}
+	return cfg
+}
+
+func (s *Server) buildServerInstanceSummaries(srvName, fallbackInst string) []codemode.InstanceSummary {
+	srv, ok := s.store.GetServer(srvName)
+	if !ok {
+		return []codemode.InstanceSummary{{Name: fallbackInst, State: domain.StateOnline}}
+	}
+	stateByInst := make(map[string]domain.InstanceState)
+	for _, st := range s.sup.GetStatuses() {
+		if st.ServerName == srvName {
+			stateByInst[st.InstanceName] = st.State
+		}
+	}
+	effs := srv.ResolveInstances(s.store.GetSettings().DefaultIdleMinutes * 60)
+	out := make([]codemode.InstanceSummary, 0, len(effs))
+	for _, eff := range effs {
+		st := stateByInst[eff.InstanceName]
+		if st == "" {
+			st = domain.StateHibernated
+		}
+		out = append(out, codemode.InstanceSummary{
+			Name:        eff.InstanceName,
+			Description: eff.Description,
+			State:       st,
+		})
+	}
+	return out
+}
+
+func (s *Server) handleServerRunTool(w http.ResponseWriter, r *http.Request, srvName, toolName string) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	inst := r.URL.Query().Get("instance")
+	if inst == "" {
+		inst = "default"
+	}
+	var body struct {
+		Arguments map[string]any `json:"arguments"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err != io.EOF {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+	}
+	if body.Arguments == nil {
+		body.Arguments = map[string]any{}
+	}
+
+	timeoutMs := s.store.GetSettings().Sandbox.ToolTimeoutMs
+	if timeoutMs <= 0 {
+		timeoutMs = 30000
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(timeoutMs)*time.Millisecond)
+	defer cancel()
+
+	reqBytes, _ := json.Marshal(body.Arguments)
+	start := time.Now()
+	res, err := s.sup.CallTool(ctx, srvName, inst, toolName, body.Arguments)
+	dur := time.Since(start).Milliseconds()
+
+	if err != nil {
+		if s.logs != nil {
+			s.logs.Record(logstore.LogEntry{
+				Type:            "tool_call",
+				Profile:         "manual-ui",
+				Server:          srvName,
+				Instance:        inst,
+				Tool:            toolName,
+				Result:          "error",
+				DurationMs:      dur,
+				Details:         err.Error(),
+				RequestPayload:  string(reqBytes),
+				ResponsePayload: fmt.Sprintf(`{"error":%q}`, err.Error()),
+			})
+		}
+		writeErr(w, http.StatusBadRequest, "TOOL_RUN_ERROR", err.Error())
+		return
+	}
+
+	respBytes, _ := json.Marshal(res)
+	resultState := "success"
+	if res != nil && res.IsError {
+		resultState = "error"
+	}
+	if s.logs != nil {
+		s.logs.Record(logstore.LogEntry{
+			Type:            "tool_call",
+			Profile:         "manual-ui",
+			Server:          srvName,
+			Instance:        inst,
+			Tool:            toolName,
+			Result:          resultState,
+			DurationMs:      dur,
+			Details:         fmt.Sprintf("Run Tool: %s/%s -> %s", srvName, inst, toolName),
+			RequestPayload:  string(reqBytes),
+			ResponsePayload: string(respBytes),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"result":     res,
+		"durationMs": dur,
+	})
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, maskSettings(s.store.GetSettings()))
+	case http.MethodPut:
+		var cfg domain.AppSettings
+		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		prev := s.store.GetSettings()
+		switch cfg.AI.APIKey {
+		case "__CLEAR__":
+			cfg.AI.APIKey = ""
+		case "", MaskedSecret:
+			cfg.AI.APIKey = prev.AI.APIKey
+		}
+		cfg.AI.HasAPIKey = false
+		// Apply autostart setting to Windows registry
+		if cfg.AutoStart != prev.AutoStart {
+			_ = desktop.SetAutoStart(cfg.AutoStart)
+		}
+		if err := s.store.SaveSettings(cfg); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		s.sup.SyncFromConfig()
+		writeJSON(w, http.StatusOK, maskSettings(cfg))
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET or PUT required")
+	}
+}
+
+func (s *Server) handleConfigExport(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"servers":  s.store.GetServers(),
+		"profiles": s.store.GetProfiles(),
+		"settings": maskSettings(s.store.GetSettings()),
+	})
+}
+
+func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "READ_ERROR", err.Error())
+		return
+	}
+	var rawMap map[string]json.RawMessage
+	if err := json.Unmarshal(rawBody, &rawMap); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+
+	srvCount := 0
+	profCount := 0
+
+	// 1. Servers: supports "servers" array (backup) OR "mcpServers"/"mcp_servers" map
+	if srvRaw, ok := rawMap["servers"]; ok {
+		var srvArr []domain.ServerConfig
+		if err := json.Unmarshal(srvRaw, &srvArr); err == nil {
+			if err := s.store.SaveServers(srvArr); err != nil {
+				writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+				return
+			}
+			srvCount = len(srvArr)
+		} else if parsed, pErr := config.ParseFlexibleImport(string(rawBody), ""); pErr == nil {
+			srvCount = s.upsertServers(parsed)
+		} else {
+			writeErr(w, http.StatusBadRequest, "INVALID_SERVERS", err.Error())
+			return
+		}
+	} else if _, hasMCP := rawMap["mcpServers"]; hasMCP || rawMap["mcp_servers"] != nil {
+		parsed, err := config.ParseFlexibleImport(string(rawBody), "")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "IMPORT_PARSE_ERROR", err.Error())
+			return
+		}
+		srvCount = s.upsertServers(parsed)
+	}
+
+	// 2. Profiles: supports "profiles" array (backup) OR "profiles" map { "name": { ... } }
+	if profRaw, ok := rawMap["profiles"]; ok {
+		var profArr []domain.Profile
+		if err := json.Unmarshal(profRaw, &profArr); err == nil {
+			if err := s.store.SaveProfiles(profArr); err != nil {
+				writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+				return
+			}
+			profCount = len(profArr)
+		} else {
+			var profMap map[string]domain.Profile
+			if err := json.Unmarshal(profRaw, &profMap); err != nil {
+				writeErr(w, http.StatusBadRequest, "INVALID_PROFILES", err.Error())
+				return
+			}
+			existing := s.store.GetProfiles()
+			byName := make(map[string]int, len(existing))
+			for i, p := range existing {
+				byName[p.Name] = i
+			}
+			for k, p := range profMap {
+				p.Name = config.SanitizeName(k)
+				if p.Name == "" {
+					continue
+				}
+				if p.Access == nil {
+					p.Access = make(map[string]domain.ProfileServerAccess)
+				}
+				if p.SelfManagement == "" {
+					p.SelfManagement = domain.SelfMgmtDisabled
+				}
+				if idx, exists := byName[p.Name]; exists {
+					existing[idx] = p
+				} else {
+					byName[p.Name] = len(existing)
+					existing = append(existing, p)
+				}
+				profCount++
+			}
+			if err := s.store.SaveProfiles(existing); err != nil {
+				writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+				return
+			}
+		}
+	}
+
+	if srvCount == 0 && profCount == 0 && rawMap["servers"] == nil && rawMap["profiles"] == nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_BACKUP", "Nenhum servidor ou perfil reconhecido no JSON (suporta 'mcpServers', 'servers' e 'profiles').")
+		return
+	}
+
+	s.sup.SyncFromConfig()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"serversImported":  srvCount,
+		"profilesImported": profCount,
+	})
+}
+
+func (s *Server) upsertServers(incoming []domain.ServerConfig) int {
+	existing := s.store.GetServers()
+	byName := make(map[string]int, len(existing))
+	for i, srv := range existing {
+		byName[srv.Name] = i
+	}
+	count := 0
+	for _, srv := range incoming {
+		if idx, exists := byName[srv.Name]; exists {
+			existing[idx] = srv
+		} else {
+			byName[srv.Name] = len(existing)
+			existing = append(existing, srv)
+		}
+		count++
+	}
+	_ = s.store.SaveServers(existing)
+	return count
+}
+
+func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
+
+	info, err := updater.CheckForUpdate(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "UPDATE_CHECK_ERROR", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+
+	var body struct {
+		Force bool `json:"force"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+
+	info, err := updater.CheckForUpdate(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "UPDATE_CHECK_ERROR", err.Error())
+		return
+	}
+
+	if !info.UpdateAvailable && !body.Force {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"updated":        false,
+			"currentVersion": info.CurrentVersion,
+			"message":        "Already at latest version",
+		})
+		return
+	}
+
+	if info.DownloadURL == "" {
+		writeErr(w, http.StatusNotFound, "NO_BINARY", "No binary available for this platform")
+		return
+	}
+
+	downloadPath, err := updater.DownloadUpdate(r.Context(), info, nil)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "DOWNLOAD_ERROR", err.Error())
+		return
+	}
+
+	if err := updater.ApplyUpdate(downloadPath); err != nil {
+		writeErr(w, http.StatusInternalServerError, "APPLY_ERROR", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"updated":        true,
+		"previousVersion": info.CurrentVersion,
+		"newVersion":     info.LatestVersion,
+		"message":        "Update applied. Restart required.",
+	})
+}
+
+func localhostGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+			writeErr(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeErr(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]any{
+		"error": map[string]string{"code": code, "message": msg},
+	})
+}

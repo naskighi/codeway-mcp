@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>manager-mcp — Docker Desktop Style</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    input, textarea, select, pre, code { user-select: text; }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden select-none bg-[var(--background)] text-[var(--foreground)] flex flex-col text-xs">
+
+  <!-- 1. DOCKER DESKTOP STYLE BLUE TOPBAR -->
+  <header class="h-10 bg-[#0b66d0] text-white flex items-center justify-between px-3 shrink-0 shadow-xs">
+    <div class="flex items-center gap-2.5">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
+        <path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/>
+      </svg>
+      <span class="font-semibold text-sm tracking-tight">manager-mcp</span>
+      <span class="px-2 py-0.5 rounded-full bg-white/15 text-white text-xs mono">Code Mode</span>
+    </div>
+
+    <!-- Center Quick Command -->
+    <button onclick="openCmdK()" class="hidden md:flex items-center justify-between w-80 h-7 px-3 rounded bg-white/15 hover:bg-white/20 text-white/90 transition">
+      <span class="flex items-center gap-2 truncate">
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <span class="truncate">Buscar servidor, instância ou comando...</span>
+      </span>
+      <span class="mono opacity-80">Ctrl+K</span>
+    </button>
+
+    <!-- Right Toolbar + Window Controls -->
+    <div class="flex items-center gap-1 h-full">
+      <button onclick="switchSection('logs')" title="Logs & Diagnóstico" class="w-8 h-8 rounded hover:bg-white/15 flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      </button>
+      <button onclick="switchSection('settings')" title="Configurações" class="w-8 h-8 rounded hover:bg-white/15 flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <div class="w-px h-5 bg-white/20 mx-1"></div>
+      <button onclick="showToast('Janela minimizada')" class="w-9 h-full flex items-center justify-center hover:bg-white/15">─</button>
+      <button onclick="showToast('Maximizar / Restaurar')" class="w-9 h-full flex items-center justify-center hover:bg-white/15">▢</button>
+      <button onclick="toggleTrayFlyout()" title="Fechar para Bandeja" class="w-9 h-full flex items-center justify-center hover:bg-rose-600">✕</button>
+    </div>
+  </header>
+
+  <!-- 2. WORKSPACE BODY -->
+  <div class="flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- DOCKER DESKTOP STYLE LEFT SIDEBAR WITH CLEAR SVG ICONS -->
+    <aside class="w-52 bg-[var(--sidebar)] border-r border-[var(--border)] py-3 px-2 flex flex-col gap-1 shrink-0">
+      <button onclick="switchSection('servers')" data-nav="servers" class="nav-item w-full h-9 px-3 rounded-md flex items-center gap-3 font-medium bg-[#0b66d0]/12 text-[#0b66d0]">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+        <span class="flex-1 text-left">Servidores</span>
+        <span id="nav-srv-count" class="mono text-[var(--muted-foreground)]">3</span>
+      </button>
+
+      <button onclick="switchSection('matrix')" data-nav="matrix" class="nav-item w-full h-9 px-3 rounded-md flex items-center gap-3 text-[var(--foreground)] hover:bg-[var(--secondary)]">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+        <span class="flex-1 text-left">Perfis & Acesso</span>
+        <span id="nav-prof-count" class="mono text-[var(--muted-foreground)]">3</span>
+      </button>
+
+      <button onclick="switchSection('studio')" data-nav="studio" class="nav-item w-full h-9 px-3 rounded-md flex items-center gap-3 text-[var(--foreground)] hover:bg-[var(--secondary)]">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+        <span class="flex-1 text-left">Code Mode Studio</span>
+      </button>
+
+      <button onclick="switchSection('logs')" data-nav="logs" class="nav-item w-full h-9 px-3 rounded-md flex items-center gap-3 text-[var(--foreground)] hover:bg-[var(--secondary)]">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h7"/></svg>
+        <span class="flex-1 text-left">Logs & Sessões</span>
+      </button>
+
+      <div class="my-2 border-t border-[var(--border)]"></div>
+
+      <button onclick="openAddWizard('ai')" class="w-full h-9 px-3 rounded-md flex items-center gap-3 text-[var(--foreground)] hover:bg-[var(--secondary)]">
+        <svg class="w-4 h-4 shrink-0 text-[#0b66d0]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/></svg>
+        <span class="flex-1 text-left font-medium">Adicionar Servidor</span>
+      </button>
+
+      <button onclick="switchSection('settings')" data-nav="settings" class="nav-item mt-auto w-full h-9 px-3 rounded-md flex items-center gap-3 text-[var(--foreground)] hover:bg-[var(--secondary)]">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+        <span class="flex-1 text-left">Configurações</span>
+      </button>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--background)]">
+
+      <!-- SECTION 1: SERVERS TABLE (DOCKER CONTAINERS STYLE + DRILL-DOWN) -->
+      <section id="sec-servers" class="section-view flex-1 min-h-0 flex flex-col overflow-hidden">
+        <!-- List View -->
+        <div id="servers-list-view" class="flex-1 min-h-0 flex flex-col overflow-hidden p-5 gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div>
+              <h1 class="text-lg font-semibold tracking-tight">Servidores MCP</h1>
+              <p class="text-xs text-[var(--muted-foreground)]">Gerencie servidores, múltiplas instâncias e ciclo de vida Lazy / Sempre Ativo.</p>
+            </div>
+            <button onclick="openAddWizard('ai')" class="h-8 px-3.5 rounded bg-[#0b66d0] hover:bg-[#0954ad] text-white font-medium flex items-center gap-2 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14m-7-7h14"/></svg>
+              <span>Adicionar Servidor</span>
+            </button>
+          </div>
+
+          <!-- Search + Showing count + Bulk bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-3">
+              <span id="showing-count" class="text-[var(--muted-foreground)]">Mostrando 3 servidores</span>
+              <div id="bulk-bar" class="hidden flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#0b66d0]/12 border border-[#0b66d0]/30">
+                <span id="bulk-label" class="font-medium text-[#0b66d0]">0 selecionados</span>
+                <button onclick="bulkAction('wake')" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)]">Acordar</button>
+                <button onclick="bulkAction('hibernate')" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)]">Hibernar</button>
+                <button onclick="bulkLinkMenu()" class="px-2 py-0.5 rounded bg-[#0b66d0] text-white">+ Perfil</button>
+              </div>
+            </div>
+            <div class="relative w-64">
+              <svg class="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-[var(--muted-foreground)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              <input id="srv-search" type="text" placeholder="Buscar servidores..." class="w-full h-8 pl-8 pr-3 rounded border border-[var(--border)] bg-[var(--card)] focus:outline-none focus:border-[#0b66d0]" />
+            </div>
+          </div>
+
+          <!-- Docker Containers-like Table -->
+          <div class="flex-1 min-h-0 overflow-auto scroll-thin border border-[var(--border)] rounded bg-[var(--card)]">
+            <table class="w-full text-left border-collapse">
+              <thead class="border-b border-[var(--border)] bg-[var(--sidebar)] text-[var(--muted-foreground)] uppercase tracking-wider sticky top-0 z-10">
+                <tr>
+                  <th class="w-10 px-3 py-2.5"><input id="select-all-chk" type="checkbox" onclick="toggleSelectAll(this)" class="accent-[#0b66d0]" /></th>
+                  <th class="w-9 px-1 py-2.5"></th>
+                  <th class="px-3 py-2.5 font-medium">Nome / Instância</th>
+                  <th class="px-3 py-2.5 font-medium">Origem / Comando</th>
+                  <th class="px-3 py-2.5 font-medium">Status</th>
+                  <th class="px-3 py-2.5 font-medium">Ciclo / Tools</th>
+                  <th class="px-3 py-2.5 font-medium text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="docker-table-body" class="divide-y divide-[var(--border)]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Drill-Down Detail View (Like clicking a Container in Docker Desktop) -->
+        <div id="server-detail-view" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden p-5 gap-3"></div>
+      </section>
+
+      <!-- SECTION 2: PERMISSION MATRIX -->
+      <section id="sec-matrix" class="section-view hidden flex-1 min-h-0 flex flex-col overflow-hidden p-5 gap-4">
+        <div class="flex items-center justify-between shrink-0">
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight">Perfis & Acesso</h1>
+            <p class="text-xs text-[var(--muted-foreground)]">Clique em qualquer célula para liberar servidores ou instâncias específicas em 1 clique.</p>
+          </div>
+          <button onclick="addNewProfilePrompt()" class="h-8 px-3.5 rounded bg-[#0b66d0] hover:bg-[#0954ad] text-white font-medium">+ Novo Perfil</button>
+        </div>
+        <div id="matrix-grid-wrap" class="flex-1 overflow-auto scroll-thin border border-[var(--border)] rounded bg-[var(--card)]"></div>
+      </section>
+
+      <!-- SECTION 3: CODE MODE STUDIO -->
+      <section id="sec-studio" class="section-view hidden flex-1 min-h-0 flex flex-col overflow-hidden p-5 gap-4">
+        <div class="flex items-center justify-between shrink-0">
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight">Code Mode Studio</h1>
+            <p class="text-xs text-[var(--muted-foreground)]">Teste <span class="mono">search_tools</span> e orquestre scripts TypeScript multi-instância via <span class="mono">execute</span>.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="pg-profile" class="h-8 px-2.5 rounded border border-[var(--border)] bg-[var(--card)]"></select>
+            <button onclick="runPlayground()" class="h-8 px-3.5 rounded bg-[#0b66d0] hover:bg-[#0954ad] text-white font-medium">▶ Executar (F5)</button>
+          </div>
+        </div>
+
+        <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 border border-[var(--border)] rounded overflow-hidden divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] bg-[var(--card)]">
+          <div class="lg:col-span-5 flex flex-col min-h-0">
+            <div class="p-2.5 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0 bg-[var(--sidebar)]">
+              <input id="pg-search" type="text" value="sql" placeholder="search_tools(query)..." class="flex-1 h-7 px-2.5 rounded border border-[var(--border)] bg-[var(--background)] mono" />
+              <span class="text-emerald-500 font-medium shrink-0">-92% tokens</span>
+            </div>
+            <pre id="pg-signatures" class="flex-1 p-3 overflow-auto mono leading-relaxed scroll-thin bg-[var(--background)]"></pre>
+          </div>
+
+          <div class="lg:col-span-7 flex flex-col min-h-0">
+            <div class="flex-1 min-h-0 flex bg-[var(--background)] border-b border-[var(--border)]">
+              <div id="line-numbers" class="w-9 py-2.5 px-1.5 text-right mono text-[var(--muted-foreground)] bg-[var(--sidebar)] border-r border-[var(--border)] select-none leading-5">1<br>2<br>3<br>4<br>5<br>6</div>
+              <textarea id="pg-code" spellcheck="false" class="flex-1 p-2.5 mono leading-5 bg-transparent focus:outline-none resize-none">const users = await sqlserver_mcp.with("banco-a").query_users({ activeOnly: true });
+const audit = await sqlserver_mcp.with("banco-b").insert_audit({
+  summary: `Sincronizados ${users.length} ativos`,
+  count: users.length
+});
+return { synced: users.length, audit };</textarea>
+            </div>
+            <div class="h-44 flex flex-col bg-[var(--card)] shrink-0">
+              <div class="h-7 px-3 border-b border-[var(--border)] flex items-center justify-between text-[var(--muted-foreground)] shrink-0 bg-[var(--sidebar)]">
+                <span>Retorno da Sandbox (`execute`)</span>
+                <span id="pg-exec-meta" class="mono"></span>
+              </div>
+              <pre id="pg-output" class="flex-1 p-3 overflow-auto mono scroll-thin text-[var(--muted-foreground)]">Pressione F5 ou clique em Executar...</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: LOGS & SESSIONS -->
+      <section id="sec-logs" class="section-view hidden flex-1 min-h-0 flex flex-col overflow-hidden p-5 gap-4">
+        <div class="flex items-center justify-between shrink-0">
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight">Logs, Sessões & Runtimes</h1>
+            <p class="text-xs text-[var(--muted-foreground)]">Auditoria em tempo real (SSE) de execuções Code Mode, conexões ativas e diagnósticos.</p>
+          </div>
+          <div class="flex items-center gap-2 border-b border-[var(--border)]">
+            <button onclick="switchLogSub('traces')" data-lsub="traces" class="lsub-btn pb-1.5 px-2 border-b-2 border-[#0b66d0] font-medium">Traces</button>
+            <button onclick="switchLogSub('sessions')" data-lsub="sessions" class="lsub-btn pb-1.5 px-2 border-b-2 border-transparent text-[var(--muted-foreground)]">Sessões Ativas</button>
+            <button onclick="switchLogSub('runtimes')" data-lsub="runtimes" class="lsub-btn pb-1.5 px-2 border-b-2 border-transparent text-[var(--muted-foreground)]">Runtimes</button>
+          </div>
+        </div>
+        <div id="logs-body" class="flex-1 min-h-0 flex border border-[var(--border)] rounded overflow-hidden bg-[var(--card)]"></div>
+      </section>
+
+      <!-- SECTION 5: SETTINGS -->
+      <section id="sec-settings" class="section-view hidden flex-1 min-h-0 overflow-y-auto p-5 scroll-thin">
+        <div class="max-w-2xl space-y-4">
+          <h1 class="text-lg font-semibold tracking-tight">Configurações</h1>
+          <div class="border border-[var(--border)] rounded bg-[var(--card)] divide-y divide-[var(--border)]">
+            <div class="p-3.5 flex items-center justify-between"><div><div class="font-medium">Porta do Gateway MCP</div><div class="text-[var(--muted-foreground)]">Localhost-only (127.0.0.1)</div></div><input type="number" value="3847" class="w-24 h-7 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono text-right" /></div>
+            <div class="p-3.5 flex items-center justify-between"><div><div class="font-medium">Hibernação Padrão (Lazy Start)</div><div class="text-[var(--muted-foreground)]">Minutos antes de encerrar instância ociosa</div></div><input type="number" value="15" class="w-24 h-7 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono text-right" /></div>
+            <div class="p-3.5 flex items-center justify-between"><div><div class="font-medium">Limites da Sandbox</div><div class="text-[var(--muted-foreground)]">Script / Tool / Memória / Chamadas</div></div><span class="mono px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)]">60s · 30s · 64MB · 50 calls</span></div>
+            <div class="p-3.5 flex items-center justify-between"><div><div class="font-medium">Iniciar com o Windows</div><div class="text-[var(--muted-foreground)]">Minimizado na bandeja do sistema</div></div><input type="checkbox" checked class="w-4 h-4 accent-[#0b66d0]" /></div>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="showToast('Configurações salvas!')" class="h-8 px-3.5 rounded bg-[#0b66d0] text-white font-medium">Salvar</button>
+            <button onclick="showToast('Backup JSON exportado!')" class="h-8 px-3.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Exportar Backup</button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- 3. DOCKER DESKTOP STYLE FOOTER BAR (GREEN ENGINE BLOCK ON LEFT + SYSTEM METRICS) -->
+  <footer class="h-6 border-t border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-between shrink-0">
+    <div class="flex items-center h-full">
+      <div class="w-52 h-full bg-[#13895b] text-white px-3 flex items-center gap-2 font-medium shrink-0">
+        <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+        <span>Engine Running</span>
+      </div>
+      <div class="px-3 flex items-center gap-4 text-[var(--muted-foreground)] mono">
+        <span>RAM 18.4 MB</span>
+        <span>CPU 0.2%</span>
+        <span id="footer-inst-summary" class="hidden sm:inline"></span>
+      </div>
+    </div>
+    <div class="px-3 flex items-center gap-3 text-[var(--muted-foreground)]">
+      <span class="mono">v0.1.0</span>
+      <button onclick="toggleTrayFlyout()" class="px-1.5 py-0.5 rounded hover:bg-[var(--secondary)] text-[var(--foreground)]">▴ Bandeja</button>
+    </div>
+  </footer>
+
+  <!-- UNIFIED "ADICIONAR SERVIDOR" WIZARD MODAL (3 WAYS: AI PAGE / PASTE JSON / MANUAL) -->
+  <div id="add-wizard-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="max-w-2xl w-full rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--sidebar)]">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-[#0b66d0]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/></svg>
+          <span class="font-semibold text-sm">Adicionar Novo Servidor MCP</span>
+        </div>
+        <button onclick="closeAddWizard()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
+      </div>
+
+      <!-- 3 Choice Cards -->
+      <div class="grid grid-cols-3 gap-2.5 p-4 border-b border-[var(--border)] bg-[var(--background)]">
+        <button onclick="setWizardTab('ai')" id="wtab-ai" class="wtab p-3 rounded-md border text-left transition space-y-1">
+          <div class="flex items-center gap-2 font-semibold">
+            <svg class="w-4 h-4 text-[#0b66d0]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span>Página / GitHub (IA)</span>
+          </div>
+          <p class="text-[var(--muted-foreground)]">Cole a URL e a IA extrai a configuração</p>
+        </button>
+
+        <button onclick="setWizardTab('json')" id="wtab-json" class="wtab p-3 rounded-md border text-left transition space-y-1">
+          <div class="flex items-center gap-2 font-semibold">
+            <svg class="w-4 h-4 text-[#0b66d0]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            <span>Colagem de JSON</span>
+          </div>
+          <p class="text-[var(--muted-foreground)]">Cole snippets de qualquer cliente MCP</p>
+        </button>
+
+        <button onclick="setWizardTab('manual')" id="wtab-manual" class="wtab p-3 rounded-md border text-left transition space-y-1">
+          <div class="flex items-center gap-2 font-semibold">
+            <svg class="w-4 h-4 text-[#0b66d0]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+            <span>Cadastro Manual</span>
+          </div>
+          <p class="text-[var(--muted-foreground)]">Preencha comando, URL e variáveis</p>
+        </button>
+      </div>
+
+      <!-- Wizard Body -->
+      <div class="p-5 space-y-4">
+        <!-- OPTION 1: AI FROM URL -->
+        <div id="wbody-ai" class="wbody space-y-3">
+          <label class="block font-medium">URL do Repositório GitHub ou Página de Documentação</label>
+          <div class="flex gap-2">
+            <input id="ai-url-input" type="url" value="https://github.com/modelcontextprotocol/servers/tree/main/src/postgres" class="flex-1 h-8 px-3 rounded border border-[var(--border)] bg-[var(--background)] mono" />
+            <button onclick="simulateAiExtract()" class="h-8 px-3.5 rounded bg-[#0b66d0] hover:bg-[#0954ad] text-white font-medium shrink-0">Analisar com IA</button>
+          </div>
+          <div id="ai-result-box" class="hidden p-3 rounded border border-[var(--border)] bg-[var(--background)] space-y-2">
+            <div class="text-emerald-500 font-medium">✓ Configuração extraída da página pela IA:</div>
+            <div class="mono text-xs space-y-1">
+              <div><b>Nome:</b> postgres-mcp</div>
+              <div><b>Comando:</b> npx -y @modelcontextprotocol/server-postgres</div>
+              <div><b>Variáveis detectadas:</b> POSTGRES_CONNECTION_STRING</div>
+            </div>
+            <button onclick="confirmAiInstall()" class="h-7 px-3 rounded bg-[#0b66d0] text-white font-medium">Confirmar & Instalar</button>
+          </div>
+        </div>
+
+        <!-- OPTION 2: PASTE JSON -->
+        <div id="wbody-json" class="wbody hidden space-y-3">
+          <label class="block font-medium">Cole o JSON de configuração (`mcpServers`, `serverUrl`, etc.)</label>
+          <textarea id="json-paste-area" oninput="previewJsonImport()" rows="5" class="w-full p-2.5 rounded border border-[var(--border)] bg-[var(--background)] mono" placeholder='{"mcpServers": {"playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}}}'></textarea>
+          <div id="json-preview-msg" class="text-[var(--muted-foreground)]">Aguardando JSON válido...</div>
+          <div class="flex justify-end">
+            <button onclick="confirmJsonImport()" class="h-8 px-3.5 rounded bg-[#0b66d0] text-white font-medium">Importar Servidores</button>
+          </div>
+        </div>
+
+        <!-- OPTION 3: MANUAL -->
+        <div id="wbody-manual" class="wbody hidden space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block mb-1 font-medium">Nome (slug)</label><input id="man-name" type="text" placeholder="meu-servidor" class="w-full h-8 px-2.5 rounded border border-[var(--border)] bg-[var(--background)] mono" /></div>
+            <div><label class="block mb-1 font-medium">Transporte</label><select id="man-type" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)]"><option value="stdio">stdio (Local)</option><option value="streamable-http">Streamable HTTP</option><option value="sse">SSE</option></select></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block mb-1 font-medium">Comando ou URL</label><input id="man-cmd" type="text" placeholder="npx / uvx / https://..." class="w-full h-8 px-2.5 rounded border border-[var(--border)] bg-[var(--background)] mono" /></div>
+            <div><label class="block mb-1 font-medium">Argumentos</label><input id="man-args" type="text" placeholder="-y, @scope/server" class="w-full h-8 px-2.5 rounded border border-[var(--border)] bg-[var(--background)] mono" /></div>
+          </div>
+          <div><label class="block mb-1 font-medium">Descrição</label><input id="man-desc" type="text" placeholder="O que este servidor faz" class="w-full h-8 px-2.5 rounded border border-[var(--border)] bg-[var(--background)]" /></div>
+          <div class="flex justify-end">
+            <button onclick="confirmManualAdd()" class="h-8 px-3.5 rounded bg-[#0b66d0] text-white font-medium">Cadastrar Servidor</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRAY FLYOUT + COMMAND PALETTE + TOAST -->
+  <div id="tray-flyout" class="hidden fixed bottom-7 right-2 w-60 rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-2xl p-2 z-50 space-y-1">
+    <div class="px-2 py-1.5 border-b border-[var(--border)] flex justify-between font-semibold"><span>manager-mcp</span><span class="text-emerald-500 mono">18.4 MB</span></div>
+    <button onclick="toggleTrayFlyout(); showToast('Janela restaurada.')" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)]">Abrir Painel</button>
+    <button onclick="toggleTrayFlyout(); showToast('Servidores reiniciados.')" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)]">↻ Reiniciar Engine</button>
+    <button onclick="toggleTrayFlyout(); showToast('Daemon encerrado.')" class="w-full text-left px-2 py-1.5 rounded hover:bg-rose-600 hover:text-white">Sair</button>
+  </div>
+
+  <div id="cmdk-modal" class="hidden fixed inset-0 bg-black/45 z-50 flex items-start justify-center pt-16 p-4">
+    <div class="max-w-lg w-full rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-2xl overflow-hidden">
+      <div class="p-2.5 border-b border-[var(--border)] flex items-center gap-2">
+        <input id="cmdk-input" type="text" placeholder="Ir para servidor, tela ou ação..." class="w-full text-xs bg-transparent focus:outline-none" />
+        <button onclick="closeCmdK()" class="px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)]">ESC</button>
+      </div>
+      <div id="cmdk-results" class="max-h-64 overflow-y-auto p-1 space-y-0.5"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-8 right-3 px-3 py-1.5 rounded bg-[var(--card)] border border-[#0b66d0] shadow-lg z-50"></div>
+
+  <script>
+    const state = {
+      section: "servers",
+      expanded: { "sqlserver-mcp": true },
+      detailServer: null,
+      detailTab: "instances",
+      checkedServers: new Set(),
+      logSub: "traces",
+      selectedTraceIdx: 0,
+      servers: [
+        {
+          name: "sqlserver-mcp",
+          desc: "Consultas e auditoria SQL corporativa",
+          transport: "stdio",
+          origin: "npx @corp/sqlserver-mcp",
+          env: { SQL_TIMEOUT: "30000" },
+          instances: [
+            { name: "banco-a", desc: "Financeiro (Leitura)", state: "online", pid: 14820, alwaysOn: true, tools: 8 },
+            { name: "banco-b", desc: "Auditoria (Lazy 15m)", state: "hibernated", pid: null, alwaysOn: false, tools: 8 }
+          ]
+        },
+        {
+          name: "filesystem",
+          desc: "Acesso local seguro ao workspace",
+          transport: "stdio",
+          origin: "@modelcontextprotocol/server-filesystem",
+          env: {},
+          instances: [
+            { name: "default", desc: "Instância padrão", state: "online", pid: 19204, alwaysOn: false, tools: 11 }
+          ]
+        },
+        {
+          name: "github-remote",
+          desc: "Issues & PRs via Streamable HTTP",
+          transport: "streamable-http",
+          origin: "https://api.githubcopilot.com/mcp/",
+          env: {},
+          instances: [
+            { name: "default", desc: "Instância padrão", state: "hibernated", pid: null, alwaysOn: false, tools: 14 }
+          ]
+        }
+      ],
+      profiles: [
+        { name: "analise", selfMgmt: "disabled", sessions: 1, links: [{ server: "sqlserver-mcp", instance: "banco-a" }, { server: "sqlserver-mcp", instance: "banco-b" }, { server: "filesystem", instance: "default" }] },
+        { name: "dev", selfMgmt: "readonly", sessions: 0, links: [{ server: "sqlserver-mcp", instance: "banco-a" }, { server: "filesystem", instance: "default" }] },
+        { name: "agente-admin", selfMgmt: "admin", sessions: 1, links: [{ server: "sqlserver-mcp", instance: "banco-a" }, { server: "github-remote", instance: "default" }] }
+      ],
+      traces: [
+        { time: "08:01:12", type: "code_exec", profile: "analise", target: "sqlserver-mcp", op: "execute (2 calls)", ms: 342, code: 'const u = await sqlserver_mcp.with("banco-a").query_users({ activeOnly: true });\nreturn await sqlserver_mcp.with("banco-b").insert_audit({ count: u.length });', sub: ["banco-a.query_users (82ms)", "banco-b.insert_audit (194ms · Lazy Wake)"] },
+        { time: "07:55:04", type: "self_admin", profile: "agente-admin", target: "manager_mcp", op: "create_profile('qa-ro')", ms: 14, code: 'return await manager_mcp.create_profile({ name: "qa-ro", selfManagement: "readonly" });', sub: ["manager_mcp.create_profile (14ms)"] }
+      ],
+      runtimes: [
+        { cmd: "npx", ok: true, path: "C:\\nvm4w\\nodejs\\npx.cmd" },
+        { cmd: "uvx", ok: false, path: "Opcional para MCPs Python" }
+      ]
+    };
+
+    function cubeIcon(st) {
+      const col = st === "online" ? "text-emerald-500" : st === "hibernated" ? "text-amber-500" : "text-[var(--muted-foreground)]";
+      return `<svg class="w-4 h-4 ${col} shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5zm0 2.18L18.82 8 12 11.82 5.18 8 12 4.18zM5 9.64l6 3.33v6.85l-6-3.33V9.64zm14 6.85l-6 3.33v-6.85l6-3.33v6.85z"/></svg>`;
+    }
+
+    function statusText(st) {
+      if (st === "online") return `<span class="text-emerald-500 font-medium">Running</span>`;
+      if (st === "hibernated") return `<span class="text-amber-500 font-medium">Hibernated (Lazy)</span>`;
+      return `<span class="text-[var(--muted-foreground)]">Stopped</span>`;
+    }
+
+    function hasLink(p, srv, inst) { return p.links.some(l => l.server === srv && l.instance === inst); }
+    function toggleLink(pName, srv, inst) {
+      const p = state.profiles.find(x => x.name === pName);
+      const i = p.links.findIndex(l => l.server === srv && l.instance === inst);
+      if (i >= 0) p.links.splice(i, 1); else p.links.push({ server: srv, instance: inst });
+      renderAll();
+    }
+    function toggleAllInProfile(pName, srvName) {
+      const p = state.profiles.find(x => x.name === pName);
+      const s = state.servers.find(x => x.name === srvName);
+      const all = s.instances.every(i => hasLink(p, srvName, i.name));
+      s.instances.forEach(i => {
+        const idx = p.links.findIndex(l => l.server === srvName && l.instance === i.name);
+        if (all && idx >= 0) p.links.splice(idx, 1);
+        if (!all && idx === -1) p.links.push({ server: srvName, instance: i.name });
+      });
+      renderAll();
+    }
+
+    // RENDER DOCKER-STYLE SERVERS TABLE
+    function renderServers() {
+      const q = document.getElementById("srv-search").value.toLowerCase();
+      const filtered = state.servers.filter(s => s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q));
+      document.getElementById("showing-count").textContent = `Mostrando ${filtered.length} servidor(es)`;
+      document.getElementById("nav-srv-count").textContent = state.servers.length;
+      document.getElementById("nav-prof-count").textContent = state.profiles.length;
+
+      let on = 0, lz = 0;
+      state.servers.forEach(s => s.instances.forEach(i => { if (i.state === "online") on++; else lz++; }));
+      document.getElementById("footer-inst-summary").textContent = `Instâncias: ${on} Running · ${lz} Lazy`;
+
+      const bulkBar = document.getElementById("bulk-bar");
+      if (state.checkedServers.size > 0) {
+        bulkBar.classList.remove("hidden");
+        document.getElementById("bulk-label").textContent = `${state.checkedServers.size} selecionado(s)`;
+      } else bulkBar.classList.add("hidden");
+
+      const tbody = document.getElementById("docker-table-body");
+      tbody.innerHTML = filtered.map(srv => {
+        const multi = srv.instances.length > 1;
+        const isOpen = !!state.expanded[srv.name];
+        const anyOnline = srv.instances.some(i => i.state === "online");
+        const st = anyOnline ? "online" : "hibernated";
+        const singleInst = srv.instances[0];
+
+        const parentRow = `
+          <tr class="hover:bg-[var(--secondary)]/50 transition">
+            <td class="px-3 py-3"><input type="checkbox" ${state.checkedServers.has(srv.name) ? "checked" : ""} onclick="toggleCheck('${srv.name}')" class="accent-[#0b66d0]" /></td>
+            <td class="px-1 py-3">${cubeIcon(st)}</td>
+            <td class="px-3 py-3">
+              <div class="flex items-center gap-1.5">
+                ${multi ? `<button onclick="state.expanded['${srv.name}']=!state.expanded['${srv.name}']; renderServers()" class="w-4 h-4 rounded hover:bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)]">${isOpen ? '▾' : '▸'}</button>` : ''}
+                <button onclick="openDetail('${srv.name}')" class="font-semibold text-sm hover:text-[#0b66d0] hover:underline text-left">${srv.name}</button>
+              </div>
+              <div class="text-[var(--muted-foreground)] ${multi ? 'pl-5' : ''}">${multi ? srv.instances.length + ' instâncias configuradas' : srv.desc}</div>
+            </td>
+            <td class="px-3 py-3 mono text-[#0b66d0] truncate max-w-[220px]">${srv.origin}</td>
+            <td class="px-3 py-3">${statusText(st)}</td>
+            <td class="px-3 py-3 mono text-[var(--muted-foreground)]">${multi ? 'Misto' : (singleInst.alwaysOn ? 'Always-On' : 'Lazy 15m')} · ${singleInst.tools} tools</td>
+            <td class="px-3 py-3 text-right">
+              <div class="inline-flex items-center gap-1">
+                <button onclick="toggleServerAll('${srv.name}')" title="${anyOnline ? 'Hibernar/Parar' : 'Acordar/Iniciar'}" class="w-7 h-7 rounded hover:bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+                  ${anyOnline ? '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>' : '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'}
+                </button>
+                <button onclick="openDetail('${srv.name}')" title="Detalhes & Instâncias" class="w-7 h-7 rounded hover:bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+                <button onclick="removeServer('${srv.name}')" title="Remover" class="w-7 h-7 rounded hover:bg-rose-500/15 flex items-center justify-center text-[var(--muted-foreground)] hover:text-rose-500">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+
+        const childRows = (multi && isOpen) ? srv.instances.map(inst => `
+          <tr class="bg-[var(--background)]/50 hover:bg-[var(--secondary)]/40">
+            <td class="px-3 py-2"></td>
+            <td class="px-1 py-2 pl-3">${cubeIcon(inst.state)}</td>
+            <td class="px-3 py-2 pl-8">
+              <button onclick="openDetail('${srv.name}')" class="mono font-medium hover:text-[#0b66d0]">${inst.name}</button>
+              <div class="text-[var(--muted-foreground)]">${inst.desc}</div>
+            </td>
+            <td class="px-3 py-2 mono text-[var(--muted-foreground)]">${inst.pid ? 'PID ' + inst.pid : '—'}</td>
+            <td class="px-3 py-2">${statusText(inst.state)}</td>
+            <td class="px-3 py-2 mono text-[var(--muted-foreground)]">${inst.alwaysOn ? 'Always-On' : 'Lazy 15m'}</td>
+            <td class="px-3 py-2 text-right">
+              <button onclick="toggleInst('${srv.name}','${inst.name}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">
+                ${inst.state === 'online' ? 'Hibernar' : '▶ Acordar'}
+              </button>
+            </td>
+          </tr>
+        `).join("") : "";
+
+        return parentRow + childRows;
+      }).join("");
+
+      if (state.detailServer) renderDetail();
+    }
+
+    function openDetail(srvName) {
+      state.detailServer = srvName;
+      document.getElementById("servers-list-view").classList.add("hidden");
+      document.getElementById("server-detail-view").classList.remove("hidden");
+      renderDetail();
+    }
+    function closeDetail() {
+      state.detailServer = null;
+      document.getElementById("server-detail-view").classList.add("hidden");
+      document.getElementById("servers-list-view").classList.remove("hidden");
+    }
+
+    function renderDetail() {
+      const srv = state.servers.find(s => s.name === state.detailServer);
+      if (!srv) { closeDetail(); return; }
+      const v = document.getElementById("server-detail-view");
+      const tabs = [
+        { id: "instances", label: `Instâncias (${srv.instances.length})` },
+        { id: "access", label: "Perfis Vinculados" },
+        { id: "tools", label: "Assinatura TS & Tools" },
+        { id: "config", label: "Configuração" }
+      ];
+
+      let body = "";
+      if (state.detailTab === "instances") {
+        body = `
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span class="text-[var(--muted-foreground)]">Gerencie configurações independentes para o mesmo servidor MCP:</span>
+              <button onclick="addInstancePrompt('${srv.name}')" class="h-7 px-3 rounded bg-[#0b66d0] text-white font-medium">+ Nova Instância</button>
+            </div>
+            <div class="border border-[var(--border)] rounded bg-[var(--card)] divide-y divide-[var(--border)]">
+              ${srv.instances.map(inst => `
+                <div class="p-3.5 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">${cubeIcon(inst.state)}<div><div class="mono font-semibold">${inst.name}</div><div class="text-[var(--muted-foreground)]">${inst.desc}</div></div></div>
+                  <div class="flex items-center gap-2">
+                    <button onclick="setLifecycle('${srv.name}','${inst.name}',${!inst.alwaysOn})" class="px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">${inst.alwaysOn ? 'Always-On' : 'Lazy 15m'}</button>
+                    <button onclick="toggleInst('${srv.name}','${inst.name}')" class="px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">${inst.state === 'online' ? 'Hibernar' : '▶ Acordar'}</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>`;
+      } else if (state.detailTab === "access") {
+        body = `
+          <div class="border border-[var(--border)] rounded bg-[var(--card)] divide-y divide-[var(--border)]">
+            ${state.profiles.map(p => `
+              <div class="p-3.5 flex items-center justify-between gap-3">
+                <div class="font-semibold">${p.name}</div>
+                <div class="flex items-center gap-2">
+                  ${srv.instances.map(i => {
+                    const on = hasLink(p, srv.name, i.name);
+                    return `<button onclick="toggleLink('${p.name}','${srv.name}','${i.name}')" class="px-2.5 py-1 rounded border mono ${on ? 'border-[#0b66d0] bg-[#0b66d0]/15 font-medium' : 'border-[var(--border)] text-[var(--muted-foreground)]'}">${on ? '✓ ' : ''}${i.name}</button>`;
+                  }).join("")}
+                </div>
+              </div>
+            `).join("")}
+          </div>`;
+      } else if (state.detailTab === "tools") {
+        const union = srv.instances.map(i => `"${i.name}"`).join(" | ");
+        body = `<pre class="p-4 rounded border border-[var(--border)] bg-[var(--card)] mono leading-relaxed overflow-auto">// Assinatura TypeScript compacta (${srv.instances.length} instância(s))\ndeclare namespace ${srv.name.replace(/-/g, "_")} {\n${srv.instances.length > 1 ? `  function with(instance: ${union}): typeof ${srv.name.replace(/-/g, "_")};\n` : ''}  function query_users(args?: { activeOnly?: boolean }): Promise<User[]>;\n  function insert_audit(args: { summary: string; count: number }): Promise<any>;\n}</pre>`;
+      } else {
+        body = `<div class="p-4 rounded border border-[var(--border)] bg-[var(--card)] mono space-y-1"><div><b>Transporte:</b> ${srv.transport}</div><div><b>Origem:</b> ${srv.origin}</div><div><b>Env Base:</b> ${JSON.stringify(srv.env)}</div></div>`;
+      }
+
+      v.innerHTML = `
+        <div class="flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-3">
+            <button onclick="closeDetail()" class="h-7 px-2.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">← Voltar</button>
+            <h1 class="text-lg font-semibold">${srv.name}</h1>
+            <span class="px-2 py-0.5 rounded bg-[var(--secondary)] mono">${srv.transport}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-4 border-b border-[var(--border)] shrink-0">
+          ${tabs.map(t => `<button onclick="state.detailTab='${t.id}'; renderDetail()" class="pb-2 border-b-2 transition ${state.detailTab === t.id ? 'border-[#0b66d0] font-medium text-[#0b66d0]' : 'border-transparent text-[var(--muted-foreground)]'}">${t.label}</button>`).join("")}
+        </div>
+        <div class="flex-1 overflow-y-auto scroll-thin pt-1">${body}</div>
+      `;
+    }
+
+    // MATRIX, STUDIO, LOGS
+    function renderMatrix() {
+      const wrap = document.getElementById("matrix-grid-wrap");
+      wrap.innerHTML = `
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-[var(--sidebar)] border-b border-[var(--border)]">
+              <th class="p-3 min-w-[230px] border-r border-[var(--border)]">Servidor / Instância</th>
+              ${state.profiles.map(p => `
+                <th class="p-3 min-w-[190px] border-r border-[var(--border)] last:border-r-0">
+                  <div class="flex items-center justify-between"><span class="font-semibold text-sm">${p.name}</span><button onclick="copySnippet('${p.name}')" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-normal">JSON</button></div>
+                  <div class="mt-2 flex items-center justify-between font-normal">
+                    <span class="text-[var(--muted-foreground)]">Auto-Mgmt:</span>
+                    <div class="inline-flex rounded border border-[var(--border)] overflow-hidden">
+                      ${["disabled", "readonly", "admin"].map(lvl => `<button onclick="setSelfMgmt('${p.name}','${lvl}')" class="px-1.5 py-0.5 ${p.selfMgmt === lvl ? 'bg-[#0b66d0] text-white font-medium' : 'bg-[var(--background)] text-[var(--muted-foreground)]'}">${lvl === 'disabled' ? 'OFF' : lvl === 'readonly' ? 'READ' : 'ADM'}</button>`).join("")}
+                    </div>
+                  </div>
+                </th>
+              `).join("")}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">
+            ${state.servers.map(srv => {
+              const multi = srv.instances.length > 1;
+              return `
+                <tr class="bg-[var(--background)]/50">
+                  <td class="px-3 py-2 border-r border-[var(--border)] font-semibold">${srv.name}</td>
+                  ${state.profiles.map(p => {
+                    const cnt = srv.instances.filter(i => hasLink(p, srv.name, i.name)).length;
+                    const lbl = cnt === 0 ? "○" : cnt === srv.instances.length ? "✓ Todos" : `◐ ${cnt}/${srv.instances.length}`;
+                    return `<td class="px-3 py-2 border-r border-[var(--border)] last:border-r-0 text-center"><button onclick="toggleAllInProfile('${p.name}','${srv.name}')" class="px-2.5 py-1 rounded border w-full ${cnt > 0 ? 'border-[#0b66d0] bg-[#0b66d0]/12 font-medium' : 'border-[var(--border)] text-[var(--muted-foreground)]'}">${lbl}</button></td>`;
+                  }).join("")}
+                </tr>
+                ${multi ? srv.instances.map(i => `
+                  <tr>
+                    <td class="pl-8 pr-3 py-1.5 border-r border-[var(--border)] flex items-center gap-2">${cubeIcon(i.state)}<span class="mono">${i.name}</span></td>
+                    ${state.profiles.map(p => {
+                      const on = hasLink(p, srv.name, i.name);
+                      return `<td class="px-3 py-1.5 border-r border-[var(--border)] last:border-r-0 text-center"><button onclick="toggleLink('${p.name}','${srv.name}','${i.name}')" class="w-7 h-6 rounded border inline-flex items-center justify-center ${on ? 'bg-[#0b66d0] text-white border-[#0b66d0] font-bold' : 'border-[var(--border)] bg-[var(--background)]'}">${on ? '✓' : ''}</button></td>`;
+                    }).join("")}
+                  </tr>
+                `).join("") : ""}
+              `;
+            }).join("")}
+          </tbody>
+        </table>`;
+    }
+
+    function renderStudio() {
+      const sel = document.getElementById("pg-profile");
+      const cur = sel.value || state.profiles[0].name;
+      sel.innerHTML = state.profiles.map(p => `<option value="${p.name}" ${p.name === cur ? "selected" : ""}>${p.name} (${p.selfMgmt})</option>`).join("");
+      const prof = state.profiles.find(p => p.name === sel.value) || state.profiles[0];
+      const q = document.getElementById("pg-search").value.toLowerCase();
+      const blocks = [];
+      const sqlInsts = state.servers.find(s => s.name === "sqlserver-mcp")?.instances.filter(i => hasLink(prof, "sqlserver-mcp", i.name)).map(i => i.name) || [];
+      if (sqlInsts.length > 0 && (!q || "sqlserver_mcp query_users insert_audit".includes(q))) {
+        blocks.push(`// sqlserver-mcp (${sqlInsts.length} instância(s))\ndeclare namespace sqlserver_mcp {\n  function with(instance: ${sqlInsts.map(x => `"${x}"`).join(" | ")}): typeof sqlserver_mcp;\n  function query_users(args?: { activeOnly?: boolean }): Promise<User[]>;\n  function insert_audit(args: { summary: string; count: number }): Promise<any>;\n}`);
+      }
+      if (hasLink(prof, "filesystem", "default") && (!q || "filesystem read_file".includes(q))) {
+        blocks.push(`// filesystem\ndeclare namespace filesystem {\n  function read_file(args: { path: string }): Promise<string>;\n}`);
+      }
+      if (prof.selfMgmt !== "disabled" && (!q || "manager_mcp list_servers create_profile".includes(q))) {
+        blocks.push(`// manager_mcp (${prof.selfMgmt})\ndeclare namespace manager_mcp {\n  function list_servers(): Promise<Server[]>;\n${prof.selfMgmt === "admin" ? "  function create_profile(args: { name: string; selfManagement?: string }): Promise<Profile>;\n" : ""}}`);
+      }
+      document.getElementById("pg-signatures").textContent = blocks.length ? blocks.join("\n\n") : "// Sem correspondência para este perfil.";
+    }
+
+    function runPlayground() {
+      const out = document.getElementById("pg-output");
+      out.textContent = "Executando na sandbox isolada...";
+      setTimeout(() => {
+        const b = state.servers[0]?.instances.find(i => i.name === "banco-b");
+        if (b && b.state === "hibernated") { b.state = "online"; b.pid = 22410; }
+        document.getElementById("pg-exec-meta").textContent = "214ms · 2 calls · OK";
+        out.textContent = JSON.stringify({ value: { synced: 2, audit: { ok: true, db: "audit_db", count: 2 } }, traces: [{ instance: "banco-a", tool: "query_users", ms: 82 }, { instance: "banco-b", tool: "insert_audit", ms: 121, lazyWake: true }] }, null, 2);
+        renderAll();
+        showToast("Script executado!");
+      }, 250);
+    }
+
+    function renderLogs() {
+      const body = document.getElementById("logs-body");
+      if (state.logSub === "traces") {
+        const sel = state.traces[state.selectedTraceIdx] || state.traces[0];
+        body.innerHTML = `
+          <div class="flex-1 overflow-auto scroll-thin border-r border-[var(--border)]">
+            <table class="w-full text-left border-collapse mono">
+              <thead class="bg-[var(--sidebar)] border-b border-[var(--border)] text-[var(--muted-foreground)]"><tr><th class="px-3 py-2">Hora</th><th class="px-3 py-2">Tipo</th><th class="px-3 py-2">Perfil</th><th class="px-3 py-2">Operação</th><th class="px-3 py-2">Latência</th></tr></thead>
+              <tbody class="divide-y divide-[var(--border)]">${state.traces.map((t, i) => `<tr onclick="state.selectedTraceIdx=${i}; renderLogs()" class="cursor-default hover:bg-[var(--secondary)] ${state.selectedTraceIdx === i ? 'bg-[#0b66d0]/12' : ''}"><td class="px-3 py-2">${t.time}</td><td class="px-3 py-2 text-[#0b66d0]">${t.type}</td><td class="px-3 py-2">${t.profile}</td><td class="px-3 py-2">${t.op}</td><td class="px-3 py-2 text-emerald-500">${t.ms}ms</td></tr>`).join("")}</tbody>
+            </table>
+          </div>
+          <div class="w-96 p-4 overflow-y-auto scroll-thin space-y-3 shrink-0 bg-[var(--sidebar)]">
+            <div class="font-semibold">Detalhe</div>
+            <pre class="p-2.5 rounded border border-[var(--border)] bg-[var(--background)] mono overflow-x-auto">${sel.code}</pre>
+            <div class="space-y-1">${sel.sub.map(x => `<div class="p-2 rounded border border-[var(--border)] bg-[var(--background)] mono">${x}</div>`).join("")}</div>
+          </div>`;
+      } else if (state.logSub === "sessions") {
+        body.innerHTML = `<div class="p-4 w-full space-y-2">${state.profiles.filter(p => p.sessions > 0).map(p => `<div class="p-3 rounded border border-[var(--border)] bg-[var(--background)] flex justify-between"><span class="font-semibold">${p.name} <span class="mono text-[var(--muted-foreground)] ml-2">/mcp/${p.name}</span></span><span class="text-emerald-500 mono">1 sessão ativa</span></div>`).join("")}</div>`;
+      } else {
+        body.innerHTML = `<div class="p-4 w-full space-y-2">${state.runtimes.map(r => `<div class="p-3 rounded border border-[var(--border)] bg-[var(--background)] flex justify-between"><span class="mono font-semibold">${r.cmd} <span class="font-normal text-[var(--muted-foreground)] ml-2">${r.path}</span></span><span class="${r.ok ? 'text-emerald-500' : 'text-amber-500'}">${r.ok ? 'Disponível' : 'Ausente'}</span></div>`).join("")}</div>`;
+      }
+    }
+
+    // ADD SERVER WIZARD (3 OPTIONS)
+    function openAddWizard(tab) { document.getElementById("add-wizard-modal").classList.remove("hidden"); setWizardTab(tab || "ai"); }
+    function closeAddWizard() { document.getElementById("add-wizard-modal").classList.add("hidden"); }
+    function setWizardTab(tab) {
+      document.querySelectorAll(".wtab").forEach(b => {
+        const on = b.id === "wtab-" + tab;
+        b.classList.toggle("border-[#0b66d0]", on);
+        b.classList.toggle("bg-[#0b66d0]/10", on);
+        b.classList.toggle("border-[var(--border)]", !on);
+      });
+      document.querySelectorAll(".wbody").forEach(b => b.classList.add("hidden"));
+      document.getElementById("wbody-" + tab).classList.remove("hidden");
+    }
+    function simulateAiExtract() { document.getElementById("ai-result-box").classList.remove("hidden"); }
+    function confirmAiInstall() {
+      state.servers.push({ name: "postgres-mcp", desc: "Extraído via IA da página", transport: "stdio", origin: "npx -y @modelcontextprotocol/server-postgres", env: {}, instances: [{ name: "default", desc: "Padrão", state: "hibernated", pid: null, alwaysOn: false, tools: 9 }] });
+      closeAddWizard(); renderAll(); showToast("Servidor 'postgres-mcp' instalado via IA!");
+    }
+    function previewJsonImport() {
+      const msg = document.getElementById("json-preview-msg");
+      try {
+        const obj = JSON.parse(document.getElementById("json-paste-area").value);
+        const m = obj.mcpServers || obj;
+        const keys = Object.keys(m).filter(k => m[k] && (m[k].command || m[k].url || m[k].serverUrl));
+        msg.textContent = keys.length ? `Detectados (${keys.length}): ${keys.join(", ")}` : "Nenhum servidor reconhecido.";
+      } catch { msg.textContent = "Aguardando JSON válido..."; }
+    }
+    function confirmJsonImport() {
+      try {
+        const obj = JSON.parse(document.getElementById("json-paste-area").value);
+        const m = obj.mcpServers || obj;
+        let cnt = 0;
+        Object.entries(m).forEach(([k, v]) => {
+          if (v && (v.command || v.url || v.serverUrl)) {
+            state.servers.push({ name: k, desc: "Importado via JSON", transport: v.url || v.serverUrl ? "streamable-http" : "stdio", origin: v.command || v.url || v.serverUrl, env: v.env || {}, instances: [{ name: "default", desc: "Padrão", state: "hibernated", pid: null, alwaysOn: false, tools: 6 }] });
+            cnt++;
+          }
+        });
+        closeAddWizard(); renderAll(); showToast(`${cnt} servidor(es) importado(s)!`);
+      } catch { showToast("JSON inválido."); }
+    }
+    function confirmManualAdd() {
+      const name = document.getElementById("man-name").value.trim();
+      const cmd = document.getElementById("man-cmd").value.trim();
+      if (!name || !cmd) { showToast("Informe Nome e Comando/URL."); return; }
+      state.servers.push({ name, desc: document.getElementById("man-desc").value || "Cadastro manual", transport: document.getElementById("man-type").value, origin: cmd, env: {}, instances: [{ name: "default", desc: "Padrão", state: "hibernated", pid: null, alwaysOn: false, tools: 5 }] });
+      closeAddWizard(); renderAll(); showToast(`Servidor '${name}' cadastrado!`);
+    }
+
+    // NAVIGATION & MISC
+    function switchSection(sec) {
+      state.section = sec;
+      document.querySelectorAll(".section-view").forEach(el => el.classList.add("hidden"));
+      document.getElementById("sec-" + sec).classList.remove("hidden");
+      document.querySelectorAll(".nav-item").forEach(b => {
+        const on = b.dataset.nav === sec;
+        b.classList.toggle("bg-[#0b66d0]/12", on);
+        b.classList.toggle("text-[#0b66d0]", on);
+        b.classList.toggle("font-medium", on);
+      });
+      renderAll();
+    }
+    function switchLogSub(sub) {
+      state.logSub = sub;
+      document.querySelectorAll(".lsub-btn").forEach(b => {
+        const on = b.dataset.lsub === sub;
+        b.classList.toggle("border-[#0b66d0]", on);
+        b.classList.toggle("text-[var(--foreground)]", on);
+        b.classList.toggle("font-medium", on);
+        b.classList.toggle("border-transparent", !on);
+        b.classList.toggle("text-[var(--muted-foreground)]", !on);
+      });
+      renderLogs();
+    }
+    function toggleCheck(name) { if (state.checkedServers.has(name)) state.checkedServers.delete(name); else state.checkedServers.add(name); renderServers(); }
+    function toggleSelectAll(el) { state.checkedServers.clear(); if (el.checked) state.servers.forEach(s => state.checkedServers.add(s.name)); renderServers(); }
+    function bulkAction(act) { state.checkedServers.forEach(n => state.servers.find(s => s.name === n)?.instances.forEach(i => { i.state = act === 'wake' ? 'online' : 'hibernated'; })); state.checkedServers.clear(); renderAll(); }
+    function bulkLinkMenu() { const t = prompt("Vincular selecionados a qual perfil? (" + state.profiles.map(p => p.name).join(", ") + ")"); const p = state.profiles.find(x => x.name === t?.trim()); if (p) { state.checkedServers.forEach(n => state.servers.find(s => s.name === n)?.instances.forEach(i => { if (!hasLink(p, n, i.name)) p.links.push({ server: n, instance: i.name }); })); state.checkedServers.clear(); renderAll(); } }
+    function toggleServerAll(name) { const s = state.servers.find(x => x.name === name); const any = s.instances.some(i => i.state === "online"); s.instances.forEach(i => { i.state = any ? "hibernated" : "online"; i.pid = any ? null : Math.floor(10000 + Math.random() * 20000); }); renderAll(); }
+    function toggleInst(sName, iName) { const i = state.servers.find(s => s.name === sName)?.instances.find(x => x.name === iName); if (i) { i.state = i.state === "online" ? "hibernated" : "online"; i.pid = i.state === "online" ? Math.floor(10000 + Math.random() * 20000) : null; } renderAll(); }
+    function setLifecycle(sName, iName, alwaysOn) { const i = state.servers.find(s => s.name === sName)?.instances.find(x => x.name === iName); if (i) i.alwaysOn = alwaysOn; renderAll(); }
+    function removeServer(name) { state.servers = state.servers.filter(s => s.name !== name); renderAll(); showToast(`Servidor '${name}' removido.`); }
+    function addInstancePrompt(sName) { const n = prompt("Nome da nova instância:"); if (n) { state.servers.find(s => s.name === sName).instances.push({ name: n.trim(), desc: "Nova instância", state: "hibernated", pid: null, alwaysOn: false, tools: 6 }); renderAll(); } }
+    function addNewProfilePrompt() { const n = prompt("Nome do novo perfil:"); if (n) { state.profiles.push({ name: n.trim(), selfMgmt: "disabled", sessions: 0, links: [] }); renderAll(); } }
+    function setSelfMgmt(pName, lvl) { const p = state.profiles.find(x => x.name === pName); if (p) p.selfMgmt = lvl; renderAll(); }
+    function copySnippet(name) { navigator.clipboard?.writeText(JSON.stringify({ mcpServers: { ["manager-" + name]: { type: "streamable-http", url: "http://127.0.0.1:3847/mcp/" + name } } }, null, 2)); showToast(`Snippet JSON de "${name}" copiado!`); }
+    function toggleTrayFlyout() { document.getElementById("tray-flyout").classList.toggle("hidden"); }
+    function openCmdK() { document.getElementById("cmdk-modal").classList.remove("hidden"); const i = document.getElementById("cmdk-input"); i.value = ""; i.focus(); renderCmdK(""); }
+    function closeCmdK() { document.getElementById("cmdk-modal").classList.add("hidden"); }
+    function renderCmdK(q) {
+      const items = [...state.servers.map(s => ({ label: `Servidor: ${s.name}`, hint: `${s.instances.length} inst.`, fn: () => { switchSection("servers"); openDetail(s.name); closeCmdK(); } })), { label: "Adicionar Servidor (IA / JSON / Manual)", hint: "Ação", fn: () => { closeCmdK(); openAddWizard("ai"); } }, { label: "Abrir Perfis & Acesso", hint: "Tela", fn: () => { switchSection("matrix"); closeCmdK(); } }, { label: "Abrir Code Mode Studio", hint: "F5", fn: () => { switchSection("studio"); closeCmdK(); } }].filter(x => x.label.toLowerCase().includes(q.toLowerCase()));
+      const el = document.getElementById("cmdk-results"); el.innerHTML = "";
+      items.forEach(it => { const b = document.createElement("button"); b.className = "w-full text-left px-2.5 py-1.5 rounded hover:bg-[#0b66d0] hover:text-white flex justify-between"; b.innerHTML = `<span>${it.label}</span><span class="mono opacity-70">${it.hint}</span>`; b.onclick = it.fn; el.appendChild(b); });
+    }
+    document.getElementById("cmdk-input").addEventListener("input", e => renderCmdK(e.target.value));
+    document.getElementById("srv-search").addEventListener("input", renderServers);
+    document.getElementById("pg-profile").addEventListener("change", renderStudio);
+    document.getElementById("pg-search").addEventListener("input", renderStudio);
+    document.getElementById("pg-code").addEventListener("input", e => { document.getElementById("line-numbers").innerHTML = Array.from({ length: e.target.value.split("\n").length }, (_, i) => i + 1).join("<br>"); });
+    window.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCmdK(); } else if (e.key === "F5") { e.preventDefault(); switchSection("studio"); runPlayground(); } else if (e.key === "Escape") { closeCmdK(); closeAddWizard(); } });
+    function showToast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(window.__tt); window.__tt = setTimeout(() => t.classList.add("hidden"), 2400); }
+    function renderAll() { renderServers(); renderMatrix(); renderStudio(); renderLogs(); }
+    renderAll();
+  </script>
+</body>
+</html>

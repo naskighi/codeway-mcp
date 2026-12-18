@@ -1,0 +1,2003 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>manager-mcp — Configurações</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --bg-window: #202020;
+      --bg-card: #2b2b2b;
+      --bg-card-hover: #323232;
+      --bg-input: #1f1f1f;
+      --border-subtle: #383838;
+      --border-strong: #454545;
+      --text-primary: #ffffff;
+      --text-secondary: #c5c5c5;
+      --text-muted: #9a9a9a;
+      --accent: #60cdff;
+      --accent-text: #000000;
+      --status-running: #6ccb5f;
+      --status-idle: #fce100;
+      --status-error: #ff99a4;
+      --status-disabled: #8a8a8a;
+      --nav-active-bg: rgba(255, 255, 255, 0.06);
+      --nav-hover-bg: rgba(255, 255, 255, 0.04);
+      --mica-gradient: radial-gradient(circle at 12% 10%, rgba(96, 205, 255, 0.05), transparent 36%), radial-gradient(circle at 90% 85%, rgba(96, 205, 255, 0.03), transparent 40%);
+    }
+
+    html.light {
+      --bg-window: #f3f3f3;
+      --bg-card: #fbfbfb;
+      --bg-card-hover: #f5f5f5;
+      --bg-input: #ffffff;
+      --border-subtle: #e5e5e5;
+      --border-strong: #d1d1d1;
+      --text-primary: #1a1a1a;
+      --text-secondary: #5c5c5c;
+      --text-muted: #707070;
+      --accent: #0067c0;
+      --accent-text: #ffffff;
+      --status-running: #0f7b0f;
+      --status-idle: #9d5d00;
+      --status-error: #c42b1c;
+      --status-disabled: #7a7a7a;
+      --nav-active-bg: rgba(0, 0, 0, 0.05);
+      --nav-hover-bg: rgba(0, 0, 0, 0.03);
+      --mica-gradient: radial-gradient(circle at 12% 10%, rgba(0, 103, 192, 0.04), transparent 38%);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-window);
+      background-image: var(--mica-gradient);
+      color: var(--text-primary);
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .font-mono, code, pre, textarea.font-mono, input.font-mono {
+      font-family: 'Cascadia Code', Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    input, textarea, select, pre, code, .selectable {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.55); }
+
+    .fluent-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+    .fluent-card-interactive:hover {
+      background-color: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .fluent-input {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-bottom-color: var(--border-strong);
+      border-radius: 4px;
+      color: var(--text-primary);
+      outline: none;
+    }
+    .fluent-input:focus {
+      border-color: var(--border-subtle);
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .fluent-btn {
+      background-color: var(--bg-card-hover);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      color: var(--text-primary);
+      transition: opacity 0.12s, background-color 0.12s;
+    }
+    .fluent-btn:hover { opacity: 0.92; filter: brightness(1.06); }
+
+    .fluent-btn-primary {
+      background-color: var(--accent);
+      color: var(--accent-text);
+      border: 1px solid transparent;
+      border-radius: 4px;
+      font-weight: 600;
+      transition: opacity 0.12s;
+    }
+    .fluent-btn-primary:hover { opacity: 0.9; }
+
+    .win-toggle {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 40px;
+      height: 20px;
+      border-radius: 999px;
+      border: 1px solid var(--text-muted);
+      background: transparent;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      flex-shrink: 0;
+    }
+    .win-toggle::after {
+      content: '';
+      position: absolute;
+      left: 3px;
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background-color: var(--text-secondary);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .win-toggle.checked {
+      background-color: var(--accent);
+      border-color: var(--accent);
+    }
+    .win-toggle.checked::after {
+      transform: translateX(20px);
+      background-color: var(--accent-text);
+    }
+
+    .nav-item {
+      position: relative;
+      height: 36px;
+      border-radius: 6px;
+      color: var(--text-secondary);
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .nav-item:hover {
+      background-color: var(--nav-hover-bg);
+      color: var(--text-primary);
+    }
+    .nav-item.active {
+      background-color: var(--nav-active-bg);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+    .nav-item.active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 3px;
+      border-radius: 999px;
+      background-color: var(--accent);
+    }
+
+    .expander-chevron { transition: transform 0.16s ease; }
+    .expander-chevron.open { transform: rotate(90deg); }
+
+    @keyframes toastIn {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-anim { animation: toastIn 0.18s ease-out forwards; }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden text-[13px]">
+
+  <!-- TOP TITLEBAR (48px) -->
+  <header class="h-[48px] shrink-0 flex items-center justify-between px-3 gap-3 select-none">
+    <!-- Left: Back button + App icon + Title -->
+    <div class="flex items-center gap-2 min-w-[200px]">
+      <button id="btn-back" onclick="goBack()" disabled
+              class="w-8 h-8 rounded flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-30 disabled:pointer-events-none transition"
+              title="Voltar">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+      </button>
+      <div class="flex items-center gap-2">
+        <div class="w-5 h-5 rounded flex items-center justify-center" style="background: rgba(96,205,255,0.16); color: var(--accent);">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+        </div>
+        <span class="text-[12px] font-medium tracking-wide">manager-mcp</span>
+      </div>
+    </div>
+
+    <!-- Center: Pill Search Bar -->
+    <div class="relative flex-1 max-w-[460px]">
+      <div class="flex items-center h-[32px] px-3 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] focus-within:border-[var(--accent)] transition">
+        <input id="global-search" type="text"
+               oninput="handleGlobalSearch(this.value)"
+               onfocus="handleGlobalSearch(this.value)"
+               placeholder="Localizar servidor, instância, perfil ou configuração (Ctrl+K)"
+               class="flex-1 bg-transparent text-[12px] outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]" />
+        <svg class="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 ml-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </div>
+      <div id="search-results" class="hidden absolute top-[38px] left-0 right-0 z-50 fluent-card shadow-2xl p-1.5 max-h-[320px] overflow-y-auto"></div>
+    </div>
+
+    <!-- Right: Tray Preview + Native Windows 11 Controls -->
+    <div class="flex items-center justify-end min-w-[190px] -mr-3 h-full">
+      <button onclick="toggleTrayFlyout()" class="px-2.5 h-7 mr-1 rounded text-[12px] text-[var(--text-secondary)] hover:bg-[var(--nav-hover-bg)] transition" title="Simular Bandeja do Sistema">
+        ▴ Bandeja
+      </button>
+      <button onclick="showToast('Janela minimizada para a bandeja (simulação)')" class="w-[46px] h-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--nav-hover-bg)] transition" title="Minimizar">
+        <svg class="w-3 h-3" viewBox="0 0 12 12"><rect x="1" y="5.5" width="10" height="1" fill="currentColor"/></svg>
+      </button>
+      <button onclick="showToast('Janela maximizada/restaurada (simulação)')" class="w-[46px] h-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--nav-hover-bg)] transition" title="Maximizar">
+        <svg class="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1"><rect x="1.5" y="1.5" width="9" height="9"/></svg>
+      </button>
+      <button onclick="toggleTrayFlyout()" class="w-[46px] h-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[#c42b1c] hover:text-white transition" title="Fechar para a bandeja">
+        <svg class="w-3 h-3" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.2"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- BODY: SIDEBAR + MAIN CONTENT -->
+  <div class="flex flex-1 min-h-0 overflow-hidden">
+
+    <!-- LEFT SIDEBAR (260px) -->
+    <aside class="w-[64px] md:w-[260px] shrink-0 flex flex-col px-3 pb-3 pt-1 overflow-y-auto">
+      <!-- Top Daemon Profile Block -->
+      <div class="hidden md:flex items-center gap-3 px-2 py-3 mb-2 rounded-lg hover:bg-[var(--nav-hover-bg)] cursor-pointer transition" onclick="navigate('home')">
+        <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0 relative"
+             style="background: linear-gradient(135deg, rgba(96,205,255,0.22), rgba(108,203,95,0.18)); border: 1px solid var(--border-strong);">
+          <svg class="w-6 h-6" style="color: var(--accent);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><circle cx="6" cy="7" r="1" fill="currentColor"/><circle cx="6" cy="17" r="1" fill="currentColor"/></svg>
+          <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[var(--bg-window)]" style="background: var(--status-running);"></span>
+        </div>
+        <div class="min-w-0">
+          <div class="font-semibold text-[13px] truncate">Daemon Local</div>
+          <div class="text-[12px] text-[var(--text-muted)] truncate font-mono">127.0.0.1:3848 • Online</div>
+        </div>
+      </div>
+
+      <!-- Navigation List -->
+      <nav id="sidebar-nav" class="flex flex-col gap-0.5 flex-1">
+        <button data-page="home" onclick="navigate('home')" class="nav-item active flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#ff9e5e" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/></svg>
+          <span class="hidden md:inline truncate">Início</span>
+        </button>
+
+        <button data-page="servers" onclick="navigate('servers')" class="nav-item flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#60cdff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
+          <span class="hidden md:inline truncate">Servidores</span>
+        </button>
+
+        <button data-page="profiles" onclick="navigate('profiles')" class="nav-item flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#6ccb5f" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="hidden md:inline truncate">Perfis</span>
+        </button>
+
+        <button data-page="playground" onclick="navigate('playground')" class="nav-item flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#c586ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span class="hidden md:inline truncate">Playground</span>
+        </button>
+
+        <button data-page="logs" onclick="navigate('logs')" class="nav-item flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#fce100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+          <span class="hidden md:inline truncate">Logs e Sessões</span>
+        </button>
+
+        <button data-page="runtimes" onclick="navigate('runtimes')" class="nav-item flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#4ec9b0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span class="hidden md:inline truncate">Runtimes</span>
+        </button>
+
+        <div class="my-2 border-t border-[var(--border-subtle)] mx-2"></div>
+
+        <button onclick="openAddServerModal('ai')" class="nav-item flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#60cdff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/></svg>
+          <span class="hidden md:inline truncate font-medium">Adicionar servidor</span>
+        </button>
+
+        <button data-page="settings" onclick="navigate('settings')" class="nav-item mt-auto flex items-center gap-3 px-3 text-left">
+          <svg class="w-4 h-4 shrink-0" style="color:#a0a0a0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="hidden md:inline truncate">Configurações</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- MAIN SCROLLABLE CONTENT AREA -->
+    <main id="main-content" class="flex-1 min-w-0 overflow-y-auto px-5 md:px-9 pb-10 pt-2">
+      <div class="max-w-[980px]" id="page-container"></div>
+    </main>
+  </div>
+
+  <!-- UNIFIED MODAL: ADICIONAR SERVIDOR (3 CAMINHOS: IA / JSON / MANUAL) -->
+  <div id="modal-add-server" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4" onclick="if(event.target===this) closeModals()">
+    <div class="fluent-card w-full max-w-[620px] shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/></svg>
+          <h3 class="text-[18px] font-semibold">Adicionar servidor MCP</h3>
+        </div>
+        <button onclick="closeModals()" class="text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1.5 py-0.5 rounded hover:bg-[var(--nav-hover-bg)]">✕</button>
+      </div>
+
+      <!-- 3 Selectable Fluent Choice Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-4 border-b border-[var(--border-subtle)] bg-[var(--bg-window)]/40">
+        <button type="button" id="add-tab-ai" onclick="setAddMode('ai')" class="p-3 rounded-md border text-left transition flex flex-col gap-1">
+          <div class="flex items-center gap-2 font-semibold text-[13px]">
+            <svg class="w-4 h-4 shrink-0" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span>Página / GitHub (IA)</span>
+          </div>
+          <span class="text-[12px] text-[var(--text-muted)]">Cole uma URL e a IA extrai o servidor.</span>
+        </button>
+
+        <button type="button" id="add-tab-json" onclick="setAddMode('json')" class="p-3 rounded-md border text-left transition flex flex-col gap-1">
+          <div class="flex items-center gap-2 font-semibold text-[13px]">
+            <svg class="w-4 h-4 shrink-0" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2m-6 12h8a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2z"/></svg>
+            <span>Colagem de JSON</span>
+          </div>
+          <span class="text-[12px] text-[var(--text-muted)]">Cole snippets ou selecione arquivo .json.</span>
+        </button>
+
+        <button type="button" id="add-tab-manual" onclick="setAddMode('manual')" class="p-3 rounded-md border text-left transition flex flex-col gap-1">
+          <div class="flex items-center gap-2 font-semibold text-[13px]">
+            <svg class="w-4 h-4 shrink-0" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            <span>Cadastro manual</span>
+          </div>
+          <span class="text-[12px] text-[var(--text-muted)]">Preencha transporte, comando e env.</span>
+        </button>
+      </div>
+
+      <!-- Mode 1: AI via GitHub / Web Page -->
+      <div id="add-body-ai" class="p-5 flex flex-col gap-3.5 text-[12px]">
+        <label class="flex flex-col gap-1">
+          <span class="text-[var(--text-secondary)]">URL do repositório GitHub ou página de documentação</span>
+          <div class="flex gap-2">
+            <input id="ai-url" type="url" value="https://github.com/modelcontextprotocol/servers/tree/main/src/postgres" class="fluent-input flex-1 h-[32px] px-3 font-mono" />
+            <button type="button" onclick="analyzePageWithAi()" class="fluent-btn-primary h-[32px] px-3.5 shrink-0">Analisar página com IA</button>
+          </div>
+        </label>
+
+        <div id="ai-preview-box" class="hidden fluent-card p-3.5 flex flex-col gap-2.5 bg-[var(--bg-input)]">
+          <div class="font-medium" style="color:var(--status-running)">✓ Configuração extraída pela IA (revise antes de instalar):</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex flex-col gap-1">
+              <span class="text-[var(--text-muted)]">Nome sugerido</span>
+              <input id="ai-name" type="text" value="postgres-erp" class="fluent-input h-[30px] px-2.5 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[var(--text-muted)]">Transporte</span>
+              <input id="ai-transport" type="text" value="stdio" class="fluent-input h-[30px] px-2.5 font-mono" />
+            </label>
+          </div>
+          <label class="flex flex-col gap-1">
+            <span class="text-[var(--text-muted)]">Comando e argumentos</span>
+            <input id="ai-cmd" type="text" value="npx -y @modelcontextprotocol/server-postgres" class="fluent-input h-[30px] px-2.5 font-mono" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[var(--text-muted)]">Variáveis detectadas (placeholder)</span>
+            <input id="ai-env" type="text" value="POSTGRES_CONNECTION_STRING=postgresql://..." class="fluent-input h-[30px] px-2.5 font-mono" />
+          </label>
+          <div class="flex justify-end pt-1">
+            <button type="button" onclick="installAiServer()" class="fluent-btn-primary h-[32px] px-4">Instalar servidor</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode 2: Paste JSON or File -->
+      <div id="add-body-json" class="hidden p-5 flex flex-col gap-3 text-[12px]">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-[var(--text-secondary)]">Aceita <code class="font-mono">mcpServers</code>, <code class="font-mono">mcp_servers</code>, <code class="font-mono">servers</code>, <code class="font-mono">serverUrl</code> ou blocos Markdown:</span>
+          <label class="fluent-btn h-[28px] px-3 flex items-center cursor-pointer shrink-0">
+            <span>Selecionar arquivo…</span>
+            <input type="file" accept=".json,.txt,.md,application/json" class="hidden" onchange="handleImportFile(event)" />
+          </label>
+        </div>
+        <textarea id="import-json-input" rows="7" oninput="previewImportJson()"
+                  placeholder='{ "mcpServers": { "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"] } } }'
+                  class="fluent-input w-full p-3 font-mono text-[12px] resize-none selectable"></textarea>
+        <div id="import-preview" class="text-[12px] px-3 py-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-input)] text-[var(--text-muted)]">
+          Preview: aguardando JSON válido…
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeModals()" class="fluent-btn h-[32px] px-4">Cancelar</button>
+          <button type="button" onclick="confirmImportJson()" class="fluent-btn-primary h-[32px] px-4">Importar servidores</button>
+        </div>
+      </div>
+
+      <!-- Mode 3: Manual Registration -->
+      <div id="add-body-manual" class="hidden p-5 flex flex-col gap-3 text-[12px]">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1">
+            <span class="text-[var(--text-secondary)]">Nome do servidor</span>
+            <input id="ns-name" type="text" placeholder="ex: postgres-erp" class="fluent-input h-[32px] px-3 font-mono" />
+          </label>
+          <div class="flex flex-col gap-1">
+            <span class="text-[var(--text-secondary)]">Tipo de transporte</span>
+            <select id="ns-transport" onchange="updateNsCmdLabel()" class="fluent-input h-[32px] px-2.5">
+              <option value="stdio">stdio (Local)</option>
+              <option value="streamable-http">Streamable HTTP (Remoto)</option>
+              <option value="sse">SSE (Remoto)</option>
+            </select>
+          </div>
+        </div>
+        <label class="flex flex-col gap-1">
+          <span class="text-[var(--text-secondary)]" id="ns-cmd-label">Comando + argumentos</span>
+          <input id="ns-cmd" type="text" placeholder="npx -y @modelcontextprotocol/server-postgres" class="fluent-input h-[32px] px-3 font-mono" />
+        </label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1">
+            <span class="text-[var(--text-secondary)]">Variáveis base / Headers (CHAVE=VALOR)</span>
+            <textarea id="ns-env" rows="2" placeholder="API_KEY=..." class="fluent-input p-2 font-mono resize-none"></textarea>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[var(--text-secondary)]">Descrição de contexto (opcional)</span>
+            <textarea id="ns-desc" rows="2" placeholder="ex: Banco de dados principal" class="fluent-input p-2 resize-none"></textarea>
+          </label>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeModals()" class="fluent-btn h-[32px] px-4">Cancelar</button>
+          <button type="button" onclick="saveNewServer()" class="fluent-btn-primary h-[32px] px-4">Adicionar servidor</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIMULATED WINDOWS 11 SYSTEM TRAY FLYOUT -->
+  <div id="tray-flyout" class="hidden fixed bottom-3 right-3 z-50 w-64 fluent-card shadow-2xl p-2 flex flex-col gap-1 text-[12px]">
+    <div class="px-2.5 py-2 border-b border-[var(--border-subtle)] flex items-center justify-between">
+      <span class="font-semibold">manager-mcp Daemon</span>
+      <span class="font-mono" style="color:var(--status-running)">● 18.4 MB</span>
+    </div>
+    <button onclick="toggleTrayFlyout(); showToast('Painel restaurado da bandeja')" class="text-left px-2.5 py-1.5 rounded hover:bg-[var(--nav-hover-bg)]">Abrir Painel</button>
+    <button onclick="toggleTrayFlyout(); restartDaemonSim()" class="text-left px-2.5 py-1.5 rounded hover:bg-[var(--nav-hover-bg)]">↻ Reiniciar servidores ativos</button>
+    <button onclick="toggleTrayFlyout(); showToast('Daemon encerrado graciosamente (simulação)', 'warn')" class="text-left px-2.5 py-1.5 rounded hover:bg-[#c42b1c] hover:text-white">Encerrar Daemon</button>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // ESTADO DA APLICAÇÃO
+    // =========================================================================
+    const state = {
+      page: 'home',
+      history: [],
+      selectedServer: null,
+      selectedProfile: null,
+      profilesView: 'list', // 'list' | 'matrix'
+      serverFilterText: '',
+      serverFilterStatus: 'all', // 'all' | 'enabled' | 'disabled'
+      expandedInstances: { 'sqlserver/banco-a': false, 'sqlserver/banco-b': true },
+      serverPanels: { capabilities: false, profiles: false, baseConfig: false },
+      capTab: 'tools', // 'tools' | 'resources' | 'prompts'
+      configViewMode: 'form', // 'form' | 'json'
+      expandedProfileServers: { sqlserver: true },
+      expandedLogId: null,
+      logFilterProfile: 'all',
+      logFilterType: 'all',
+      logFilterStatus: 'all',
+      addMode: 'ai',
+      ssePaused: false,
+      playgroundProfile: 'analise',
+      playgroundSearch: '',
+      playgroundCode: 'const ativos = await sqlserver.with("banco-a").query({ sql: "SELECT COUNT(*) AS total FROM dbo.clientes" });\nconst audit = await sqlserver.with("banco-b").insert_audit({ summary: "Sincronizados", count: ativos.rows[0].total });\nconsole.log("Total ativo:", ativos.rows[0].total);\nreturn { ativos: ativos.rows[0].total, audit };',
+      playgroundResult: null,
+      sandboxExpanded: false,
+      settings: {
+        theme: 'dark',
+        autostart: true,
+        trayOnClose: true,
+        gatewayPort: 3847,
+        adminPort: 3848,
+        lazyTimeoutMin: 15,
+        autoBackoff: true,
+        logRetentionDays: 30,
+        sandboxScriptSec: 60,
+        sandboxToolSec: 30,
+        sandboxMemMb: 64,
+        sandboxMaxCalls: 50
+      },
+      servers: [
+        {
+          name: 'sqlserver',
+          enabled: true,
+          transport: 'stdio',
+          cmd: 'npx -y @company/mcp-sqlserver',
+          sourceUrl: 'https://github.com/company/mcp-sqlserver',
+          envBase: 'SQL_TIMEOUT=30000',
+          desc: 'Acesso a bancos SQL Server corporativos',
+          tools: [
+            { name: 'query', sig: 'query(args: { sql: string; params?: any[] }): Promise<{ rows: any[] }>', desc: 'Executa consulta SQL parametrizada.' },
+            { name: 'insert_audit', sig: 'insert_audit(args: { summary: string; count: number }): Promise<{ ok: boolean }>', desc: 'Registra evento de auditoria.' },
+            { name: 'list_tables', sig: 'list_tables(args?: { schema?: string }): Promise<string[]>', desc: 'Lista tabelas do catálogo.' }
+          ],
+          resources: [{ name: 'schema://dbo', uri: 'sql://dbo/tables', mime: 'application/json' }],
+          prompts: [{ name: 'explain_query', args: 'sql (obrigatório)' }],
+          instances: [
+            { name: 'banco-a', desc: 'Financeiro — Leitura', status: 'active', policy: 'always-on', pid: 14202, envOverride: 'DB_HOST=10.0.1.24\nDB_READONLY=true', lastError: '' },
+            { name: 'banco-b', desc: 'Analytics — Data Warehouse', status: 'idle', policy: 'lazy-15m', pid: null, envOverride: 'DB_HOST=10.0.1.48\nDB_NAME=audit_dw', lastError: 'Última reconexão automática há 2h (timeout resolvido via backoff).' }
+          ]
+        },
+        {
+          name: 'filesystem',
+          enabled: true,
+          transport: 'stdio',
+          cmd: 'npx -y @modelcontextprotocol/server-filesystem C:\\Projetos',
+          sourceUrl: 'https://github.com/modelcontextprotocol/servers',
+          envBase: '',
+          desc: 'Leitura e escrita local em C:\\Projetos',
+          tools: [
+            { name: 'read_file', sig: 'read_file(args: { path: string }): Promise<string>', desc: 'Lê conteúdo de um arquivo.' },
+            { name: 'list_directory', sig: 'list_directory(args: { path: string }): Promise<string[]>', desc: 'Lista arquivos e subpastas.' }
+          ],
+          resources: [{ name: 'file://workspace', uri: 'file:///C:/Projetos', mime: 'inode/directory' }],
+          prompts: [],
+          instances: [
+            { name: 'default', desc: 'Pasta C:\\Projetos', status: 'active', policy: 'lazy-15m', pid: 18410, envOverride: '', lastError: '' }
+          ]
+        },
+        {
+          name: 'github',
+          enabled: true,
+          transport: 'streamable-http',
+          cmd: 'https://api.githubcopilot.com/mcp',
+          sourceUrl: 'https://github.com/github/github-mcp-server',
+          envBase: 'Authorization=Bearer ${GITHUB_TOKEN}',
+          desc: 'Issues, PRs e código via GitHub MCP',
+          tools: [
+            { name: 'list_issues', sig: 'list_issues(args: { repo: string; state?: "open" | "closed" }): Promise<Issue[]>', desc: 'Lista issues de um repositório.' },
+            { name: 'get_pull_request', sig: 'get_pull_request(args: { repo: string; number: number }): Promise<PR>', desc: 'Obtém detalhes de um PR.' }
+          ],
+          resources: [],
+          prompts: [{ name: 'review_pr', args: 'repo, number' }],
+          instances: [
+            { name: 'default', desc: 'Endpoint Copilot MCP', status: 'idle', policy: 'lazy-15m', pid: null, envOverride: '', lastError: '' }
+          ]
+        }
+      ],
+      profiles: [
+        {
+          name: 'dev',
+          desc: 'Desenvolvimento diário com banco financeiro e arquivos locais.',
+          connectedClients: 1,
+          governance: 'disabled',
+          bindings: ['sqlserver/banco-a', 'filesystem/default']
+        },
+        {
+          name: 'analise',
+          desc: 'Análise cruzando Financeiro, Data Warehouse e GitHub.',
+          connectedClients: 1,
+          governance: 'readonly',
+          bindings: ['sqlserver/banco-a', 'sqlserver/banco-b', 'github/default']
+        },
+        {
+          name: 'admin-agente',
+          desc: 'Agente autônomo com permissão para instalar MCPs e gerenciar perfis.',
+          connectedClients: 0,
+          governance: 'admin',
+          bindings: ['sqlserver/banco-a', 'sqlserver/banco-b', 'filesystem/default', 'github/default']
+        }
+      ],
+      sessions: [
+        { clientId: 'claude-desktop-win', profile: 'dev', startedAt: '07:14:02', uptime: '58m 12s' },
+        { clientId: 'cursor-ide-agent', profile: 'analise', startedAt: '07:51:30', uptime: '20m 44s' }
+      ],
+      logs: [
+        {
+          id: 1, time: '08:02:14', type: 'code_exec', profile: 'analise', target: 'sqlserver (2 instâncias)',
+          summary: 'execute: sync clientes banco-a -> banco-b', latency: '198ms', status: 'ok',
+          script: 'const a = await sqlserver.with("banco-a").query({ sql: "SELECT COUNT(*) FROM dbo.clientes" });\nreturn await sqlserver.with("banco-b").insert_audit({ count: a.rows[0].total });',
+          subCalls: ['sqlserver/banco-a.query (82ms)', 'sqlserver/banco-b.insert_audit (116ms)'],
+          detail: '{ "synced": 12480, "ok": true }'
+        },
+        {
+          id: 2, time: '08:01:49', type: 'tool_call', profile: 'dev', target: 'filesystem/default',
+          summary: 'list_directory /relatorios/2026', latency: '11ms', status: 'ok',
+          script: 'return await filesystem.list_directory({ path: "C:\\\\Projetos\\\\relatorios\\\\2026" });',
+          subCalls: ['filesystem/default.list_directory (11ms)'],
+          detail: '["fechamento.csv", "resumo.md"]'
+        },
+        {
+          id: 3, time: '07:59:10', type: 'process', profile: '-', target: 'sqlserver/banco-b',
+          summary: 'Instância hibernada por ociosidade (15m)', latency: '-', status: 'ok',
+          script: '-',
+          subCalls: [],
+          detail: 'Graceful shutdown concluído (PID encerrado após 15m sem chamadas).'
+        },
+        {
+          id: 4, time: '07:56:03', type: 'tool_call', profile: 'analise', target: 'github/default',
+          summary: 'list_issues repo="manager-mcp"', latency: '310ms', status: 'erro',
+          script: 'return await github.list_issues({ repo: "manager-mcp" });',
+          subCalls: ['github/default.list_issues (310ms • HTTP 401)'],
+          detail: 'stderr: Token GITHUB_TOKEN ausente ou expirado no ambiente.'
+        }
+      ],
+      runtimes: [
+        { name: 'npx', version: '10.8.2', ok: true, path: 'C:\\Program Files\\nodejs\\npx.cmd', hint: '' },
+        { name: 'node', version: '22.11.0', ok: true, path: 'C:\\Program Files\\nodejs\\node.exe', hint: '' },
+        { name: 'uvx', version: '—', ok: false, path: 'Não encontrado no PATH', hint: 'Instale via: winget install astral-sh.uv' },
+        { name: 'python', version: '3.12.7', ok: true, path: 'C:\\Python312\\python.exe', hint: '' },
+        { name: 'docker', version: '27.3.1', ok: true, path: 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe', hint: '' }
+      ]
+    };
+
+    // =========================================================================
+    // NAVEGAÇÃO & UTILITÁRIOS
+    // =========================================================================
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function navigate(page, opts = {}, pushHistory = true) {
+      if (pushHistory && (state.page !== page || state.selectedServer !== (opts.server || null) || state.selectedProfile !== (opts.profile || null))) {
+        state.history.push({ page: state.page, server: state.selectedServer, profile: state.selectedProfile });
+      }
+      state.page = page;
+      state.selectedServer = opts.server || null;
+      state.selectedProfile = opts.profile || null;
+
+      document.querySelectorAll('#sidebar-nav .nav-item[data-page]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.page === page);
+      });
+      const backBtn = document.getElementById('btn-back');
+      if (backBtn) backBtn.disabled = state.history.length === 0;
+      const sr = document.getElementById('search-results');
+      if (sr) sr.classList.add('hidden');
+      renderPage();
+    }
+
+    function goBack() {
+      if (!state.history.length) return;
+      const prev = state.history.pop();
+      navigate(prev.page, { server: prev.server, profile: prev.profile }, false);
+    }
+
+    function renderPage() {
+      const container = document.getElementById('page-container');
+      if (!container) return;
+      switch (state.page) {
+        case 'home': container.innerHTML = renderHome(); break;
+        case 'servers': container.innerHTML = state.selectedServer ? renderServerDetail(state.selectedServer) : renderServersList(); break;
+        case 'profiles': container.innerHTML = state.selectedProfile ? renderProfileDetail(state.selectedProfile) : renderProfilesList(); break;
+        case 'playground': container.innerHTML = renderPlayground(); break;
+        case 'logs': container.innerHTML = renderLogs(); break;
+        case 'runtimes': container.innerHTML = renderRuntimes(); break;
+        case 'settings': container.innerHTML = renderSettings(); break;
+      }
+    }
+
+    // =========================================================================
+    // PÁGINA: INÍCIO
+    // =========================================================================
+    function renderHome() {
+      const totalInstances = state.servers.reduce((acc, s) => acc + s.instances.length, 0);
+      const activeInstances = state.servers.reduce((acc, s) => acc + s.instances.filter(i => i.status === 'active').length, 0);
+      const missingRuntimes = state.runtimes.filter(r => !r.ok).length;
+
+      return `
+        <h1 class="text-[28px] font-semibold mb-5">Início</h1>
+
+        <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-6">
+          <div class="flex items-center gap-4">
+            <div class="w-[72px] h-[48px] rounded-md flex items-center justify-center border border-[var(--border-strong)] bg-[var(--bg-card)]">
+              <svg class="w-7 h-7" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><circle cx="6" cy="7" r="1" fill="currentColor"/><circle cx="6" cy="17" r="1" fill="currentColor"/></svg>
+            </div>
+            <div>
+              <div class="text-[18px] font-semibold">manager-mcp Daemon</div>
+              <div class="text-[12px] text-[var(--text-muted)] font-mono">Gateway :${state.settings.gatewayPort} • Admin API :${state.settings.adminPort} • Code Mode</div>
+              <div class="text-[12px] mt-0.5" style="color:var(--status-running)">● Online — ${activeInstances} de ${totalInstances} instâncias ativas</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-3 text-[12px]">
+            <button onclick="openAddServerModal('ai')" class="fluent-card fluent-card-interactive px-3.5 py-2 flex items-center gap-2.5">
+              <svg class="w-4 h-4" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/></svg>
+              <div class="text-left"><div class="font-medium">+ Adicionar servidor</div><div class="text-[12px] text-[var(--text-muted)]">Via IA, JSON ou manual</div></div>
+            </button>
+            <button onclick="navigate('logs')" class="fluent-card fluent-card-interactive px-3.5 py-2 flex items-center gap-2.5">
+              <svg class="w-4 h-4" style="color:var(--status-running)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <div class="text-left"><div class="font-medium">${state.sessions.length} sessões ativas</div><div class="text-[12px] text-[var(--text-muted)]">Ver conexões e logs SSE</div></div>
+            </button>
+          </div>
+        </div>
+
+        <h2 class="text-[14px] font-semibold mb-2.5 text-[var(--text-secondary)]">Acesso rápido</h2>
+        <div class="flex flex-col gap-1.5">
+          ${[
+            { page: 'servers', title: 'Servidores e instâncias', desc: `${state.servers.length} servidores cadastrados, ${totalInstances} instâncias configuradas` },
+            { page: 'profiles', title: 'Perfis de acesso', desc: `${state.profiles.length} perfis com controle granular por instância e governança manager_mcp` },
+            { page: 'playground', title: 'Code Mode Playground', desc: 'Teste search_tools (TypeScript) e orquestrações multi-instância (F5)' },
+            { page: 'runtimes', title: 'Diagnóstico de runtimes', desc: missingRuntimes > 0 ? `${missingRuntimes} runtime ausente no PATH` : 'Todos os runtimes detectados no PATH' }
+          ].map(item => `
+            <button onclick="navigate('${item.page}')" class="fluent-card fluent-card-interactive w-full px-4 py-3.5 flex items-center justify-between text-left">
+              <div>
+                <div class="text-[13px] font-medium">${item.title}</div>
+                <div class="text-[12px] text-[var(--text-muted)]">${item.desc}</div>
+              </div>
+              <svg class="w-4 h-4 text-[var(--text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // PÁGINA: SERVIDORES (FILTRO + EXPANDERS + DETALHE COMPLETO)
+    // =========================================================================
+    function renderServersList() {
+      const q = state.serverFilterText.trim().toLowerCase();
+      const filtered = state.servers.filter(s => {
+        const matchText = !q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q) || s.cmd.toLowerCase().includes(q);
+        const matchStatus = state.serverFilterStatus === 'all'
+          ? true
+          : state.serverFilterStatus === 'enabled' ? s.enabled : !s.enabled;
+        return matchText && matchStatus;
+      });
+
+      return `
+        <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
+          <h1 class="text-[28px] font-semibold">Servidores</h1>
+          <button onclick="openAddServerModal('ai')" class="fluent-btn-primary h-[32px] px-3.5 text-[12px]">+ Adicionar servidor</button>
+        </div>
+
+        <!-- Filtro de texto + status -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5 mb-4">
+          <input type="text" value="${escapeHtml(state.serverFilterText)}"
+                 oninput="state.serverFilterText = this.value; renderPage();"
+                 placeholder="Filtrar servidor, pacote ou descrição…"
+                 class="fluent-input h-[32px] px-3 w-full sm:w-72 text-[12px]" />
+          <div class="flex items-center gap-1.5 text-[12px]">
+            ${[
+              { id: 'all', label: 'Todos' },
+              { id: 'enabled', label: 'Habilitados' },
+              { id: 'disabled', label: 'Desabilitados' }
+            ].map(f => `
+              <button onclick="state.serverFilterStatus='${f.id}'; renderPage();"
+                      class="h-[30px] px-3 rounded border transition ${state.serverFilterStatus === f.id ? 'border-[var(--accent)] font-medium' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--nav-hover-bg)]'}">${f.label}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          ${filtered.length ? filtered.map(s => {
+            const activeCount = s.instances.filter(i => i.status === 'active').length;
+            const dotColor = !s.enabled ? 'var(--status-disabled)' : activeCount > 0 ? 'var(--status-running)' : 'var(--status-idle)';
+            return `
+              <div onclick="navigate('servers', { server: '${s.name}' })" class="fluent-card fluent-card-interactive w-full px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                <div class="flex items-center gap-3.5 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${dotColor}"></span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-[13px] font-medium font-mono">${escapeHtml(s.name)}</span>
+                      <span class="text-[12px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-muted)]">${s.transport}</span>
+                      ${s.sourceUrl ? `<span class="text-[12px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)]" style="color:var(--accent)">GitHub</span>` : ''}
+                      ${!s.enabled ? `<span class="text-[12px] text-[var(--text-muted)]">(Desabilitado)</span>` : ''}
+                    </div>
+                    <div class="text-[12px] text-[var(--text-muted)] truncate">${escapeHtml(s.desc)} • ${s.instances.length} ${s.instances.length > 1 ? 'instâncias' : 'instância'} • ${s.tools.length} tools</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-3 shrink-0" onclick="event.stopPropagation()">
+                  <button onclick="toggleServerEnabled('${s.name}')" class="win-toggle ${s.enabled ? 'checked' : ''}" title="${s.enabled ? 'Desabilitar servidor' : 'Habilitar servidor'}"></button>
+                  <button onclick="navigate('servers', { server: '${s.name}' })" class="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]" title="Abrir detalhes">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('') : `<div class="fluent-card p-5 text-center text-[var(--text-muted)]">Nenhum servidor encontrado para o filtro atual.</div>`}
+        </div>
+      `;
+    }
+
+    function toggleServerEnabled(name) {
+      const srv = state.servers.find(s => s.name === name);
+      if (!srv) return;
+      srv.enabled = !srv.enabled;
+      if (!srv.enabled) srv.instances.forEach(i => { i.status = 'idle'; i.pid = null; });
+      showToast(`Servidor "${name}" ${srv.enabled ? 'habilitado' : 'desabilitado'}`);
+      renderPage();
+    }
+
+    function generateServerTsSignature(srv) {
+      const ns = srv.name.replace(/[^a-zA-Z0-9_]/g, '_');
+      const instNames = srv.instances.map(i => `"${i.name}"`).join(' | ');
+      const withLine = srv.instances.length > 1
+        ? `  function with(instance: ${instNames}): typeof ${ns};\n`
+        : '';
+      const toolsLines = srv.tools.map(t => `  /** ${t.desc} */\n  function ${t.sig};`).join('\n');
+      return `// Assinatura compacta (${srv.instances.length} instância(s))\ndeclare namespace ${ns} {\n${withLine}${toolsLines}\n}`;
+    }
+
+    function renderServerDetail(serverName) {
+      const srv = state.servers.find(s => s.name === serverName);
+      if (!srv) return renderServersList();
+
+      const tsSig = generateServerTsSignature(srv);
+      const baseJson = JSON.stringify({
+        transport: srv.transport,
+        commandOrUrl: srv.cmd,
+        envBase: srv.envBase,
+        desc: srv.desc,
+        sourceUrl: srv.sourceUrl || null
+      }, null, 2);
+
+      return `
+        <!-- Breadcrumb + Global Actions -->
+        <div class="flex items-center justify-between gap-3 flex-wrap mb-5">
+          <div class="flex items-center gap-2 text-[22px] md:text-[26px] font-semibold">
+            <button onclick="navigate('servers')" class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition">Servidores</button>
+            <span class="text-[var(--text-muted)] text-[18px]">›</span>
+            <span class="font-mono">${escapeHtml(srv.name)}</span>
+          </div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <div class="flex items-center gap-2 mr-1">
+              <span class="text-[12px] text-[var(--text-muted)]">${srv.enabled ? 'Habilitado' : 'Desabilitado'}</span>
+              <button onclick="toggleServerEnabled('${srv.name}')" class="win-toggle ${srv.enabled ? 'checked' : ''}"></button>
+            </div>
+            <button onclick="showToast('Catálogo de ${srv.name} atualizado (${srv.tools.length} tools)')" class="fluent-btn h-[30px] px-3 text-[12px]">↻ Atualizar catálogo</button>
+            <button onclick="restartServerSim('${srv.name}')" class="fluent-btn h-[30px] px-3 text-[12px]">Reiniciar</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-5">
+
+          <!-- SEÇÃO A: INSTÂNCIAS (EXPANDERS COM OVERRIDES E ERROS) -->
+          <section class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Instâncias (${srv.instances.length})</h2>
+              <button onclick="addServerInstance('${srv.name}')" class="fluent-btn h-[28px] px-3 text-[12px]">+ Nova instância</button>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              ${srv.instances.map(inst => {
+                const key = `${srv.name}/${inst.name}`;
+                const expanded = !!state.expandedInstances[key];
+                return `
+                  <div class="fluent-card overflow-hidden">
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--bg-card-hover)] transition cursor-pointer"
+                         onclick="toggleInstanceExpand('${key}')">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <svg class="w-4 h-4 text-[var(--text-muted)] shrink-0 expander-chevron ${expanded ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${inst.status === 'active' ? 'var(--status-running)' : 'var(--status-idle)'}"></span>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-mono font-medium text-[13px]">${escapeHtml(inst.name)}</span>
+                            <span class="text-[12px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-muted)]">${inst.policy === 'always-on' ? 'Sempre Ativo' : `Lazy ${state.settings.lazyTimeoutMin}m`}</span>
+                            ${inst.pid ? `<span class="text-[12px] font-mono text-[var(--text-muted)]">PID ${inst.pid}</span>` : ''}
+                          </div>
+                          <div class="text-[12px] text-[var(--text-muted)] truncate">${escapeHtml(inst.desc)}</div>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-3 shrink-0" onclick="event.stopPropagation()">
+                        <span class="text-[12px] text-[var(--text-muted)]">${inst.status === 'active' ? 'Ativo' : 'Hibernando'}</span>
+                        <button onclick="toggleServerInstance('${srv.name}', '${inst.name}')" class="win-toggle ${inst.status === 'active' ? 'checked' : ''}" title="Acordar / Hibernar"></button>
+                      </div>
+                    </div>
+
+                    ${expanded ? `
+                      <div class="border-t border-[var(--border-subtle)] bg-[var(--bg-input)]/50 p-4 flex flex-col gap-3 text-[12px]">
+                        <div class="text-[var(--text-muted)]">
+                          <span>Herdado da base: </span><code class="font-mono selectable">${escapeHtml(srv.cmd)}</code>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label class="flex flex-col gap-1">
+                            <span class="text-[var(--text-secondary)]">Descrição de contexto</span>
+                            <input type="text" value="${escapeHtml(inst.desc)}"
+                                   onchange="updateInstanceField('${srv.name}','${inst.name}','desc',this.value)"
+                                   class="fluent-input h-[30px] px-2.5" />
+                          </label>
+                          <div class="flex flex-col gap-1">
+                            <span class="text-[var(--text-secondary)]">Política de ciclo de vida</span>
+                            <div class="grid grid-cols-2 gap-1.5">
+                              <button type="button" onclick="updateInstanceField('${srv.name}','${inst.name}','policy','lazy-15m')"
+                                      class="h-[30px] rounded border transition ${inst.policy !== 'always-on' ? 'border-[var(--accent)] font-medium' : 'border-[var(--border-subtle)] text-[var(--text-muted)]'}">Lazy Start</button>
+                              <button type="button" onclick="updateInstanceField('${srv.name}','${inst.name}','policy','always-on')"
+                                      class="h-[30px] rounded border transition ${inst.policy === 'always-on' ? 'border-[var(--accent)] font-medium' : 'border-[var(--border-subtle)] text-[var(--text-muted)]'}">Sempre Ativo</button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <label class="flex flex-col gap-1">
+                          <span class="text-[var(--text-secondary)]">Overrides de ambiente / headers (CHAVE=VALOR)</span>
+                          <textarea rows="2" onchange="updateInstanceField('${srv.name}','${inst.name}','envOverride',this.value)"
+                                    class="fluent-input p-2 font-mono resize-none">${escapeHtml(inst.envOverride || '')}</textarea>
+                        </label>
+
+                        ${inst.lastError ? `
+                          <div class="px-3 py-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] font-mono selectable">
+                            <span style="color:var(--status-idle)">Diagnóstico:</span> ${escapeHtml(inst.lastError)}
+                          </div>
+                        ` : ''}
+
+                        ${srv.instances.length > 1 ? `
+                          <div class="flex justify-end">
+                            <button onclick="removeServerInstance('${srv.name}','${inst.name}')" class="fluent-btn h-[28px] px-3" style="color:var(--status-error)">Remover instância</button>
+                          </div>
+                        ` : ''}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          <!-- SEÇÃO B: CAPACIDADES & ASSINATURA TYPESCRIPT (CODE MODE) -->
+          <section class="flex flex-col gap-2">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Capacidades & Assinatura TypeScript</h2>
+            <div class="fluent-card overflow-hidden">
+              <button onclick="toggleServerPanel('capabilities')" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--bg-card-hover)] transition">
+                <div class="flex items-center gap-3">
+                  <svg class="w-4 h-4 text-[var(--text-muted)] expander-chevron ${state.serverPanels.capabilities ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <div>
+                    <div class="text-[13px] font-medium">Assinatura Code Mode (${srv.tools.length} tools, ${srv.resources.length} resources, ${srv.prompts.length} prompts)</div>
+                    <div class="text-[12px] text-[var(--text-muted)]">Inspecione exatamente o contrato TypeScript exposto via search_tools</div>
+                  </div>
+                </div>
+                <span class="text-[12px] font-mono" style="color:var(--accent)">TypeScript</span>
+              </button>
+
+              ${state.serverPanels.capabilities ? `
+                <div class="border-t border-[var(--border-subtle)] p-4 flex flex-col gap-3 bg-[var(--bg-input)]/40">
+                  <pre class="p-3 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] font-mono text-[12px] overflow-x-auto selectable">${escapeHtml(tsSig)}</pre>
+
+                  <div class="flex items-center gap-2">
+                    ${[
+                      { id: 'tools', label: `Tools (${srv.tools.length})` },
+                      { id: 'resources', label: `Resources (${srv.resources.length})` },
+                      { id: 'prompts', label: `Prompts (${srv.prompts.length})` }
+                    ].map(t => `
+                      <button onclick="state.capTab='${t.id}'; renderPage();"
+                              class="h-[28px] px-3 rounded border text-[12px] ${state.capTab === t.id ? 'border-[var(--accent)] font-medium' : 'border-[var(--border-subtle)] text-[var(--text-muted)]'}">${t.label}</button>
+                    `).join('')}
+                  </div>
+
+                  <div class="flex flex-col gap-1.5">
+                    ${state.capTab === 'tools' ? srv.tools.map(t => `
+                      <div class="p-2.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)]">
+                        <div class="font-mono text-[12px]" style="color:var(--accent)">${escapeHtml(t.sig)}</div>
+                        <div class="text-[12px] text-[var(--text-muted)] mt-0.5">${escapeHtml(t.desc)}</div>
+                      </div>
+                    `).join('') : state.capTab === 'resources' ? (srv.resources.length ? srv.resources.map(r => `
+                      <div class="p-2.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] flex justify-between font-mono text-[12px]">
+                        <span>${escapeHtml(r.name)}</span><span class="text-[var(--text-muted)]">${escapeHtml(r.uri)} (${r.mime})</span>
+                      </div>
+                    `).join('') : '<div class="text-[12px] text-[var(--text-muted)]">Nenhum resource exposto.</div>') : (srv.prompts.length ? srv.prompts.map(p => `
+                      <div class="p-2.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] flex justify-between font-mono text-[12px]">
+                        <span>${escapeHtml(p.name)}</span><span class="text-[var(--text-muted)]">args: ${escapeHtml(p.args)}</span>
+                      </div>
+                    `).join('') : '<div class="text-[12px] text-[var(--text-muted)]">Nenhum prompt exposto.</div>')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </section>
+
+          <!-- SEÇÃO C: PERFIS COM ACESSO (VÍNCULO RÁPIDO) -->
+          <section class="flex flex-col gap-2">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Perfis com acesso</h2>
+            <div class="fluent-card overflow-hidden">
+              <button onclick="toggleServerPanel('profiles')" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--bg-card-hover)] transition">
+                <div class="flex items-center gap-3">
+                  <svg class="w-4 h-4 text-[var(--text-muted)] expander-chevron ${state.serverPanels.profiles ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <div>
+                    <div class="text-[13px] font-medium">Permissões por perfil</div>
+                    <div class="text-[12px] text-[var(--text-muted)]">Libere ou remova instâncias deste servidor diretamente nos perfis</div>
+                  </div>
+                </div>
+                <span class="text-[12px] text-[var(--text-muted)]">${state.profiles.length} perfis</span>
+              </button>
+
+              ${state.serverPanels.profiles ? `
+                <div class="border-t border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)] bg-[var(--bg-input)]/40">
+                  ${state.profiles.map(p => `
+                    <div class="px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+                      <div>
+                        <button onclick="navigate('profiles', { profile: '${p.name}' })" class="font-mono font-medium hover:underline" style="color:var(--accent)">${p.name}</button>
+                        <div class="text-[12px] text-[var(--text-muted)]">${escapeHtml(p.desc)}</div>
+                      </div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${srv.instances.map(inst => {
+                          const key = `${srv.name}/${inst.name}`;
+                          const on = p.bindings.includes(key);
+                          return `<button onclick="toggleProfileBinding('${p.name}','${key}')" class="px-2.5 py-1 rounded border font-mono text-[12px] transition ${on ? 'border-[var(--accent)] font-medium' : 'border-[var(--border-subtle)] text-[var(--text-muted)]'}" style="${on ? 'background: rgba(96,205,255,0.14); color: var(--accent);' : ''}">${on ? '✓ ' : ''}${inst.name}</button>`;
+                        }).join('')}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          </section>
+
+          <!-- SEÇÃO D: CONFIGURAÇÃO BASE, JSON & ZONA DE PERIGO -->
+          <section class="flex flex-col gap-2">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Configuração base e ações</h2>
+            <div class="fluent-card overflow-hidden">
+              <button onclick="toggleServerPanel('baseConfig')" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--bg-card-hover)] transition">
+                <div class="flex items-center gap-3">
+                  <svg class="w-4 h-4 text-[var(--text-muted)] expander-chevron ${state.serverPanels.baseConfig ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <div>
+                    <div class="text-[13px] font-medium">Editar propriedades base, JSON, renomear ou excluir</div>
+                    <div class="text-[12px] text-[var(--text-muted)] font-mono truncate">${escapeHtml(srv.cmd)}</div>
+                  </div>
+                </div>
+              </button>
+
+              ${state.serverPanels.baseConfig ? `
+                <div class="border-t border-[var(--border-subtle)] p-4 flex flex-col gap-4 bg-[var(--bg-input)]/40 text-[12px]">
+                  <div class="flex items-center justify-between">
+                    <span class="font-medium text-[var(--text-secondary)]">Modo de edição</span>
+                    <div class="flex gap-1.5">
+                      <button onclick="state.configViewMode='form'; renderPage();" class="h-[28px] px-3 rounded border ${state.configViewMode === 'form' ? 'border-[var(--accent)] font-medium' : 'border-[var(--border-subtle)] text-[var(--text-muted)]'}">Formulário</button>
+                      <button onclick="state.configViewMode='json'; renderPage();" class="h-[28px] px-3 rounded border ${state.configViewMode === 'json' ? 'border-[var(--accent)] font-medium' : 'border-[var(--border-subtle)] text-[var(--text-muted)]'}">JSON</button>
+                    </div>
+                  </div>
+
+                  ${state.configViewMode === 'form' ? `
+                    <div class="flex flex-col gap-3">
+                      <label class="flex flex-col gap-1">
+                        <span class="text-[var(--text-secondary)]">Comando ou URL base</span>
+                        <input id="srv-edit-cmd" type="text" value="${escapeHtml(srv.cmd)}" class="fluent-input h-[32px] px-3 font-mono" />
+                      </label>
+                      <label class="flex flex-col gap-1">
+                        <span class="text-[var(--text-secondary)]">Descrição</span>
+                        <input id="srv-edit-desc" type="text" value="${escapeHtml(srv.desc)}" class="fluent-input h-[32px] px-3" />
+                      </label>
+                      <label class="flex flex-col gap-1">
+                        <span class="text-[var(--text-secondary)]">Variáveis base / Headers (CHAVE=VALOR)</span>
+                        <textarea id="srv-edit-env" rows="2" class="fluent-input p-2 font-mono resize-none">${escapeHtml(srv.envBase || '')}</textarea>
+                      </label>
+                      <div class="flex justify-end">
+                        <button onclick="saveServerBase('${srv.name}')" class="fluent-btn-primary h-[30px] px-3.5">Salvar alterações</button>
+                      </div>
+                    </div>
+                  ` : `
+                    <div class="flex flex-col gap-2">
+                      <textarea id="srv-edit-json" rows="7" class="fluent-input p-3 font-mono resize-none">${escapeHtml(baseJson)}</textarea>
+                      <div class="flex justify-end">
+                        <button onclick="saveServerJson('${srv.name}')" class="fluent-btn-primary h-[30px] px-3.5">Aplicar JSON</button>
+                      </div>
+                    </div>
+                  `}
+
+                  <div class="border-t border-[var(--border-subtle)] pt-3 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                      <input id="srv-rename-input" type="text" value="${escapeHtml(srv.name)}" class="fluent-input h-[30px] px-2.5 font-mono w-44" />
+                      <button onclick="renameServer('${srv.name}')" class="fluent-btn h-[30px] px-3">Renomear (cascata)</button>
+                    </div>
+                    <button onclick="deleteServer('${srv.name}')" class="fluent-btn h-[30px] px-3.5" style="color:var(--status-error); border-color:rgba(255,153,164,0.4);">Excluir servidor</button>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </section>
+
+        </div>
+      `;
+    }
+
+    function toggleInstanceExpand(key) { state.expandedInstances[key] = !state.expandedInstances[key]; renderPage(); }
+    function toggleServerPanel(panel) { state.serverPanels[panel] = !state.serverPanels[panel]; renderPage(); }
+    function updateInstanceField(srvName, instName, field, val) {
+      const inst = state.servers.find(s => s.name === srvName)?.instances.find(i => i.name === instName);
+      if (!inst) return;
+      inst[field] = val;
+      if (field === 'policy') { showToast(`Política de ${srvName}/${instName} atualizada`); renderPage(); }
+    }
+    function toggleServerInstance(srvName, instName) {
+      const srv = state.servers.find(s => s.name === srvName);
+      const inst = srv?.instances.find(i => i.name === instName);
+      if (!inst) return;
+      inst.status = inst.status === 'active' ? 'idle' : 'active';
+      inst.pid = inst.status === 'active' ? Math.floor(10000 + Math.random() * 20000) : null;
+      showToast(`${srvName}/${instName} ${inst.status === 'active' ? 'iniciada' : 'hibernada'}`);
+      renderPage();
+    }
+    function addServerInstance(srvName) {
+      const srv = state.servers.find(s => s.name === srvName);
+      if (!srv) return;
+      const name = `inst-${srv.instances.length + 1}`;
+      srv.instances.push({ name, desc: 'Nova instância nomeada', status: 'idle', policy: 'lazy-15m', pid: null, envOverride: '', lastError: '' });
+      state.expandedInstances[`${srvName}/${name}`] = true;
+      showToast(`Instância ${srvName}/${name} adicionada`);
+      renderPage();
+    }
+    function removeServerInstance(srvName, instName) {
+      const srv = state.servers.find(s => s.name === srvName);
+      if (!srv || srv.instances.length <= 1) return;
+      srv.instances = srv.instances.filter(i => i.name !== instName);
+      const key = `${srvName}/${instName}`;
+      state.profiles.forEach(p => { p.bindings = p.bindings.filter(b => b !== key); });
+      showToast(`Instância ${key} removida`);
+      renderPage();
+    }
+    function restartServerSim(srvName) {
+      const srv = state.servers.find(s => s.name === srvName);
+      if (!srv) return;
+      srv.instances.forEach(i => { if (i.status === 'active') i.pid = Math.floor(10000 + Math.random() * 20000); });
+      showToast(`Servidor "${srvName}" reiniciado`);
+      renderPage();
+    }
+    function saveServerBase(srvName) {
+      const srv = state.servers.find(s => s.name === srvName);
+      if (!srv) return;
+      srv.cmd = document.getElementById('srv-edit-cmd').value.trim() || srv.cmd;
+      srv.desc = document.getElementById('srv-edit-desc').value.trim();
+      srv.envBase = document.getElementById('srv-edit-env').value;
+      showToast(`Configuração de "${srvName}" salva`);
+      renderPage();
+    }
+    function saveServerJson(srvName) {
+      const srv = state.servers.find(s => s.name === srvName);
+      if (!srv) return;
+      try {
+        const obj = JSON.parse(document.getElementById('srv-edit-json').value);
+        if (obj.commandOrUrl) srv.cmd = obj.commandOrUrl;
+        if (obj.transport) srv.transport = obj.transport;
+        if (typeof obj.desc === 'string') srv.desc = obj.desc;
+        if (typeof obj.envBase === 'string') srv.envBase = obj.envBase;
+        showToast(`JSON aplicado em "${srvName}"`);
+        renderPage();
+      } catch { showToast('JSON inválido na edição do servidor', 'warn'); }
+    }
+    function renameServer(oldName) {
+      const newName = document.getElementById('srv-rename-input').value.trim();
+      if (!newName || newName === oldName) return;
+      if (state.servers.some(s => s.name === newName)) { showToast('Já existe um servidor com esse nome', 'warn'); return; }
+      const srv = state.servers.find(s => s.name === oldName);
+      srv.name = newName;
+      state.profiles.forEach(p => {
+        p.bindings = p.bindings.map(b => b.startsWith(oldName + '/') ? newName + b.slice(oldName.length) : b);
+      });
+      state.logs.forEach(l => {
+        if (l.target.startsWith(oldName)) l.target = newName + l.target.slice(oldName.length);
+      });
+      showToast(`Servidor renomeado para "${newName}" (perfis atualizados)`);
+      navigate('servers', { server: newName }, false);
+    }
+    function deleteServer(name) {
+      state.servers = state.servers.filter(s => s.name !== name);
+      state.profiles.forEach(p => { p.bindings = p.bindings.filter(b => !b.startsWith(name + '/')); });
+      showToast(`Servidor "${name}" excluído`);
+      navigate('servers');
+    }
+
+    // =========================================================================
+    // PÁGINA: PERFIS (LISTA + MATRIZ RÁPIDA OPCIONAL + DETALHE)
+    // =========================================================================
+    function getGovernanceLabel(mode) {
+      if (mode === 'admin') return { text: 'Administração Completa', color: 'var(--status-idle)' };
+      if (mode === 'readonly') return { text: 'Somente Leitura', color: 'var(--accent)' };
+      return { text: 'Desabilitado', color: 'var(--text-muted)' };
+    }
+
+    function renderProfilesList() {
+      return `
+        <div class="flex items-center justify-between mb-5 gap-3 flex-wrap">
+          <div>
+            <h1 class="text-[28px] font-semibold">Perfis</h1>
+            <p class="text-[12px] text-[var(--text-muted)] mt-0.5">Gerencie quais servidores e instâncias cada agente pode acessar.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="flex rounded border border-[var(--border-subtle)] overflow-hidden text-[12px]">
+              <button onclick="state.profilesView='list'; renderPage();" class="h-[32px] px-3 ${state.profilesView === 'list' ? 'bg-[var(--bg-card-hover)] font-medium' : 'text-[var(--text-muted)]'}">Lista</button>
+              <button onclick="state.profilesView='matrix'; renderPage();" class="h-[32px] px-3 border-l border-[var(--border-subtle)] ${state.profilesView === 'matrix' ? 'bg-[var(--bg-card-hover)] font-medium' : 'text-[var(--text-muted)]'}">Comparar em Matriz</button>
+            </div>
+            <button onclick="createNewProfile()" class="fluent-btn-primary h-[32px] px-3.5 text-[12px]">+ Novo perfil</button>
+          </div>
+        </div>
+
+        ${state.profilesView === 'matrix' ? renderProfilesMatrix() : `
+          <div class="flex flex-col gap-1.5">
+            ${state.profiles.map(p => {
+              const gov = getGovernanceLabel(p.governance);
+              return `
+                <button onclick="navigate('profiles', { profile: '${p.name}' })" class="fluent-card fluent-card-interactive w-full px-4 py-4 flex items-center justify-between text-left gap-4">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-9 h-9 rounded-md flex items-center justify-center shrink-0 bg-[var(--bg-input)] border border-[var(--border-subtle)]">
+                      <svg class="w-4 h-4" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-[14px] font-semibold font-mono">${escapeHtml(p.name)}</span>
+                        ${p.connectedClients > 0 ? `<span class="text-[12px] px-2 py-0.5 rounded-full font-medium" style="background: rgba(108,203,95,0.15); color: var(--status-running);">● ${p.connectedClients} sessão ativa</span>` : ''}
+                        <span class="text-[12px] px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-input)]" style="color:${gov.color};">manager_mcp: ${gov.text}</span>
+                      </div>
+                      <div class="text-[12px] text-[var(--text-muted)] mt-0.5 truncate">${escapeHtml(p.desc)} • ${p.bindings.length} vínculo(s) ativo(s)</div>
+                    </div>
+                  </div>
+                  <svg class="w-4 h-4 text-[var(--text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
+    }
+
+    function renderProfilesMatrix() {
+      return `
+        <div class="fluent-card overflow-x-auto">
+          <table class="w-full text-left border-collapse text-[12px]">
+            <thead>
+              <tr class="border-b border-[var(--border-subtle)] bg-[var(--bg-input)]/40">
+                <th class="p-3 min-w-[220px] border-r border-[var(--border-subtle)]">Servidor / Instância</th>
+                ${state.profiles.map(p => `
+                  <th class="p-3 min-w-[160px] border-r border-[var(--border-subtle)] last:border-r-0">
+                    <button onclick="navigate('profiles', { profile: '${p.name}' })" class="font-mono font-semibold text-[13px] hover:underline" style="color:var(--accent)">${p.name}</button>
+                    <div class="font-normal text-[var(--text-muted)] mt-0.5">${getGovernanceLabel(p.governance).text}</div>
+                  </th>
+                `).join('')}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border-subtle)]">
+              ${state.servers.map(srv => srv.instances.map(inst => {
+                const key = `${srv.name}/${inst.name}`;
+                return `
+                  <tr>
+                    <td class="px-3 py-2.5 border-r border-[var(--border-subtle)] font-mono">${srv.name} <span class="text-[var(--text-muted)]">/ ${inst.name}</span></td>
+                    ${state.profiles.map(p => {
+                      const on = p.bindings.includes(key);
+                      return `
+                        <td class="px-3 py-2.5 border-r border-[var(--border-subtle)] last:border-r-0 text-center">
+                          <button onclick="toggleProfileBinding('${p.name}','${key}')" class="win-toggle ${on ? 'checked' : ''}"></button>
+                        </td>
+                      `;
+                    }).join('')}
+                  </tr>
+                `;
+              }).join('')).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderProfileDetail(profileName) {
+      const p = state.profiles.find(x => x.name === profileName);
+      if (!p) return renderProfilesList();
+
+      const snippetObj = { mcpServers: { [`manager-${p.name}`]: { url: `http://127.0.0.1:${state.settings.gatewayPort}/mcp/${p.name}` } } };
+      const cliCmd = `manager-mcp connect --profile ${p.name}`;
+
+      return `
+        <div class="flex items-center gap-2 text-[22px] md:text-[26px] font-semibold mb-1">
+          <button onclick="navigate('profiles')" class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition">Perfis</button>
+          <span class="text-[var(--text-muted)] text-[18px]">›</span>
+          <span class="font-mono">${escapeHtml(p.name)}</span>
+        </div>
+        <p class="text-[12px] text-[var(--text-muted)] mb-5">${escapeHtml(p.desc)}</p>
+
+        <div class="flex flex-col gap-5">
+          <section class="flex flex-col gap-2">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Governança de Auto-Gerenciamento (manager_mcp)</h2>
+            <div class="fluent-card p-4 flex flex-col gap-3">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                ${[
+                  { id: 'disabled', title: 'Desabilitado', desc: 'Agente não vê funções internas do manager (padrão seguro).' },
+                  { id: 'readonly', title: 'Somente Leitura', desc: 'Agente pode consultar status, perfis e logs.' },
+                  { id: 'admin', title: 'Administração Completa', desc: 'Agente instala MCPs, cria instâncias e perfis.' }
+                ].map(opt => {
+                  const selected = p.governance === opt.id;
+                  return `
+                    <button onclick="setProfileGovernance('${p.name}', '${opt.id}')"
+                            class="text-left p-3 rounded-md border transition ${selected ? 'bg-[var(--bg-input)]' : 'border-[var(--border-subtle)] hover:bg-[var(--bg-card-hover)]'}"
+                            style="${selected ? 'border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);' : ''}">
+                      <div class="flex items-center gap-2 mb-1">
+                        <span class="w-3.5 h-3.5 rounded-full border flex items-center justify-center" style="border-color: ${selected ? 'var(--accent)' : 'var(--text-muted)'}">
+                          ${selected ? `<span class="w-2 h-2 rounded-full" style="background: var(--accent);"></span>` : ''}
+                        </span>
+                        <span class="text-[12px] font-semibold">${opt.title}</span>
+                      </div>
+                      <div class="text-[12px] text-[var(--text-muted)] pl-5">${opt.desc}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              ${p.governance === 'admin' ? `
+                <div class="px-3 py-2 rounded-md text-[12px] flex items-start gap-2" style="background: rgba(252,225,0,0.1); border: 1px solid rgba(252,225,0,0.35); color: var(--status-idle);">
+                  <span>⚠️</span>
+                  <span><strong>Trava de autoproteção ativa:</strong> o agente conectado neste perfil está impedido de excluir ou rebaixar o próprio perfil em uso.</span>
+                </div>
+              ` : ''}
+            </div>
+          </section>
+
+          <section class="flex flex-col gap-2">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Snippet de Conexão</h2>
+            <div class="fluent-card p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-3 flex-wrap">
+                <div class="min-w-0">
+                  <div class="text-[12px] text-[var(--text-muted)]">URL HTTP do Gateway</div>
+                  <code class="text-[12px] font-mono selectable" style="color:var(--accent)">http://127.0.0.1:${state.settings.gatewayPort}/mcp/${p.name}</code>
+                </div>
+                <button onclick="copyProfileSnippet('${p.name}')" class="fluent-btn-primary h-[30px] px-3.5 text-[12px]">Copiar JSON</button>
+              </div>
+              <div class="border-t border-[var(--border-subtle)] pt-3 flex items-center justify-between gap-3 flex-wrap">
+                <div class="min-w-0">
+                  <div class="text-[12px] text-[var(--text-muted)]">Comando CLI</div>
+                  <code class="text-[12px] font-mono selectable">${cliCmd}</code>
+                </div>
+                <button onclick="copyText('${cliCmd}', 'Comando CLI copiado!')" class="fluent-btn h-[28px] px-3 text-[12px]">Copiar CLI</button>
+              </div>
+              <pre class="p-3 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] font-mono text-[12px] overflow-x-auto selectable">${JSON.stringify(snippetObj, null, 2)}</pre>
+            </div>
+          </section>
+
+          <section class="flex flex-col gap-2">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Servidores e Instâncias Vinculados</h2>
+            <div class="flex flex-col gap-1.5">
+              ${state.servers.map(srv => {
+                const isMulti = srv.instances.length > 1;
+                const keys = srv.instances.map(i => `${srv.name}/${i.name}`);
+                const activeCount = keys.filter(k => p.bindings.includes(k)).length;
+                const allActive = activeCount === keys.length;
+                const expanded = !!state.expandedProfileServers[srv.name];
+                const summaryText = activeCount === 0 ? 'Nenhuma' : allActive ? 'Todas' : `${activeCount} de ${keys.length} instâncias`;
+
+                if (!isMulti) {
+                  const singleKey = keys[0];
+                  const isOn = p.bindings.includes(singleKey);
+                  return `
+                    <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <span class="font-mono font-medium text-[13px]">${srv.name}</span>
+                          <span class="text-[12px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-muted)]">${srv.transport}</span>
+                        </div>
+                        <div class="text-[12px] text-[var(--text-muted)] truncate">${escapeHtml(srv.instances[0].desc)}</div>
+                      </div>
+                      <button onclick="toggleProfileBinding('${p.name}', '${singleKey}')" class="win-toggle ${isOn ? 'checked' : ''}"></button>
+                    </div>
+                  `;
+                }
+
+                return `
+                  <div class="fluent-card overflow-hidden">
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--bg-card-hover)] transition cursor-pointer"
+                         onclick="toggleProfileServerExpand('${srv.name}')">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <svg class="w-4 h-4 text-[var(--text-muted)] shrink-0 expander-chevron ${expanded ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-mono font-medium text-[13px]">${srv.name}</span>
+                            <span class="text-[12px] px-2 py-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-input)]"
+                                  style="color:${activeCount > 0 ? 'var(--accent)' : 'var(--text-muted)'};">${summaryText}</span>
+                          </div>
+                          <div class="text-[12px] text-[var(--text-muted)] truncate">${escapeHtml(srv.desc)}</div>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-3 shrink-0" onclick="event.stopPropagation()">
+                        <button onclick="toggleAllServerInstances('${p.name}', '${srv.name}')" class="win-toggle ${allActive ? 'checked' : ''}"></button>
+                      </div>
+                    </div>
+
+                    ${expanded ? `
+                      <div class="border-t border-[var(--border-subtle)] bg-[var(--bg-input)]/40 divide-y divide-[var(--border-subtle)]">
+                        ${srv.instances.map(inst => {
+                          const key = `${srv.name}/${inst.name}`;
+                          const isOn = p.bindings.includes(key);
+                          return `
+                            <div class="pl-11 pr-4 py-2.5 flex items-center justify-between gap-3">
+                              <div class="min-w-0">
+                                <div class="font-mono text-[12px] font-medium">${inst.name}</div>
+                                <div class="text-[12px] text-[var(--text-muted)] truncate">${escapeHtml(inst.desc)}</div>
+                              </div>
+                              <button onclick="toggleProfileBinding('${p.name}', '${key}')" class="win-toggle ${isOn ? 'checked' : ''}"></button>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          <section class="flex flex-col gap-2">
+            <h2 class="text-[13px] font-semibold" style="color: var(--status-error);">Zona de perigo</h2>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <div class="text-[13px] font-medium">Excluir perfil <span class="font-mono">${escapeHtml(p.name)}</span></div>
+                <div class="text-[12px] text-[var(--text-muted)]">
+                  ${p.connectedClients > 0 ? `Bloqueado: há ${p.connectedClients} sessão ativa conectada neste perfil.` : 'Remove permanentemente este perfil e seus vínculos.'}
+                </div>
+              </div>
+              <button onclick="deleteProfile('${p.name}')" class="fluent-btn h-[32px] px-4 text-[12px]"
+                      style="color:${p.connectedClients > 0 ? 'var(--text-muted)' : 'var(--status-error)'}; border-color:${p.connectedClients > 0 ? 'var(--border-subtle)' : 'rgba(255,153,164,0.4)'};">
+                Excluir perfil
+              </button>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function setProfileGovernance(profileName, mode) {
+      const p = state.profiles.find(x => x.name === profileName);
+      if (!p) return;
+      p.governance = mode;
+      showToast(`Governança de "${profileName}" definida como ${getGovernanceLabel(mode).text}`);
+      renderPage();
+    }
+    function toggleProfileServerExpand(srvName) { state.expandedProfileServers[srvName] = !state.expandedProfileServers[srvName]; renderPage(); }
+    function toggleProfileBinding(profileName, key) {
+      const p = state.profiles.find(x => x.name === profileName);
+      if (!p) return;
+      if (p.bindings.includes(key)) p.bindings = p.bindings.filter(b => b !== key);
+      else p.bindings.push(key);
+      renderPage();
+    }
+    function toggleAllServerInstances(profileName, srvName) {
+      const p = state.profiles.find(x => x.name === profileName);
+      const srv = state.servers.find(s => s.name === srvName);
+      if (!p || !srv) return;
+      const keys = srv.instances.map(i => `${srv.name}/${i.name}`);
+      const allActive = keys.every(k => p.bindings.includes(k));
+      if (allActive) p.bindings = p.bindings.filter(b => !keys.includes(b));
+      else keys.forEach(k => { if (!p.bindings.includes(k)) p.bindings.push(k); });
+      renderPage();
+    }
+    function createNewProfile() {
+      const name = `perfil-${state.profiles.length + 1}`;
+      state.profiles.push({ name, desc: 'Novo perfil de acesso.', connectedClients: 0, governance: 'disabled', bindings: [] });
+      showToast(`Perfil "${name}" criado`);
+      navigate('profiles', { profile: name });
+    }
+    function deleteProfile(profileName) {
+      const p = state.profiles.find(x => x.name === profileName);
+      if (!p) return;
+      if (p.connectedClients > 0) { showToast(`Não é possível excluir "${profileName}": existe sessão ativa conectada.`, 'warn'); return; }
+      state.profiles = state.profiles.filter(x => x.name !== profileName);
+      showToast(`Perfil "${profileName}" excluído`);
+      navigate('profiles');
+    }
+    function copyProfileSnippet(profileName) {
+      const json = JSON.stringify({ mcpServers: { [`manager-${profileName}`]: { url: `http://127.0.0.1:${state.settings.gatewayPort}/mcp/${profileName}` } } }, null, 2);
+      copyText(json, `JSON de conexão de "${profileName}" copiado!`);
+    }
+    function copyText(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(successMsg);
+    }
+
+    // =========================================================================
+    // PÁGINA: PLAYGROUND CODE MODE (search_tools + execute + TRACES)
+    // =========================================================================
+    function buildProfileSignatures(prof, query) {
+      const q = (query || '').trim().toLowerCase();
+      const blocks = [];
+      state.servers.forEach(srv => {
+        if (!srv.enabled) return;
+        const allowedInsts = srv.instances.filter(i => prof.bindings.includes(`${srv.name}/${i.name}`));
+        if (!allowedInsts.length) return;
+        const matchSrv = !q || srv.name.toLowerCase().includes(q) || srv.tools.some(t => t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q));
+        if (!matchSrv) return;
+        const ns = srv.name.replace(/[^a-zA-Z0-9_]/g, '_');
+        const withLine = allowedInsts.length > 1
+          ? `  function with(instance: ${allowedInsts.map(i => `"${i.name}"`).join(' | ')}): typeof ${ns};\n`
+          : '';
+        const tools = srv.tools.map(t => `  function ${t.sig};`).join('\n');
+        blocks.push(`// ${srv.name} (${allowedInsts.map(i => i.name).join(', ')})\ndeclare namespace ${ns} {\n${withLine}${tools}\n}`);
+      });
+
+      if (prof.governance !== 'disabled' && (!q || 'manager_mcp list_servers create_profile'.includes(q))) {
+        const adminFn = prof.governance === 'admin'
+          ? `\n  function create_profile(args: { name: string; selfManagement?: string }): Promise<Profile>;\n  function install_server(args: { name: string; command: string }): Promise<Server>;`
+          : '';
+        blocks.push(`// manager_mcp (${prof.governance})\ndeclare namespace manager_mcp {\n  function list_servers(): Promise<Server[]>;\n  function list_profiles(): Promise<Profile[]>;${adminFn}\n}`);
+      }
+      return blocks.length ? blocks.join('\n\n') : '// Nenhuma ferramenta indexada corresponde à busca neste perfil.';
+    }
+
+    function renderPlayground() {
+      const prof = state.profiles.find(p => p.name === state.playgroundProfile) || state.profiles[0];
+      const sigText = buildProfileSignatures(prof, state.playgroundSearch);
+      const res = state.playgroundResult;
+
+      return `
+        <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+          <div>
+            <h1 class="text-[28px] font-semibold">Playground</h1>
+            <p class="text-[12px] text-[var(--text-muted)]">Simule <code class="font-mono">search_tools</code> e execute scripts na sandbox isolada (<code class="font-mono">execute</code>).</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <select id="pg-profile" onchange="state.playgroundProfile=this.value; renderPage();" class="fluent-input h-[32px] px-2.5 text-[12px]">
+              ${state.profiles.map(p => `<option value="${p.name}" ${p.name === prof.name ? 'selected' : ''}>Perfil: ${p.name} (${p.governance})</option>`).join('')}
+            </select>
+            <button onclick="loadPlaygroundPreset('multi')" class="fluent-btn h-[32px] px-3 text-[12px]">Preset Multi-Instância</button>
+            <button onclick="loadPlaygroundPreset('admin')" class="fluent-btn h-[32px] px-3 text-[12px]">Preset Auto-Admin</button>
+            <button onclick="runPlayground()" class="fluent-btn-primary h-[32px] px-4 text-[12px]">▶ Executar (F5)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <!-- Panel 1: search_tools -->
+          <div class="lg:col-span-5 fluent-card p-3.5 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-[13px]">Descoberta (search_tools)</span>
+              <span class="text-[12px] font-medium" style="color:var(--status-running)">-92% tokens</span>
+            </div>
+            <input id="pg-search" type="text" value="${escapeHtml(state.playgroundSearch)}"
+                   oninput="state.playgroundSearch=this.value; document.getElementById('pg-signatures').textContent = buildProfileSignatures(state.profiles.find(p=>p.name===state.playgroundProfile)||state.profiles[0], this.value);"
+                   placeholder="Filtrar tools indexadas no perfil…"
+                   class="fluent-input h-[30px] px-2.5 font-mono text-[12px]" />
+            <pre id="pg-signatures" class="p-3 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] font-mono text-[12px] overflow-auto max-h-[300px] selectable leading-relaxed">${escapeHtml(sigText)}</pre>
+          </div>
+
+          <!-- Panel 2: execute + traces -->
+          <div class="lg:col-span-7 flex flex-col gap-3">
+            <div class="fluent-card p-3.5 flex flex-col gap-2">
+              <div class="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+                <span>Script TypeScript / JavaScript (<code class="font-mono">execute</code>)</span>
+                <span class="font-mono">${state.settings.sandboxScriptSec}s • ${state.settings.sandboxMemMb}MB • max ${state.settings.sandboxMaxCalls} calls</span>
+              </div>
+              <textarea id="pg-code" rows="7" oninput="state.playgroundCode=this.value"
+                        class="fluent-input w-full p-3 font-mono text-[12px] resize-none selectable">${escapeHtml(state.playgroundCode)}</textarea>
+            </div>
+
+            <div id="pg-result" class="fluent-card p-4 text-[12px] selectable">
+              ${res ? `
+                <div class="flex items-center justify-between mb-2">
+                  <span class="font-semibold text-[var(--text-primary)]">Retorno da sandbox</span>
+                  <span class="font-mono" style="color:var(--status-running)">${res.ms}ms • ${res.traces.length} chamada(s) • OK</span>
+                </div>
+                <pre class="p-3 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] font-mono text-[12px] overflow-x-auto" style="color:var(--status-running)">${escapeHtml(res.json)}</pre>
+                <div class="mt-2 font-mono text-[12px] text-[var(--text-secondary)]">${escapeHtml(res.consoleLine)}</div>
+                <div class="mt-3 pt-2.5 border-t border-[var(--border-subtle)] flex flex-col gap-1">
+                  <div class="text-[12px] font-semibold text-[var(--text-secondary)]">Sub-chamadas (traces):</div>
+                  ${res.traces.map(t => `<div class="font-mono text-[12px] text-[var(--text-muted)]">• ${escapeHtml(t)}</div>`).join('')}
+                </div>
+              ` : `<div class="text-[var(--text-muted)]">Clique em <strong>Executar (F5)</strong> para visualizar o retorno, console.log e traces de sub-chamadas.</div>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function loadPlaygroundPreset(kind) {
+      if (kind === 'admin') {
+        state.playgroundProfile = 'admin-agente';
+        state.playgroundCode = 'const servidores = await manager_mcp.list_servers();\nconst novo = await manager_mcp.create_profile({ name: "qa-ro", selfManagement: "readonly" });\nreturn { totalServidores: servidores.length, perfilCriado: novo.name };';
+      } else {
+        state.playgroundProfile = 'analise';
+        state.playgroundCode = 'const ativos = await sqlserver.with("banco-a").query({ sql: "SELECT COUNT(*) AS total FROM dbo.clientes" });\nconst audit = await sqlserver.with("banco-b").insert_audit({ summary: "Sincronizados", count: ativos.rows[0].total });\nconsole.log("Total ativo:", ativos.rows[0].total);\nreturn { ativos: ativos.rows[0].total, audit };';
+      }
+      renderPage();
+    }
+
+    function runPlayground() {
+      const b = state.servers.find(s => s.name === 'sqlserver')?.instances.find(i => i.name === 'banco-b');
+      let woke = false;
+      if (b && b.status === 'idle' && state.playgroundCode.includes('banco-b')) {
+        b.status = 'active';
+        b.pid = Math.floor(10000 + Math.random() * 20000);
+        woke = true;
+      }
+      state.playgroundResult = {
+        ms: woke ? 214 : 96,
+        json: JSON.stringify({ ativos: 12480, audit: { ok: true, target: 'banco-b' } }, null, 2),
+        consoleLine: 'console.log › Total ativo: 12480',
+        traces: [
+          'sqlserver/banco-a.query (82ms)',
+          `sqlserver/banco-b.insert_audit (${woke ? '132ms • Lazy Wake automático' : '14ms'})`
+        ]
+      };
+      state.logs.unshift({
+        id: Date.now(),
+        time: 'agora',
+        type: 'code_exec',
+        profile: state.playgroundProfile,
+        target: 'playground/sandbox',
+        summary: 'Execução manual no Playground Code Mode',
+        latency: `${state.playgroundResult.ms}ms`,
+        status: 'ok',
+        script: state.playgroundCode,
+        subCalls: state.playgroundResult.traces,
+        detail: state.playgroundResult.json
+      });
+      renderPage();
+      showToast(`Script executado no Playground (${state.playgroundResult.ms}ms)`);
+    }
+
+    // =========================================================================
+    // PÁGINA: LOGS E SESSÕES (SESSÕES ATIVAS + FILTROS + EXPANSÃO INLINE)
+    // =========================================================================
+    function renderLogs() {
+      const filtered = state.logs.filter(l => {
+        if (state.logFilterProfile !== 'all' && l.profile !== state.logFilterProfile) return false;
+        if (state.logFilterType !== 'all' && l.type !== state.logFilterType) return false;
+        if (state.logFilterStatus !== 'all' && l.status !== state.logFilterStatus) return false;
+        return true;
+      });
+
+      return `
+        <div class="flex items-center justify-between mb-5 flex-wrap gap-2">
+          <h1 class="text-[28px] font-semibold">Logs e Sessões</h1>
+          <button onclick="state.ssePaused=!state.ssePaused; renderPage();" class="fluent-btn h-[30px] px-3 text-[12px]">
+            ${state.ssePaused ? '▶ Retomar SSE' : '⏸ Pausar SSE'}
+          </button>
+        </div>
+
+        <!-- Bloco Sessões Ativas -->
+        <h2 class="text-[13px] font-semibold text-[var(--text-secondary)] mb-2">Sessões Ativas (${state.sessions.length})</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-5">
+          ${state.sessions.map(s => `
+            <div class="fluent-card px-4 py-3 flex items-center justify-between gap-3">
+              <div>
+                <div class="font-mono font-semibold text-[13px]">${escapeHtml(s.clientId)}</div>
+                <div class="text-[12px] text-[var(--text-muted)] font-mono">/mcp/${escapeHtml(s.profile)} • desde ${s.startedAt}</div>
+              </div>
+              <span class="text-[12px] font-mono" style="color:var(--status-running)">● ${s.uptime}</span>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- Filtros de Auditoria -->
+        <div class="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
+          <h2 class="text-[13px] font-semibold text-[var(--text-secondary)]">Eventos & Traces (clique na linha para expandir)</h2>
+          <div class="flex flex-wrap gap-2 text-[12px]">
+            <select onchange="state.logFilterProfile=this.value; renderPage();" class="fluent-input h-[28px] px-2">
+              <option value="all" ${state.logFilterProfile === 'all' ? 'selected' : ''}>Perfil: Todos</option>
+              ${state.profiles.map(p => `<option value="${p.name}" ${state.logFilterProfile === p.name ? 'selected' : ''}>${p.name}</option>`).join('')}
+            </select>
+            <select onchange="state.logFilterType=this.value; renderPage();" class="fluent-input h-[28px] px-2">
+              <option value="all" ${state.logFilterType === 'all' ? 'selected' : ''}>Tipo: Todos</option>
+              <option value="code_exec" ${state.logFilterType === 'code_exec' ? 'selected' : ''}>code_exec</option>
+              <option value="tool_call" ${state.logFilterType === 'tool_call' ? 'selected' : ''}>tool_call</option>
+              <option value="process" ${state.logFilterType === 'process' ? 'selected' : ''}>process</option>
+            </select>
+            <select onchange="state.logFilterStatus=this.value; renderPage();" class="fluent-input h-[28px] px-2">
+              <option value="all" ${state.logFilterStatus === 'all' ? 'selected' : ''}>Status: Todos</option>
+              <option value="ok" ${state.logFilterStatus === 'ok' ? 'selected' : ''}>ok</option>
+              <option value="erro" ${state.logFilterStatus === 'erro' ? 'selected' : ''}>erro</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="fluent-card overflow-hidden">
+          <table class="w-full text-left text-[12px] border-collapse selectable">
+            <thead class="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+              <tr><th class="py-2.5 px-3">Hora</th><th class="py-2.5 px-2">Tipo</th><th class="py-2.5 px-2">Perfil</th><th class="py-2.5 px-2">Alvo</th><th class="py-2.5 px-2">Resumo</th><th class="py-2.5 px-2">Latência</th><th class="py-2.5 px-3 text-right">Status</th></tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border-subtle)] font-mono">
+              ${filtered.map(l => {
+                const isOpen = state.expandedLogId === l.id;
+                return `
+                  <tr onclick="state.expandedLogId = ${isOpen ? 'null' : l.id}; renderPage();" class="cursor-pointer hover:bg-[var(--bg-card-hover)] transition">
+                    <td class="py-2.5 px-3 text-[var(--text-muted)]">${l.time}</td>
+                    <td class="py-2.5 px-2" style="color:var(--accent)">${l.type}</td>
+                    <td class="py-2.5 px-2">${l.profile}</td>
+                    <td class="py-2.5 px-2 text-[var(--text-muted)]">${escapeHtml(l.target)}</td>
+                    <td class="py-2.5 px-2">${escapeHtml(l.summary)}</td>
+                    <td class="py-2.5 px-2 text-[var(--text-muted)]">${l.latency}</td>
+                    <td class="py-2.5 px-3 text-right" style="color:${l.status === 'ok' ? 'var(--status-running)' : 'var(--status-error)'}">${l.status}</td>
+                  </tr>
+                  ${isOpen ? `
+                    <tr class="bg-[var(--bg-input)]/60">
+                      <td colspan="7" class="p-4 font-sans">
+                        <div class="flex flex-col gap-2.5 text-[12px]">
+                          ${l.script && l.script !== '-' ? `<div><div class="text-[var(--text-muted)] mb-1">Script / Chamada:</div><pre class="p-2.5 rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] font-mono overflow-x-auto">${escapeHtml(l.script)}</pre></div>` : ''}
+                          ${l.subCalls && l.subCalls.length ? `<div><div class="text-[var(--text-muted)] mb-1">Sub-chamadas:</div><div class="font-mono text-[var(--text-secondary)]">${l.subCalls.map(sc => `• ${escapeHtml(sc)}`).join('<br>')}</div></div>` : ''}
+                          <div><div class="text-[var(--text-muted)] mb-1">Payload / Detalhe:</div><pre class="p-2.5 rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] font-mono overflow-x-auto">${escapeHtml(l.detail)}</pre></div>
+                        </div>
+                      </td>
+                    </tr>
+                  ` : ''}
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // PÁGINA: RUNTIMES
+    // =========================================================================
+    function renderRuntimes() {
+      return `
+        <div class="flex items-center justify-between mb-5 flex-wrap gap-2">
+          <div>
+            <h1 class="text-[28px] font-semibold">Runtimes</h1>
+            <p class="text-[12px] text-[var(--text-muted)] mt-0.5">Executáveis externos verificados no PATH para servidores locais.</p>
+          </div>
+          <button onclick="showToast('PATH revalidado com sucesso')" class="fluent-btn h-[32px] px-3.5 text-[12px]">↻ Revalidar PATH</button>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          ${state.runtimes.map(r => `
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3 flex-wrap">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.ok ? 'var(--status-running)' : 'var(--status-idle)'}"></span>
+                <div class="min-w-0">
+                  <div class="font-mono font-medium text-[13px]">${r.name} <span class="text-[var(--text-muted)] font-normal">${r.version}</span></div>
+                  <div class="text-[12px] text-[var(--text-muted)] truncate">${escapeHtml(r.path)} ${r.hint ? `• ${escapeHtml(r.hint)}` : ''}</div>
+                </div>
+              </div>
+              <span class="text-[12px] font-medium" style="color:${r.ok ? 'var(--status-running)' : 'var(--status-idle)'}">${r.ok ? 'Disponível' : 'Ausente'}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // PÁGINA: CONFIGURAÇÕES (COMPLETA DO DAEMON)
+    // =========================================================================
+    function renderSettings() {
+      return `
+        <h1 class="text-[28px] font-semibold mb-5">Configurações</h1>
+        <div class="flex flex-col gap-5">
+
+          <section class="flex flex-col gap-1.5">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)] mb-1">Aparência e sistema</h2>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Tema da interface</div><div class="text-[12px] text-[var(--text-muted)]">Alternar entre Escuro (Fluent Dark) e Claro</div></div>
+              <button onclick="toggleTheme()" class="fluent-btn h-[30px] px-3 text-[12px]">${state.settings.theme === 'dark' ? 'Mudar para Claro' : 'Mudar para Escuro'}</button>
+            </div>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Iniciar com o Windows</div><div class="text-[12px] text-[var(--text-muted)]">Executar daemon silenciosamente ao iniciar a sessão</div></div>
+              <button onclick="state.settings.autostart=!state.settings.autostart; renderPage();" class="win-toggle ${state.settings.autostart ? 'checked' : ''}"></button>
+            </div>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Manter na Bandeja do Sistema ao fechar</div><div class="text-[12px] text-[var(--text-muted)]">Libera recursos da janela mantendo o gateway ativo em segundo plano</div></div>
+              <button onclick="state.settings.trayOnClose=!state.settings.trayOnClose; renderPage();" class="win-toggle ${state.settings.trayOnClose ? 'checked' : ''}"></button>
+            </div>
+          </section>
+
+          <section class="flex flex-col gap-1.5">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)] mb-1">Rede, ciclo de vida e auditoria</h2>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Porta do Gateway MCP (localhost-only)</div><div class="text-[12px] text-[var(--text-muted)]">Escuta restrita em 127.0.0.1 / ::1</div></div>
+              <input type="number" value="${state.settings.gatewayPort}" onchange="state.settings.gatewayPort=+this.value" class="fluent-input w-24 h-[30px] px-2.5 font-mono text-right" />
+            </div>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Porta da Admin API</div><div class="text-[12px] text-[var(--text-muted)]">API local consumida pela CLI e pela interface visual</div></div>
+              <input type="number" value="${state.settings.adminPort}" onchange="state.settings.adminPort=+this.value" class="fluent-input w-24 h-[30px] px-2.5 font-mono text-right" />
+            </div>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Hibernação padrão (Lazy Start)</div><div class="text-[12px] text-[var(--text-muted)]">Minutos de ociosidade antes de encerrar instâncias sob demanda</div></div>
+              <input type="number" value="${state.settings.lazyTimeoutMin}" onchange="state.settings.lazyTimeoutMin=+this.value" class="fluent-input w-24 h-[30px] px-2.5 font-mono text-right" />
+            </div>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Auto-recuperação com backoff exponencial</div><div class="text-[12px] text-[var(--text-muted)]">Reinicia automaticamente instâncias locais que falharem</div></div>
+              <button onclick="state.settings.autoBackoff=!state.settings.autoBackoff; renderPage();" class="win-toggle ${state.settings.autoBackoff ? 'checked' : ''}"></button>
+            </div>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3">
+              <div><div class="text-[13px] font-medium">Retenção de logs (dias)</div><div class="text-[12px] text-[var(--text-muted)]">Limpeza automática de registros antigos</div></div>
+              <input type="number" value="${state.settings.logRetentionDays}" onchange="state.settings.logRetentionDays=+this.value" class="fluent-input w-24 h-[30px] px-2.5 font-mono text-right" />
+            </div>
+          </section>
+
+          <section class="flex flex-col gap-1.5">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)] mb-1">Limites da Sandbox (Code Mode)</h2>
+            <div class="fluent-card overflow-hidden">
+              <button onclick="state.sandboxExpanded=!state.sandboxExpanded; renderPage();" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--bg-card-hover)] transition">
+                <div class="flex items-center gap-3">
+                  <svg class="w-4 h-4 text-[var(--text-muted)] expander-chevron ${state.sandboxExpanded ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  <div><div class="text-[13px] font-medium">Limites de execução isolada</div><div class="text-[12px] text-[var(--text-muted)] font-mono">${state.settings.sandboxScriptSec}s script • ${state.settings.sandboxToolSec}s tool • ${state.settings.sandboxMemMb} MB • ${state.settings.sandboxMaxCalls} calls</div></div>
+                </div>
+              </button>
+              ${state.sandboxExpanded ? `
+                <div class="border-t border-[var(--border-subtle)] p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[var(--bg-input)]/40 text-[12px]">
+                  <label class="flex flex-col gap-1"><span class="text-[var(--text-muted)]">Timeout Script (s)</span><input type="number" value="${state.settings.sandboxScriptSec}" onchange="state.settings.sandboxScriptSec=+this.value" class="fluent-input h-[30px] px-2 font-mono" /></label>
+                  <label class="flex flex-col gap-1"><span class="text-[var(--text-muted)]">Timeout Tool (s)</span><input type="number" value="${state.settings.sandboxToolSec}" onchange="state.settings.sandboxToolSec=+this.value" class="fluent-input h-[30px] px-2 font-mono" /></label>
+                  <label class="flex flex-col gap-1"><span class="text-[var(--text-muted)]">Memória (MB)</span><input type="number" value="${state.settings.sandboxMemMb}" onchange="state.settings.sandboxMemMb=+this.value" class="fluent-input h-[30px] px-2 font-mono" /></label>
+                  <label class="flex flex-col gap-1"><span class="text-[var(--text-muted)]">Máx. Chamadas</span><input type="number" value="${state.settings.sandboxMaxCalls}" onchange="state.settings.sandboxMaxCalls=+this.value" class="fluent-input h-[30px] px-2 font-mono" /></label>
+                </div>
+              ` : ''}
+            </div>
+          </section>
+
+          <section class="flex flex-col gap-1.5">
+            <h2 class="text-[13px] font-semibold text-[var(--text-secondary)] mb-1">Backup e controle do Daemon</h2>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3 flex-wrap">
+              <div><div class="text-[13px] font-medium">Backup completo da configuração</div><div class="text-[12px] text-[var(--text-muted)]">Exportar ou restaurar servidores, instâncias, perfis e preferências (.json)</div></div>
+              <div class="flex gap-2">
+                <button onclick="showToast('Backup manager-mcp.json exportado')" class="fluent-btn h-[30px] px-3 text-[12px]">Exportar backup</button>
+                <button onclick="openAddServerModal('json')" class="fluent-btn h-[30px] px-3 text-[12px]">Restaurar backup</button>
+              </div>
+            </div>
+            <div class="fluent-card px-4 py-3.5 flex items-center justify-between gap-3 flex-wrap">
+              <div><div class="text-[13px] font-medium">Serviço em segundo plano</div><div class="text-[12px] text-[var(--text-muted)]">Reiniciar ou encerrar o daemon local</div></div>
+              <div class="flex gap-2">
+                <button onclick="restartDaemonSim()" class="fluent-btn h-[30px] px-3 text-[12px]">↻ Reiniciar Daemon</button>
+                <button onclick="showToast('Daemon encerrado graciosamente (simulação)', 'warn')" class="fluent-btn h-[30px] px-3 text-[12px]" style="color:var(--status-error)">Encerrar Daemon</button>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      `;
+    }
+
+    function toggleTheme() {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.classList.toggle('light', state.settings.theme === 'light');
+      renderPage();
+    }
+
+    function restartDaemonSim() {
+      state.servers.forEach(s => s.instances.forEach(i => { if (i.status === 'active') i.pid = Math.floor(10000 + Math.random() * 20000); }));
+      showToast('Daemon reiniciado com sucesso');
+      renderPage();
+    }
+
+    // =========================================================================
+    // BUSCA GLOBAL (Ctrl+K) & MODAL UNIFICADO DE ADIÇÃO
+    // =========================================================================
+    function handleGlobalSearch(q) {
+      const box = document.getElementById('search-results');
+      const term = q.trim().toLowerCase();
+      if (!term) { box.classList.add('hidden'); return; }
+      const hits = [
+        ...state.servers.map(s => ({ label: `Servidor: ${s.name}`, action: () => navigate('servers', { server: s.name }) })),
+        ...state.profiles.map(p => ({ label: `Perfil: ${p.name}`, action: () => navigate('profiles', { profile: p.name }) })),
+        { label: 'Ação: Adicionar servidor (IA / JSON / Manual)', action: () => openAddServerModal('ai') },
+        { label: 'Página: Playground Code Mode', action: () => navigate('playground') },
+        { label: 'Página: Logs e Sessões', action: () => navigate('logs') },
+        { label: 'Página: Runtimes', action: () => navigate('runtimes') },
+        { label: 'Página: Configurações', action: () => navigate('settings') }
+      ].filter(h => h.label.toLowerCase().includes(term));
+
+      box.innerHTML = hits.length
+        ? hits.map((h, i) => `<button onclick="window.__searchHits[${i}]()" class="w-full text-left px-3 py-2 rounded hover:bg-[var(--nav-hover-bg)] text-[12px]">${escapeHtml(h.label)}</button>`).join('')
+        : `<div class="px-3 py-2 text-[12px] text-[var(--text-muted)]">Nenhum resultado encontrado.</div>`;
+      window.__searchHits = hits.map(h => h.action);
+      box.classList.remove('hidden');
+    }
+
+    function openAddServerModal(mode) {
+      document.getElementById('modal-add-server').classList.remove('hidden');
+      setAddMode(mode || 'ai');
+    }
+
+    function setAddMode(mode) {
+      state.addMode = mode;
+      ['ai', 'json', 'manual'].forEach(m => {
+        const tab = document.getElementById('add-tab-' + m);
+        const body = document.getElementById('add-body-' + m);
+        const on = m === mode;
+        tab.style.borderColor = on ? 'var(--accent)' : 'var(--border-subtle)';
+        tab.style.backgroundColor = on ? 'var(--bg-card-hover)' : 'transparent';
+        body.classList.toggle('hidden', !on);
+      });
+    }
+
+    function analyzePageWithAi() {
+      document.getElementById('ai-preview-box').classList.remove('hidden');
+      showToast('Página analisada via IA');
+    }
+
+    function installAiServer() {
+      const name = document.getElementById('ai-name').value.trim() || 'postgres-erp';
+      const transport = document.getElementById('ai-transport').value.trim() || 'stdio';
+      const cmd = document.getElementById('ai-cmd').value.trim() || 'npx -y @modelcontextprotocol/server-postgres';
+      const env = document.getElementById('ai-env').value.trim();
+      const url = document.getElementById('ai-url').value.trim();
+      state.servers.push({
+        name, enabled: true, transport, cmd, sourceUrl: url, envBase: env,
+        desc: 'Extraído automaticamente via IA',
+        tools: [{ name: 'query', sig: 'query(args: { sql: string }): Promise<any[]>', desc: 'Executa consulta.' }],
+        resources: [], prompts: [],
+        instances: [{ name: 'default', desc: 'Instância principal', status: 'idle', policy: 'lazy-15m', pid: null, envOverride: '', lastError: '' }]
+      });
+      closeModals();
+      showToast(`Servidor "${name}" instalado via IA`);
+      navigate('servers', { server: name });
+    }
+
+    function updateNsCmdLabel() {
+      const t = document.getElementById('ns-transport').value;
+      document.getElementById('ns-cmd-label').textContent = t === 'stdio' ? 'Comando + argumentos' : 'URL do endpoint';
+    }
+
+    function saveNewServer() {
+      const name = document.getElementById('ns-name').value.trim();
+      const cmd = document.getElementById('ns-cmd').value.trim();
+      if (!name || !cmd) { showToast('Informe nome e comando/URL', 'warn'); return; }
+      const transport = document.getElementById('ns-transport').value;
+      const envBase = document.getElementById('ns-env').value.trim();
+      const desc = document.getElementById('ns-desc').value.trim() || 'Servidor cadastrado manualmente';
+      state.servers.push({
+        name, enabled: true, transport, cmd, sourceUrl: '', envBase, desc,
+        tools: [{ name: 'ping', sig: 'ping(): Promise<string>', desc: 'Verifica conectividade.' }],
+        resources: [], prompts: [],
+        instances: [{ name: 'default', desc: 'Instância principal', status: 'idle', policy: 'lazy-15m', pid: null, envOverride: '', lastError: '' }]
+      });
+      closeModals();
+      showToast(`Servidor "${name}" adicionado`);
+      navigate('servers', { server: name });
+    }
+
+    function parseFlexibleJson(raw) {
+      let clean = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+      const obj = JSON.parse(clean);
+      const map = obj.mcpServers || obj.mcp_servers || obj.servers || obj;
+      const entries = Object.entries(map).filter(([, v]) => v && typeof v === 'object' && (v.command || v.url || v.serverUrl || v.httpUrl));
+      return entries.map(([k, v]) => ({
+        name: k,
+        transport: v.url || v.serverUrl || v.httpUrl ? (v.transport || 'streamable-http') : 'stdio',
+        cmd: v.url || v.serverUrl || v.httpUrl || [v.command, ...(v.args || [])].join(' '),
+        envBase: v.env ? Object.entries(v.env).map(([ek, ev]) => `${ek}=${ev}`).join('\n') : ''
+      }));
+    }
+
+    function handleImportFile(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { document.getElementById('import-json-input').value = reader.result; previewImportJson(); };
+      reader.readAsText(file);
+    }
+
+    function previewImportJson() {
+      const box = document.getElementById('import-preview');
+      try {
+        const list = parseFlexibleJson(document.getElementById('import-json-input').value);
+        if (!list.length) throw new Error('empty');
+        box.textContent = `✓ JSON válido — ${list.length} servidor(es): ${list.map(x => x.name).join(', ')}`;
+        box.style.color = 'var(--status-running)';
+      } catch {
+        box.textContent = 'Preview: aguardando JSON válido…';
+        box.style.color = 'var(--text-muted)';
+      }
+    }
+
+    function confirmImportJson() {
+      try {
+        const list = parseFlexibleJson(document.getElementById('import-json-input').value);
+        if (!list.length) throw new Error('empty');
+        list.forEach(item => {
+          state.servers.push({
+            name: item.name, enabled: true, transport: item.transport, cmd: item.cmd, sourceUrl: '', envBase: item.envBase,
+            desc: 'Importado via JSON',
+            tools: [{ name: 'inspect', sig: 'inspect(): Promise<any>', desc: 'Ferramenta indexada.' }],
+            resources: [], prompts: [],
+            instances: [{ name: 'default', desc: 'Instância principal', status: 'idle', policy: 'lazy-15m', pid: null, envOverride: '', lastError: '' }]
+          });
+        });
+        closeModals();
+        showToast(`${list.length} servidor(es) importado(s)`);
+        navigate('servers');
+      } catch { showToast('JSON inválido ou sem servidores reconhecidos', 'warn'); }
+    }
+
+    function toggleTrayFlyout() { document.getElementById('tray-flyout').classList.toggle('hidden'); }
+    function closeModals() { document.getElementById('modal-add-server').classList.add('hidden'); }
+
+    function showToast(msg, kind = 'info') {
+      const c = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-anim fluent-card px-3.5 py-2.5 text-[12px] shadow-2xl flex items-center gap-2 pointer-events-auto';
+      el.style.borderColor = kind === 'warn' ? 'rgba(252,225,0,0.5)' : 'var(--border-strong)';
+      el.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${kind === 'warn' ? 'var(--status-idle)' : 'var(--accent)'}"></span><span>${escapeHtml(msg)}</span>`;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    window.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById('global-search').focus();
+      } else if (e.key === 'Escape') {
+        closeModals();
+        document.getElementById('search-results').classList.add('hidden');
+      } else if (e.key === 'F5' && state.page === 'playground') {
+        e.preventDefault();
+        runPlayground();
+      }
+    });
+
+    renderPage();
+  </script>
+</body>
+</html>

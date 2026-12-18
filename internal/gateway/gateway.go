@@ -1,0 +1,348 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/naskighi/codeway-mcp/internal/codemode"
+	"github.com/naskighi/codeway-mcp/internal/config"
+	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/mcpproto"
+	"github.com/naskighi/codeway-mcp/internal/supervisor"
+)
+
+// Server exposes the One-Shot Pipeline MCP Gateway over Streamable HTTP bound exclusively to localhost.
+type Server struct {
+	store    *config.Store
+	sup      *supervisor.Supervisor
+	logs     *logstore.Store
+	sandbox  *codemode.Sandbox
+	httpSrv  *http.Server
+	mu       sync.RWMutex
+	sessions map[string]domain.SessionInfo
+}
+
+// New creates a new One-Shot Pipeline Gateway Server.
+func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store) *Server {
+	return &Server{
+		store:    store,
+		sup:      sup,
+		logs:     logs,
+		sandbox:  codemode.NewSandbox(store, sup, logs),
+		sessions: make(map[string]domain.SessionInfo),
+	}
+}
+
+// Handler returns the HTTP handler (useful for tests and HTTP server).
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mcp/", s.handleMCP)
+	return localhostOnly(mux)
+}
+
+// Start binds and serves the Gateway HTTP server on 127.0.0.1:port.
+func (s *Server) Start(port int) error {
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	s.httpSrv = &http.Server{Handler: s.Handler()}
+	go func() {
+		_ = s.httpSrv.Serve(ln)
+	}()
+	return nil
+}
+
+// Stop gracefully shuts down the Gateway HTTP server.
+func (s *Server) Stop(ctx context.Context) error {
+	if s.httpSrv == nil {
+		return nil
+	}
+	return s.httpSrv.Shutdown(ctx)
+}
+
+// GetActiveSessions returns all currently tracked MCP client sessions.
+func (s *Server) GetActiveSessions() []domain.SessionInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]domain.SessionInfo, 0, len(s.sessions))
+	for _, sess := range s.sessions {
+		out = append(out, sess)
+	}
+	return out
+}
+
+// HasActiveSessionsForProfile returns true if any client is currently connected to profileName.
+func (s *Server) HasActiveSessionsForProfile(profileName string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, sess := range s.sessions {
+		if sess.ProfileName == profileName {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
+	profileName := strings.TrimPrefix(r.URL.Path, "/mcp/")
+	profileName = strings.Trim(profileName, "/")
+	if profileName == "" || strings.Contains(profileName, "/") {
+		writeJSONError(w, http.StatusNotFound, "NOT_FOUND", "Invalid profile path")
+		return
+	}
+
+	profile, ok := s.store.GetProfile(profileName)
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Profile %q does not exist", profileName))
+		return
+	}
+
+	switch r.Method {
+	case http.MethodDelete:
+		sid := r.Header.Get("Mcp-Session-Id")
+		if sid == "" {
+			writeJSONError(w, http.StatusNotFound, "NOT_FOUND", "Session not found")
+			return
+		}
+		s.mu.Lock()
+		_, exists := s.sessions[sid]
+		delete(s.sessions, sid)
+		s.mu.Unlock()
+		if !exists {
+			writeJSONError(w, http.StatusNotFound, "NOT_FOUND", "Session not found")
+			return
+		}
+		if s.logs != nil {
+			s.logs.Record(logstore.LogEntry{
+				Type:     "connection",
+				Profile:  profileName,
+				Event:    "disconnect",
+				ClientID: sid,
+			})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+
+	case http.MethodGet:
+		sid := r.Header.Get("Mcp-Session-Id")
+		s.mu.RLock()
+		_, exists := s.sessions[sid]
+		s.mu.RUnlock()
+		if sid == "" || !exists {
+			writeJSONError(w, http.StatusBadRequest, "BAD_REQUEST", "No valid session. Use POST to initialize.")
+			return
+		}
+		// Streamable HTTP SSE channel kept open for server-initiated notifications
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Connection", "keep-alive")
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+		<-r.Context().Done()
+
+	case http.MethodPost:
+		var req mcpproto.RPCRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeRPCError(w, nil, -32700, "Parse error")
+			return
+		}
+
+		sid := r.Header.Get("Mcp-Session-Id")
+		if sid == "" && req.Method == "initialize" {
+			sid = uuid.NewString()
+			s.mu.Lock()
+			s.sessions[sid] = domain.SessionInfo{
+				ClientID:    sid,
+				ProfileName: profileName,
+				ConnectedAt: time.Now().UTC(),
+				RemoteAddr:  r.RemoteAddr,
+			}
+			s.mu.Unlock()
+			if s.logs != nil {
+				s.logs.Record(logstore.LogEntry{
+					Type:     "connection",
+					Profile:  profileName,
+					Event:    "connect",
+					ClientID: sid,
+				})
+			}
+		}
+		if sid != "" {
+			w.Header().Set("Mcp-Session-Id", sid)
+		}
+
+		// Handle notifications (no ID)
+		if req.ID == nil && strings.HasPrefix(req.Method, "notifications/") {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+
+		result, rpcErr := s.dispatchRPC(r.Context(), profile, req)
+		if rpcErr != nil {
+			writeRPCError(w, req.ID, rpcErr.Code, rpcErr.Message)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      req.ID,
+			"result":  result,
+		})
+
+	default:
+		writeJSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed")
+	}
+}
+
+func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mcpproto.RPCRequest) (any, *mcpproto.RPCError) {
+	switch req.Method {
+	case "initialize":
+		return map[string]any{
+			"protocolVersion": "2025-03-26",
+			"capabilities": map[string]any{
+				"tools": map[string]any{"listChanged": false},
+			},
+			"serverInfo": map[string]any{
+				"name":    "codeway-mcp",
+				"version": "0.1.0",
+			},
+			"instructions": "This MCP gateway operates exclusively in One-Shot Pipeline. " +
+				"1) Call search_tools to discover available servers, instances, and compact TypeScript tool signatures. " +
+				"2) Call execute with a TypeScript/JavaScript script that orchestrates multiple tool calls, loops, filters, and transformations in a single inference.",
+		}, nil
+
+	case "ping":
+		return map[string]any{}, nil
+
+	case "tools/list":
+		return map[string]any{
+			"tools": []map[string]any{
+				{
+					"name":        "search_tools",
+					"description": "Search available MCP servers, instances, and tools for this profile. Returns compact TypeScript signatures.",
+					"inputSchema": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"query":  map[string]any{"type": "string", "description": "Search keywords or '*' to list all"},
+							"server": map[string]any{"type": "string", "description": "Optional server name filter"},
+							"limit":  map[string]any{"type": "integer", "description": "Max tools to return (default 30)"},
+							"detail": map[string]any{"type": "string", "enum": []string{"signatures", "servers"}, "description": "Use 'servers' to list only available servers/instances without tool signatures, or 'signatures' (default) for TypeScript tool signatures"},
+						},
+					},
+				},
+				{
+					"name":        "execute",
+					"description": "Execute a TypeScript/JavaScript script in an isolated sandbox to orchestrate MCP tools across authorized servers and instances in one inference.",
+					"inputSchema": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"code":      map[string]any{"type": "string", "description": "TypeScript or JavaScript async script body. Use return to output final result."},
+							"timeoutMs": map[string]any{"type": "integer", "description": "Optional timeout override in milliseconds"},
+						},
+						"required": []string{"code"},
+					},
+				},
+			},
+		}, nil
+
+	case "tools/call":
+		rawBytes, _ := json.Marshal(req.Params)
+		var params struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		if err := json.Unmarshal(rawBytes, &params); err != nil {
+			return nil, &mcpproto.RPCError{Code: -32602, Message: "Invalid tools/call params"}
+		}
+
+		switch params.Name {
+		case "search_tools":
+			query, _ := params.Arguments["query"].(string)
+			srvFilter, _ := params.Arguments["server"].(string)
+			detail, _ := params.Arguments["detail"].(string)
+			limit := 30
+			if l, ok := params.Arguments["limit"].(float64); ok && l > 0 {
+				limit = int(l)
+			}
+			res := codemode.SearchToolsDetailed(s.store, s.sup, profile, query, srvFilter, limit, detail)
+			return map[string]any{
+				"content": []map[string]any{
+					{"type": "text", "text": res.Signatures},
+				},
+			}, nil
+
+		case "execute":
+			code, _ := params.Arguments["code"].(string)
+			timeoutMs := 0
+			if tm, ok := params.Arguments["timeoutMs"].(float64); ok && tm > 0 {
+				timeoutMs = int(tm)
+			}
+			res, err := s.sandbox.Execute(ctx, profile, codemode.ExecRequest{
+				Code:      code,
+				TimeoutMs: timeoutMs,
+			})
+			if err != nil {
+				return map[string]any{
+					"content": []map[string]any{{"type": "text", "text": err.Error()}},
+					"isError": true,
+				}, nil
+			}
+			outBytes, _ := json.MarshalIndent(res, "", "  ")
+			return map[string]any{
+				"content": []map[string]any{{"type": "text", "text": string(outBytes)}},
+			}, nil
+
+		default:
+			return map[string]any{
+				"content": []map[string]any{{"type": "text", "text": fmt.Sprintf("Unknown gateway tool %q. Only search_tools and execute are available in One-Shot Pipeline.", params.Name)}},
+				"isError": true,
+			}, nil
+		}
+
+	default:
+		return nil, &mcpproto.RPCError{Code: -32601, Message: fmt.Sprintf("Method %q not found", req.Method)}
+	}
+}
+
+func localhostOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+			writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSONError(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]string{"code": code, "message": msg},
+	})
+}
+
+func writeRPCError(w http.ResponseWriter, id any, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      id,
+		"error":   map[string]any{"code": code, "message": msg},
+	})
+}

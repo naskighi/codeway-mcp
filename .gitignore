@@ -1,0 +1,31 @@
+# Binaries
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Local data / configs / logs
+.data/
+logs.db*
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Frontend dependencies
+web/node_modules/
+
+# Frontend build cache
+*.tsbuildinfo
+
+# Installer output
+/dist/
+
+# Local build scripts
+.local/

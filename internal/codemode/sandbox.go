@@ -1,0 +1,467 @@
+package codemode
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/dop251/goja"
+	"github.com/evanw/esbuild/pkg/api"
+	"github.com/naskighi/codeway-mcp/internal/config"
+	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/mcpproto"
+	"github.com/naskighi/codeway-mcp/internal/supervisor"
+)
+
+// ExecRequest is the input to One-Shot Pipeline execute.
+type ExecRequest struct {
+	Code      string
+	TimeoutMs int
+}
+
+// SubCallTrace records an individual MCP call made inside an execute script.
+type SubCallTrace struct {
+	Server     string `json:"server"`
+	Instance   string `json:"instance"`
+	Tool       string `json:"tool"`
+	DurationMs int64  `json:"durationMs"`
+	Success    bool   `json:"success"`
+	Error      string `json:"error,omitempty"`
+}
+
+// ExecResult is the structured output returned from One-Shot Pipeline execute.
+type ExecResult struct {
+	Value     any            `json:"value"`
+	Logs      []string       `json:"logs,omitempty"`
+	Calls     int            `json:"calls"`
+	Traces    []SubCallTrace `json:"traces,omitempty"`
+	Duration  int64          `json:"durationMs"`
+	Truncated bool           `json:"truncated,omitempty"`
+}
+
+// Sandbox executes LLM-generated TypeScript/JavaScript in an isolated goja VM
+// with strict timeouts, call limits, output truncation, and profile-scoped MCP bridges.
+type Sandbox struct {
+	store *config.Store
+	sup   *supervisor.Supervisor
+	logs  *logstore.Store
+}
+
+// NewSandbox creates a Sandbox bound to store, supervisor and logstore.
+func NewSandbox(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store) *Sandbox {
+	return &Sandbox{store: store, sup: sup, logs: logs}
+}
+
+// Execute transpiles TypeScript to ES2020 JS via esbuild and runs it in an isolated sandbox.
+func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req ExecRequest) (*ExecResult, error) {
+	if strings.TrimSpace(req.Code) == "" {
+		return nil, fmt.Errorf("code cannot be empty")
+	}
+
+	limits := sb.effectiveLimits(profile)
+	timeoutMs := limits.ScriptTimeoutMs
+	if req.TimeoutMs > 0 && req.TimeoutMs < timeoutMs {
+		timeoutMs = req.TimeoutMs
+	}
+	if timeoutMs <= 0 {
+		timeoutMs = 60000
+	}
+
+	// Wrap user code in async IIFE so top-level await and return work naturally.
+	wrappedTS := fmt.Sprintf("export default (async function __main__() {\n%s\n})();", req.Code)
+	tr := api.Transform(wrappedTS, api.TransformOptions{
+		Loader: api.LoaderTS,
+		Target: api.ES2020,
+		Format: api.FormatCommonJS,
+	})
+	if len(tr.Errors) > 0 {
+		e := tr.Errors[0]
+		loc := ""
+		if e.Location != nil {
+			loc = fmt.Sprintf(" (line %d, col %d)", maxInt(1, e.Location.Line-1), e.Location.Column)
+		}
+		return nil, fmt.Errorf("TypeScript syntax error%s: %s", loc, e.Text)
+	}
+
+	// Transform exports.default = (...) into __resultPromise = (...)
+	jsCode := string(tr.Code)
+	execScript := fmt.Sprintf("var module = { exports: {} }; var exports = module.exports;\n%s\nmodule.exports.default;", jsCode)
+
+	startTime := time.Now()
+	execCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
+	defer cancel()
+
+	vm := goja.New()
+	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
+
+	// Watchdog: interrupt synchronous infinite loops immediately on timeout/cancel
+	doneWatchdog := make(chan struct{})
+	defer close(doneWatchdog)
+	go func() {
+		select {
+		case <-execCtx.Done():
+			vm.Interrupt("execution timeout exceeded")
+		case <-doneWatchdog:
+		}
+	}()
+
+	var callCount atomic.Int64
+	var logsBuf []string
+	var traces []SubCallTrace
+	tasks := make(chan func(), 64)
+
+	// Inject isolated console
+	consoleObj := vm.NewObject()
+	captureLog := func(level string) func(goja.FunctionCall) goja.Value {
+		return func(call goja.FunctionCall) goja.Value {
+			if len(logsBuf) >= 200 {
+				return goja.Undefined()
+			}
+			var parts []string
+			for _, arg := range call.Arguments {
+				parts = append(parts, formatJSValue(arg))
+			}
+			prefix := ""
+			if level != "log" {
+				prefix = "[" + level + "] "
+			}
+			logsBuf = append(logsBuf, prefix+strings.Join(parts, " "))
+			return goja.Undefined()
+		}
+	}
+	_ = consoleObj.Set("log", captureLog("log"))
+	_ = consoleObj.Set("info", captureLog("info"))
+	_ = consoleObj.Set("warn", captureLog("warn"))
+	_ = consoleObj.Set("error", captureLog("error"))
+	_ = vm.Set("console", consoleObj)
+
+	// Helper to invoke a tool asynchronously via goroutine and settle goja.Promise on the VM goroutine
+	dispatchMCPCall := func(serverName, instanceName, toolName string, args map[string]any) *goja.Promise {
+		p, resolve, reject := vm.NewPromise()
+		n := callCount.Add(1)
+		if int(n) > limits.MaxToolCalls {
+			_ = reject(vm.NewTypeError("Maximum MCP tool call limit (%d) exceeded", limits.MaxToolCalls))
+			return p
+		}
+
+		go func() {
+			tStart := time.Now()
+			toolTimeout := time.Duration(limits.ToolTimeoutMs) * time.Millisecond
+			if toolTimeout <= 0 {
+				toolTimeout = 30 * time.Second
+			}
+			tCtx, tCancel := context.WithTimeout(execCtx, toolTimeout)
+			defer tCancel()
+
+			var outVal any
+			var callErr error
+			if serverName == "codeway_mcp" {
+				outVal, callErr = ExecuteSelfAdmin(tCtx, sb.store, sb.sup, sb.logs, profile, toolName, args)
+				if sb.logs != nil {
+					resStatus := "success"
+					errStr := ""
+					if callErr != nil {
+						resStatus = "error"
+						errStr = callErr.Error()
+					}
+					reqJSON, _ := json.Marshal(args)
+					respJSON, _ := json.Marshal(outVal)
+					sb.logs.Record(logstore.LogEntry{
+						Type:            "self_admin",
+						Profile:         profile.Name,
+						Server:          "codeway_mcp",
+						Instance:        "default",
+						Tool:            toolName,
+						Result:          resStatus,
+						DurationMs:      time.Since(tStart).Milliseconds(),
+						RequestPayload:  string(reqJSON),
+						ResponsePayload: firstNonEmpty(errStr, string(respJSON)),
+					})
+				}
+			} else {
+				if !profile.AllowsInstance(serverName, instanceName) {
+					callErr = fmt.Errorf("ACCESS_DENIED: instance %s/%s is not allowed for profile %q", serverName, instanceName, profile.Name)
+				} else {
+					res, err := sb.sup.CallTool(tCtx, serverName, instanceName, toolName, args)
+					if err != nil {
+						callErr = err
+					} else if res.IsError {
+						outVal = extractToolText(res)
+						callErr = fmt.Errorf("%v", outVal)
+					} else {
+						outVal = extractToolValue(res)
+					}
+				}
+				if sb.logs != nil {
+					resStatus := "success"
+					errStr := ""
+					if callErr != nil {
+						resStatus = "error"
+						errStr = callErr.Error()
+					}
+					reqJSON, _ := json.Marshal(args)
+					respJSON, _ := json.Marshal(outVal)
+					sb.logs.Record(logstore.LogEntry{
+						Type:            "tool_call",
+						Profile:         profile.Name,
+						Server:          serverName,
+						Instance:        instanceName,
+						Tool:            toolName,
+						Result:          resStatus,
+						DurationMs:      time.Since(tStart).Milliseconds(),
+						RequestPayload:  string(reqJSON),
+						ResponsePayload: firstNonEmpty(errStr, string(respJSON)),
+					})
+				}
+			}
+
+			dur := time.Since(tStart).Milliseconds()
+			tasks <- func() {
+				trEntry := SubCallTrace{
+					Server:     serverName,
+					Instance:   instanceName,
+					Tool:       toolName,
+					DurationMs: dur,
+					Success:    callErr == nil,
+				}
+				if callErr != nil {
+					trEntry.Error = callErr.Error()
+				}
+				traces = append(traces, trEntry)
+				if callErr != nil {
+					_ = reject(vm.NewGoError(callErr))
+				} else {
+					_ = resolve(outVal)
+				}
+			}
+		}()
+
+		return p
+	}
+
+	// Build server proxies for every allowed server in the profile
+	settings := sb.store.GetSettings()
+	defaultIdle := settings.DefaultIdleMinutes * 60
+
+	buildServerProxy := func(srvName string, defaultInst string, tools []domain.ToolInfo) *goja.Object {
+		makeInstObj := func(instName string) *goja.Object {
+			obj := vm.NewObject()
+			for _, t := range tools {
+				toolName := t.Name
+				_ = obj.Set(SafeIdent(toolName), func(call goja.FunctionCall) goja.Value {
+					var args map[string]any
+					if len(call.Arguments) > 0 && !goja.IsUndefined(call.Arguments[0]) && !goja.IsNull(call.Arguments[0]) {
+						exported := call.Arguments[0].Export()
+						if m, ok := exported.(map[string]any); ok {
+							args = m
+						}
+					}
+					return vm.ToValue(dispatchMCPCall(srvName, instName, toolName, args))
+				})
+			}
+			return obj
+		}
+
+		root := makeInstObj(defaultInst)
+		_ = root.Set("with", func(call goja.FunctionCall) goja.Value {
+			if len(call.Arguments) == 0 {
+				panic(vm.NewTypeError("with(instance) requires an instance name"))
+			}
+			instName := call.Arguments[0].String()
+			return makeInstObj(instName)
+		})
+		return root
+	}
+
+	// Inject authorized servers
+	for _, srv := range sb.store.GetServers() {
+		if srv.Disabled {
+			continue
+		}
+		effs := srv.ResolveInstances(defaultIdle)
+		var allowedInsts []string
+		var tools []domain.ToolInfo
+		for _, eff := range effs {
+			if eff.Disabled || !profile.AllowsInstance(srv.Name, eff.InstanceName) {
+				continue
+			}
+			allowedInsts = append(allowedInsts, eff.InstanceName)
+			if len(tools) == 0 {
+				if cat, ok := sb.sup.GetCatalog(srv.Name, eff.InstanceName); ok {
+					tools = cat.Tools
+				}
+			}
+		}
+		if len(allowedInsts) == 0 {
+			continue
+		}
+		_ = vm.Set(SafeIdent(srv.Name), buildServerProxy(srv.Name, allowedInsts[0], tools))
+	}
+
+	// Inject codeway_mcp if enabled on profile
+	if profile.SelfManagement == domain.SelfMgmtReadOnly || profile.SelfManagement == domain.SelfMgmtAdmin {
+		selfTools := SelfAdminTools(profile.SelfManagement)
+		_ = vm.Set("codeway_mcp", buildServerProxy("codeway_mcp", "default", selfTools))
+	}
+
+	// Inject mcp helper (readResource, getPrompt, call)
+	mcpHelper := vm.NewObject()
+	_ = mcpHelper.Set("call", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 2 {
+			panic(vm.NewTypeError("mcp.call(server, tool, args?, instance?) requires server and tool"))
+		}
+		srv := call.Arguments[0].String()
+		tool := call.Arguments[1].String()
+		var args map[string]any
+		if len(call.Arguments) > 2 && !goja.IsUndefined(call.Arguments[2]) && !goja.IsNull(call.Arguments[2]) {
+			if m, ok := call.Arguments[2].Export().(map[string]any); ok {
+				args = m
+			}
+		}
+		inst := "default"
+		if len(call.Arguments) > 3 && !goja.IsUndefined(call.Arguments[3]) && !goja.IsNull(call.Arguments[3]) {
+			inst = call.Arguments[3].String()
+		}
+		return vm.ToValue(dispatchMCPCall(srv, inst, tool, args))
+	})
+	_ = vm.Set("mcp", mcpHelper)
+
+	// Run the script
+	val, err := vm.RunString(execScript)
+	if err != nil {
+		sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+		return nil, fmt.Errorf("execution error: %w", err)
+	}
+
+	// Drain async Promise tasks on VM goroutine until resolved/rejected or timeout
+	if p, ok := val.Export().(*goja.Promise); ok {
+		for p.State() == goja.PromiseStatePending {
+			select {
+			case <-execCtx.Done():
+				err := fmt.Errorf("execution timeout exceeded (%dms)", timeoutMs)
+				sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+				return nil, err
+			case fn := <-tasks:
+				fn()
+			}
+		}
+		if p.State() == goja.PromiseStateRejected {
+			rejErr := fmt.Errorf("%v", p.Result().Export())
+			sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, rejErr)
+			return nil, rejErr
+		}
+		val = p.Result()
+	}
+
+	var exported any
+	if val != nil && !goja.IsUndefined(val) && !goja.IsNull(val) {
+		exported = val.Export()
+	}
+
+	truncated := false
+	if limits.MaxOutputBytes > 0 && exported != nil {
+		if b, err := json.Marshal(exported); err == nil && len(b) > limits.MaxOutputBytes {
+			truncated = true
+			exported = string(b[:limits.MaxOutputBytes]) + "... [truncated]"
+		}
+	}
+
+	res := &ExecResult{
+		Value:     exported,
+		Logs:      logsBuf,
+		Calls:     int(callCount.Load()),
+		Traces:    traces,
+		Duration:  time.Since(startTime).Milliseconds(),
+		Truncated: truncated,
+	}
+	sb.recordCodeExec(profile.Name, req.Code, res.Calls, startTime, res, nil)
+	return res, nil
+}
+
+func (sb *Sandbox) effectiveLimits(profile domain.Profile) domain.SandboxLimits {
+	if profile.SandboxLimits != nil {
+		return *profile.SandboxLimits
+	}
+	return sb.store.GetSettings().Sandbox
+}
+
+func (sb *Sandbox) recordCodeExec(profileName, code string, calls int, start time.Time, res *ExecResult, err error) {
+	if sb.logs == nil {
+		return
+	}
+	status := "success"
+	var respPayload string
+	if err != nil {
+		status = "error"
+		respPayload = err.Error()
+	} else if res != nil {
+		b, _ := json.Marshal(res.Value)
+		respPayload = string(b)
+	}
+	sb.logs.Record(logstore.LogEntry{
+		Type:            "code_exec",
+		Profile:         profileName,
+		Tool:            "execute",
+		Event:           fmt.Sprintf("calls=%d", calls),
+		Result:          status,
+		DurationMs:      time.Since(start).Milliseconds(),
+		RequestPayload:  code,
+		ResponsePayload: respPayload,
+	})
+}
+
+func extractToolText(res *mcpproto.ToolCallResult) string {
+	var parts []string
+	for _, c := range res.Content {
+		if c.Text != "" {
+			parts = append(parts, c.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func extractToolValue(res *mcpproto.ToolCallResult) any {
+	if len(res.Content) == 1 && res.Content[0].Type == "text" {
+		txt := strings.TrimSpace(res.Content[0].Text)
+		if (strings.HasPrefix(txt, "{") && strings.HasSuffix(txt, "}")) ||
+			(strings.HasPrefix(txt, "[") && strings.HasSuffix(txt, "]")) {
+			var parsed any
+			if err := json.Unmarshal([]byte(txt), &parsed); err == nil {
+				return parsed
+			}
+		}
+		return res.Content[0].Text
+	}
+	return res.Content
+}
+
+func formatJSValue(v goja.Value) string {
+	if v == nil || goja.IsUndefined(v) {
+		return "undefined"
+	}
+	if goja.IsNull(v) {
+		return "null"
+	}
+	exp := v.Export()
+	switch tv := exp.(type) {
+	case string:
+		return tv
+	default:
+		b, err := json.Marshal(tv)
+		if err == nil {
+			return string(b)
+		}
+		return fmt.Sprintf("%v", tv)
+	}
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}

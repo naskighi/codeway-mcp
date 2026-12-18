@@ -1,0 +1,382 @@
+package domain
+
+import (
+	"fmt"
+	"regexp"
+	"time"
+)
+
+var slugRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+
+// ValidateSlug checks if a server, instance or profile name is valid.
+func ValidateSlug(name string) error {
+	if !slugRegex.MatchString(name) {
+		return fmt.Errorf("invalid name %q: must be 1-64 alphanumeric, hyphen, or underscore characters", name)
+	}
+	return nil
+}
+
+// TransportType defines how the manager connects to an MCP server.
+type TransportType string
+
+const (
+	TransportStdio          TransportType = "stdio"
+	TransportSSE            TransportType = "sse"
+	TransportStreamableHTTP TransportType = "streamable-http"
+)
+
+// LifecycleMode defines when an MCP server instance is started/stopped.
+type LifecycleMode string
+
+const (
+	LifecycleLazy     LifecycleMode = "lazy"
+	LifecycleAlwaysOn LifecycleMode = "always-on"
+)
+
+// SelfManagementLevel controls whether the profile can access internal codeway-mcp tools.
+type SelfManagementLevel string
+
+const (
+	SelfMgmtDisabled SelfManagementLevel = "disabled"
+	SelfMgmtReadOnly SelfManagementLevel = "readonly"
+	SelfMgmtAdmin    SelfManagementLevel = "admin"
+)
+
+// InstanceConfig overrides base server configuration for a specific named instance.
+type InstanceConfig struct {
+	Name           string            `json:"name"`
+	Description    string            `json:"description,omitempty"`
+	Args           []string          `json:"args,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	Disabled       bool              `json:"disabled,omitempty"`
+	Lifecycle      LifecycleMode     `json:"lifecycle,omitempty"`
+	IdleTimeoutSec int               `json:"idleTimeoutSec,omitempty"`
+}
+
+// ServerConfig represents a base MCP server definition and its optional named instances.
+// When Instances is empty, an implicit "default" instance is derived from the base fields.
+type ServerConfig struct {
+	Name           string            `json:"name"`
+	Description    string            `json:"description,omitempty"`
+	SourceURL      string            `json:"sourceUrl,omitempty"`
+	Type           TransportType     `json:"type,omitempty"`
+	Command        string            `json:"command,omitempty"`
+	Args           []string          `json:"args,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	Disabled       bool              `json:"disabled,omitempty"`
+	Lifecycle      LifecycleMode     `json:"lifecycle,omitempty"`
+	IdleTimeoutSec int               `json:"idleTimeoutSec,omitempty"`
+	Instances      []InstanceConfig  `json:"instances,omitempty"`
+}
+
+// EffectiveInstance represents a resolved runnable instance (base merged with override).
+type EffectiveInstance struct {
+	ServerName     string            `json:"serverName"`
+	InstanceName   string            `json:"instanceName"`
+	IsDefault      bool              `json:"isDefault"`
+	Description    string            `json:"description,omitempty"`
+	SourceURL      string            `json:"sourceUrl,omitempty"`
+	Transport      TransportType     `json:"transport"`
+	Command        string            `json:"command,omitempty"`
+	Args           []string          `json:"args,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	Disabled       bool              `json:"disabled"`
+	Lifecycle      LifecycleMode     `json:"lifecycle"`
+	IdleTimeoutSec int               `json:"idleTimeoutSec"`
+}
+
+// ResolveInstances expands a ServerConfig into its effective runnable instances.
+func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
+	transport := s.Type
+	if transport == "" {
+		transport = TransportStdio
+	}
+	baseLifecycle := s.Lifecycle
+	if baseLifecycle == "" {
+		baseLifecycle = LifecycleLazy
+	}
+	baseIdle := s.IdleTimeoutSec
+	if baseIdle <= 0 {
+		if defaultIdleSec > 0 {
+			baseIdle = defaultIdleSec
+		} else {
+			baseIdle = 900
+		}
+	}
+
+	if len(s.Instances) == 0 {
+		return []EffectiveInstance{{
+			ServerName:     s.Name,
+			InstanceName:   "default",
+			IsDefault:      true,
+			Description:    s.Description,
+			SourceURL:      s.SourceURL,
+			Transport:      transport,
+			Command:        s.Command,
+			Args:           append([]string(nil), s.Args...),
+			Env:            cloneMap(s.Env),
+			URL:            s.URL,
+			Headers:        cloneMap(s.Headers),
+			Disabled:       s.Disabled,
+			Lifecycle:      baseLifecycle,
+			IdleTimeoutSec: baseIdle,
+		}}
+	}
+
+	out := make([]EffectiveInstance, 0, len(s.Instances))
+	for _, inst := range s.Instances {
+		mergedEnv := cloneMap(s.Env)
+		for k, v := range inst.Env {
+			if mergedEnv == nil {
+				mergedEnv = make(map[string]string)
+			}
+			mergedEnv[k] = v
+		}
+		mergedHeaders := cloneMap(s.Headers)
+		for k, v := range inst.Headers {
+			if mergedHeaders == nil {
+				mergedHeaders = make(map[string]string)
+			}
+			mergedHeaders[k] = v
+		}
+		args := append([]string(nil), s.Args...)
+		if len(inst.Args) > 0 {
+			args = append(args, inst.Args...)
+		}
+		url := s.URL
+		if inst.URL != "" {
+			url = inst.URL
+		}
+		desc := inst.Description
+		if desc == "" {
+			desc = s.Description
+		}
+		lc := inst.Lifecycle
+		if lc == "" {
+			lc = baseLifecycle
+		}
+		idle := inst.IdleTimeoutSec
+		if idle <= 0 {
+			idle = baseIdle
+		}
+		out = append(out, EffectiveInstance{
+			ServerName:     s.Name,
+			InstanceName:   inst.Name,
+			IsDefault:      false,
+			Description:    desc,
+			SourceURL:      s.SourceURL,
+			Transport:      transport,
+			Command:        s.Command,
+			Args:           args,
+			Env:            mergedEnv,
+			URL:            url,
+			Headers:        mergedHeaders,
+			Disabled:       s.Disabled || inst.Disabled,
+			Lifecycle:      lc,
+			IdleTimeoutSec: idle,
+		})
+	}
+	return out
+}
+
+// ProfileServerAccess controls whether a server (and which instances) are exposed in a profile.
+type ProfileServerAccess struct {
+	Enabled   bool     `json:"enabled"`
+	Instances []string `json:"instances,omitempty"` // empty = all instances when Enabled is true
+}
+
+// Profile defines access control and One-Shot Pipeline governance for connected clients.
+type Profile struct {
+	Name           string                         `json:"name"`
+	Description    string                         `json:"description,omitempty"`
+	Access         map[string]ProfileServerAccess `json:"access"`
+	SelfManagement SelfManagementLevel            `json:"selfManagement,omitempty"`
+	SandboxLimits  *SandboxLimits                 `json:"sandboxLimits,omitempty"`
+}
+
+// AllowsInstance checks whether a specific (server, instance) is accessible in the profile.
+func (p Profile) AllowsInstance(serverName, instanceName string) bool {
+	acc, ok := p.Access[serverName]
+	if !ok || !acc.Enabled {
+		return false
+	}
+	if len(acc.Instances) == 0 {
+		return true
+	}
+	for _, allowed := range acc.Instances {
+		if allowed == instanceName {
+			return true
+		}
+	}
+	return false
+}
+
+// SandboxLimits governs One-Shot Pipeline script execution safety bounds.
+type SandboxLimits struct {
+	ScriptTimeoutMs int `json:"scriptTimeoutMs"`
+	ToolTimeoutMs   int `json:"toolTimeoutMs"`
+	MaxMemoryMB     int `json:"maxMemoryMb"`
+	MaxToolCalls    int `json:"maxToolCalls"`
+	MaxOutputBytes  int `json:"maxOutputBytes"`
+}
+
+// DefaultSandboxLimits returns the approved v0.1 sandbox defaults.
+func DefaultSandboxLimits() SandboxLimits {
+	return SandboxLimits{
+		ScriptTimeoutMs: 60000,
+		ToolTimeoutMs:   30000,
+		MaxMemoryMB:     64,
+		MaxToolCalls:    50,
+		MaxOutputBytes:  262144,
+	}
+}
+
+// AIProviderConfig configures an OpenAI-compatible API used to extract MCP server configs from URLs.
+type AIProviderConfig struct {
+	BaseURL   string `json:"baseUrl"`
+	APIKey    string `json:"apiKey,omitempty"`
+	HasAPIKey bool   `json:"hasApiKey,omitempty"`
+	Model     string `json:"model"`
+}
+
+// AppSettings holds global application preferences.
+type AppSettings struct {
+	GatewayPort        int              `json:"gatewayPort"`
+	AdminPort          int              `json:"adminPort"`
+	AutoStart          bool             `json:"autoStart"`
+	MinimizeToTray     bool             `json:"minimizeToTray"`
+	AutoBackoff        bool             `json:"autoBackoff"`
+	Theme              string           `json:"theme"`
+	DefaultIdleMinutes int              `json:"defaultIdleMinutes"`
+	LogRetentionDays   int              `json:"logRetentionDays"`
+	Sandbox            SandboxLimits    `json:"sandbox"`
+	AI                 AIProviderConfig `json:"ai"`
+}
+
+// DefaultSettings returns default application settings.
+func DefaultSettings() AppSettings {
+	return AppSettings{
+		GatewayPort:        3847,
+		AdminPort:          3848,
+		AutoStart:          false,
+		MinimizeToTray:     true,
+		AutoBackoff:        true,
+		Theme:              "light",
+		DefaultIdleMinutes: 15,
+		LogRetentionDays:   30,
+		Sandbox:            DefaultSandboxLimits(),
+		AI: AIProviderConfig{
+			BaseURL: "https://api.openai.com/v1",
+			Model:   "gpt-4o-mini",
+		},
+	}
+}
+
+// InstanceState describes runtime state of a managed instance.
+type InstanceState string
+
+const (
+	StateOnline     InstanceState = "online"
+	StateHibernated InstanceState = "hibernated"
+	StateStarting   InstanceState = "starting"
+	StateStopping   InstanceState = "stopping"
+	StateOffline    InstanceState = "offline"
+)
+
+// InstanceStatus holds runtime telemetry for a single (server, instance).
+type InstanceStatus struct {
+	ServerName     string        `json:"serverName"`
+	InstanceName   string        `json:"instanceName"`
+	State          InstanceState `json:"state"`
+	PID            int           `json:"pid,omitempty"`
+	UptimeMs       int64         `json:"uptimeMs,omitempty"`
+	RestartCount   int           `json:"restartCount"`
+	LastError      string        `json:"lastError,omitempty"`
+	MissingRuntime string        `json:"missingRuntime,omitempty"`
+	LastUsedAt     *time.Time    `json:"lastUsedAt,omitempty"`
+	ToolCount      int           `json:"toolCount"`
+}
+
+// ToolInfo describes an MCP tool exposed by a server.
+type ToolInfo struct {
+	Name         string         `json:"name"`
+	Description  string         `json:"description,omitempty"`
+	InputSchema  map[string]any `json:"inputSchema,omitempty"`
+	OutputSchema map[string]any `json:"outputSchema,omitempty"`
+}
+
+// ResourceInfo describes an MCP resource exposed by a server.
+type ResourceInfo struct {
+	URI         string `json:"uri"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
+}
+
+// PromptArgument describes a prompt parameter.
+type PromptArgument struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+// PromptInfo describes an MCP prompt exposed by a server.
+type PromptInfo struct {
+	Name        string           `json:"name"`
+	Description string           `json:"description,omitempty"`
+	Arguments   []PromptArgument `json:"arguments,omitempty"`
+}
+
+// ServerCatalog caches discovered capabilities for a server/instance.
+type ServerCatalog struct {
+	Tools       []ToolInfo     `json:"tools"`
+	Resources   []ResourceInfo `json:"resources,omitempty"`
+	Prompts     []PromptInfo   `json:"prompts,omitempty"`
+	ServerName  string         `json:"serverName,omitempty"`
+	Version     string         `json:"version,omitempty"`
+	Description string         `json:"description,omitempty"`
+	UpdatedAt   time.Time      `json:"updatedAt"`
+}
+
+// SessionInfo tracks an active MCP client session on the Gateway.
+type SessionInfo struct {
+	ClientID    string    `json:"clientId"`
+	ProfileName string    `json:"profileName"`
+	ConnectedAt time.Time `json:"connectedAt"`
+	RemoteAddr  string    `json:"remoteAddr,omitempty"`
+}
+
+// LogEntry represents an audit log record stored in SQLite.
+type LogEntry struct {
+	ID              string `json:"id"`
+	Timestamp       string `json:"timestamp"`
+	Type            string `json:"type"` // code_exec | tool_call | connection | process | self_admin
+	Profile         string `json:"profile,omitempty"`
+	Server          string `json:"server,omitempty"`
+	Instance        string `json:"instance,omitempty"`
+	Tool            string `json:"tool,omitempty"`
+	Event           string `json:"event,omitempty"`
+	Result          string `json:"result,omitempty"` // success | error
+	DurationMs      int64  `json:"durationMs,omitempty"`
+	ClientID        string `json:"clientId,omitempty"`
+	Details         string `json:"details,omitempty"`
+	RequestPayload  string `json:"requestPayload,omitempty"`
+	ResponsePayload string `json:"responsePayload,omitempty"`
+}
+
+func cloneMap(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	cp := make(map[string]string, len(m))
+	for k, v := range m {
+		cp[k] = v
+	}
+	return cp
+}

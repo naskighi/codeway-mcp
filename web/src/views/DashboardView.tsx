@@ -1,0 +1,488 @@
+import React, { useMemo, useState } from 'react';
+import { Activity, Layers, Plus, Terminal, Users, Wrench } from 'lucide-react';
+import type {
+  AppSettings,
+  LogEntry,
+  Profile,
+  RuntimeDiagnostic,
+  ServerConfig,
+  SessionInfo,
+} from '../types';
+
+interface DashboardViewProps {
+  servers: ServerConfig[];
+  profiles: Profile[];
+  sessions: SessionInfo[];
+  logs: LogEntry[];
+  runtimes: RuntimeDiagnostic[];
+  settings: AppSettings | null;
+  onNavigate: (route: 'servers' | 'profiles' | 'playground' | 'logs' | 'settings') => void;
+  onOpenAddServer: () => void;
+}
+
+const DONUT_COLORS = ['#2E64F6', '#10B981', '#F59E0B', '#8B5CF6'];
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  servers,
+  profiles,
+  sessions,
+  logs,
+  runtimes,
+  settings,
+  onNavigate,
+  onOpenAddServer,
+}) => {
+  const [bottomMode, setBottomMode] = useState<'bars' | 'table'>('bars');
+  const [hoverTip, setHoverTip] = useState<{ xPct: number; yPct: number; text: string } | null>(
+    null,
+  );
+
+  const stats = useMemo(() => {
+    let totalInst = 0;
+    let onlineInst = 0;
+    let totalTools = 0;
+    for (const s of servers) {
+      const statuses = s.instanceStatuses || [];
+      if (statuses.length > 0) {
+        totalInst += statuses.length;
+        onlineInst += statuses.filter((st) => st.state === 'online').length;
+        const maxToolsOnSrv = Math.max(0, ...statuses.map((st) => st.toolCount || 0));
+        totalTools += maxToolsOnSrv;
+      } else {
+        const count = s.instances && s.instances.length > 0 ? s.instances.length : 1;
+        totalInst += count;
+      }
+    }
+    const execCount = logs.filter((l) => l.type === 'code_exec' || l.type === 'tool_call').length;
+    return { totalInst, onlineInst, totalTools, execCount };
+  }, [servers, logs]);
+
+  const lineSeries = useMemo(() => {
+    const buckets = new Map<string, number>();
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 3600 * 1000);
+      const label = `${String(d.getHours()).padStart(2, '0')}h`;
+      buckets.set(label, 0);
+    }
+    for (const l of logs) {
+      if (!l.timestamp) continue;
+      const dt = new Date(l.timestamp);
+      if (!Number.isNaN(dt.getTime())) {
+        const lbl = `${String(dt.getHours()).padStart(2, '0')}h`;
+        if (buckets.has(lbl)) {
+          buckets.set(lbl, (buckets.get(lbl) || 0) + 1);
+        }
+      }
+    }
+    const entries = Array.from(buckets.entries()).map(([l, v]) => ({ l, v }));
+    const maxVal = Math.max(4, ...entries.map((d) => d.v)) * 1.18;
+    const pts = entries.map((d, idx) => ({
+      ...d,
+      x: 36 + idx * (520 / Math.max(1, entries.length - 1)),
+      y: 155 - (d.v / maxVal) * 122,
+    }));
+    const poly = pts.map((p) => `${p.x},${p.y}`).join(' ');
+    const area = `${pts[0].x},160 ${poly} ${pts[pts.length - 1].x},160`;
+    return { pts, poly, area };
+  }, [logs]);
+
+  const latencyBars = useMemo(() => {
+    const byTarget = new Map<string, { sum: number; count: number }>();
+    for (const l of logs) {
+      if (!l.server || !l.durationMs) continue;
+      const prev = byTarget.get(l.server) || { sum: 0, count: 0 };
+      prev.sum += l.durationMs;
+      prev.count += 1;
+      byTarget.set(l.server, prev);
+    }
+    const arr = Array.from(byTarget.entries())
+      .slice(0, 6)
+      .map(([label, v]) => ({
+        label: label.length > 12 ? label.slice(0, 11) + '…' : label,
+        avgMs: Math.round(v.sum / v.count),
+      }));
+    if (arr.length === 0) {
+      return servers.slice(0, 5).map((s) => ({
+        label: s.name.length > 12 ? s.name.slice(0, 11) + '…' : s.name,
+        avgMs: 0,
+      }));
+    }
+    return arr;
+  }, [logs, servers]);
+
+  const profileUsage = useMemo(() => {
+    const counts = profiles.map((p, idx) => {
+      const c = logs.filter((l) => l.profile === p.name).length;
+      return { name: p.name, count: c, color: DONUT_COLORS[idx % DONUT_COLORS.length] };
+    });
+    const total = counts.reduce((acc, x) => acc + x.count, 0);
+    return { counts, total };
+  }, [profiles, logs]);
+
+  const maxBar = Math.max(50, ...latencyBars.map((b) => b.avgMs));
+
+  return (
+    <div className="dash-grid">
+      {/* MAIN LEFT COLUMN (68%) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div className="kpi-grid">
+          <div className="kpi-card primary" style={{ cursor: 'pointer' }} onClick={() => onNavigate('servers')}>
+            <div className="kpi-icon">
+              <Layers size={18} />
+            </div>
+            <div>
+              <div className="kpi-label">Instâncias Ativas</div>
+              <div className="kpi-value">
+                {stats.onlineInst} / {stats.totalInst}
+              </div>
+            </div>
+          </div>
+
+          <div className="kpi-card" style={{ cursor: 'pointer' }} onClick={() => onNavigate('playground')}>
+            <div className="kpi-icon">
+              <Wrench size={18} />
+            </div>
+            <div>
+              <div className="kpi-label">Tools Indexadas</div>
+              <div className="kpi-value">{stats.totalTools}</div>
+            </div>
+          </div>
+
+          <div className="kpi-card" style={{ cursor: 'pointer' }} onClick={() => onNavigate('logs')}>
+            <div className="kpi-icon">
+              <Users size={18} />
+            </div>
+            <div>
+              <div className="kpi-label">Sessões Conectadas</div>
+              <div className="kpi-value">{sessions.length}</div>
+            </div>
+          </div>
+
+          <div className="kpi-card" style={{ cursor: 'pointer' }} onClick={() => onNavigate('logs')}>
+            <div className="kpi-icon">
+              <Activity size={18} />
+            </div>
+            <div>
+              <div className="kpi-label">Execuções Recentes</div>
+              <div className="kpi-value">{stats.execCount}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Calls & Executions Chart */}
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+            <strong style={{ fontSize: '15px' }}>Atividade & Execuções (Últimas Horas)</strong>
+            <span className="badge badge-blue">One-Shot Pipeline Ativo</span>
+          </div>
+          <div style={{ position: 'relative', width: '100%' }}>
+            {hoverTip && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${hoverTip.xPct}%`,
+                  top: `${hoverTip.yPct}%`,
+                  transform: 'translate(-50%, -125%)',
+                  background: 'var(--bg-tooltip)',
+                  color: '#FFF',
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  pointerEvents: 'none',
+                  whiteSpace: 'nowrap',
+                  zIndex: 10,
+                }}
+              >
+                {hoverTip.text}
+              </div>
+            )}
+            <svg viewBox="0 0 600 185" style={{ width: '100%', height: 'auto', display: 'block' }}>
+              <defs>
+                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#2E64F6" stopOpacity="0.24" />
+                  <stop offset="100%" stopColor="#2E64F6" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <line x1="36" y1="40" x2="560" y2="40" stroke="var(--border)" strokeDasharray="3 3" />
+              <line x1="36" y1="100" x2="560" y2="100" stroke="var(--border)" strokeDasharray="3 3" />
+              <line x1="36" y1="160" x2="560" y2="160" stroke="var(--border)" />
+              <polygon points={lineSeries.area} fill="url(#areaGrad)" />
+              <polyline
+                points={lineSeries.poly}
+                fill="none"
+                stroke="#2E64F6"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+              />
+              {lineSeries.pts.map((p) => (
+                <g key={p.l}>
+                  <text x={p.x} y="178" textAnchor="middle" fill="var(--text-secondary)" fontSize="11">
+                    {p.l}
+                  </text>
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r="5"
+                    fill="#FFFFFF"
+                    stroke="#2E64F6"
+                    strokeWidth="2.5"
+                    style={{ cursor: 'pointer' }}
+                    onMouseEnter={() =>
+                      setHoverTip({
+                        xPct: (p.x / 600) * 100,
+                        yPct: (p.y / 185) * 100,
+                        text: `${p.l}: ${p.v} evento(s)`,
+                      })
+                    }
+                    onMouseLeave={() => setHoverTip(null)}
+                  />
+                </g>
+              ))}
+            </svg>
+          </div>
+        </div>
+
+        {/* Latency / Recent Traces */}
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+            <strong style={{ fontSize: '15px' }}>Latência Média (ms) & Atividade Recente</strong>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${bottomMode === 'bars' ? 'btn-primary' : ''}`}
+                onClick={() => setBottomMode('bars')}
+              >
+                Gráfico
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${bottomMode === 'table' ? 'btn-primary' : ''}`}
+                onClick={() => setBottomMode('table')}
+              >
+                Últimos Traces
+              </button>
+            </div>
+          </div>
+
+          {bottomMode === 'bars' ? (
+            latencyBars.length === 0 ? (
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '12px 0' }}>
+                Nenhuma chamada registrada ainda.
+              </div>
+            ) : (
+              <svg viewBox="0 0 600 155" style={{ width: '100%', height: 'auto', display: 'block' }}>
+                {latencyBars.map((b, i) => {
+                  const step = 520 / Math.max(1, latencyBars.length);
+                  const x = 48 + i * step;
+                  const h = Math.max(6, (b.avgMs / maxBar) * 105);
+                  const y = 128 - h;
+                  return (
+                    <g key={b.label + i}>
+                      <rect x={x} y={y} width="34" height={h} rx="7" fill="#2E64F6" opacity={b.avgMs > 0 ? 0.9 : 0.25} />
+                      <text x={x + 17} y={y - 5} textAnchor="middle" fill="var(--text-secondary)" fontSize="10.5">
+                        {b.avgMs}ms
+                      </text>
+                      <text x={x + 17} y="146" textAnchor="middle" fill="var(--text-secondary)" fontSize="11">
+                        {b.label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            )
+          ) : (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>Tipo</th>
+                  <th>Perfil</th>
+                  <th>Alvo</th>
+                  <th>Latência</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.slice(0, 5).map((l) => (
+                  <tr key={l.id} className="clickable" onClick={() => onNavigate('logs')}>
+                    <td className="mono">{l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : '—'}</td>
+                    <td>
+                      <span className="badge badge-blue mono">{l.type}</span>
+                    </td>
+                    <td>
+                      <strong>{l.profile || '—'}</strong>
+                    </td>
+                    <td className="mono">
+                      {l.server || 'gateway'}
+                      {l.instance ? `/${l.instance}` : ''}
+                    </td>
+                    <td className="mono">{l.durationMs ?? 0}ms</td>
+                    <td>
+                      <span className={`badge ${l.result === 'error' ? 'badge-red' : 'badge-green'}`}>
+                        {l.result || l.event || 'ok'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {logs.length === 0 && (
+                  <tr>
+                    <td colSpan={6} style={{ color: 'var(--text-secondary)' }}>
+                      Nenhum log registrado ainda.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {/* RIGHT COLUMN (32%) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        {/* Donut: Profile Usage */}
+        <div className="card">
+          <strong style={{ fontSize: '15px', display: 'block', marginBottom: '14px' }}>
+            Uso por Perfil
+          </strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+            <svg width="116" height="116" viewBox="0 0 120 120" style={{ flexShrink: 0 }}>
+              <circle cx="60" cy="60" r="46" fill="none" stroke="var(--bg-subtle)" strokeWidth="12" />
+              {(() => {
+                const circumference = 2 * Math.PI * 46;
+                let offset = 0;
+                return profileUsage.counts.map((item) => {
+                  const pct = profileUsage.total > 0 ? item.count / profileUsage.total : 0;
+                  const seg = pct * circumference;
+                  const el =
+                    seg > 0 ? (
+                      <circle
+                        key={item.name}
+                        cx="60"
+                        cy="60"
+                        r="46"
+                        fill="none"
+                        stroke={item.color}
+                        strokeWidth="12"
+                        strokeDasharray={`${seg} ${circumference}`}
+                        strokeDashoffset={-offset}
+                        strokeLinecap="round"
+                        transform="rotate(-90 60 60)"
+                      />
+                    ) : null;
+                  offset += seg;
+                  return el;
+                });
+              })()}
+              <text
+                x="60"
+                y="65"
+                textAnchor="middle"
+                fill="var(--text-primary)"
+                fontSize="18"
+                fontWeight="700"
+              >
+                {profiles.length}p
+              </text>
+            </svg>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', flex: 1 }}>
+              {profileUsage.counts.length === 0 ? (
+                <span style={{ color: 'var(--text-secondary)' }}>Nenhum perfil criado.</span>
+              ) : (
+                profileUsage.counts.map((item) => (
+                  <div key={item.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span
+                        style={{
+                          width: '8px',
+                          height: '8px',
+                          borderRadius: '50%',
+                          background: item.color,
+                        }}
+                      />
+                      <span className="mono">{item.name}</span>
+                    </span>
+                    <strong>{item.count}</strong>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Runtimes & Sandbox */}
+        <div className="card">
+          <strong style={{ fontSize: '15px', display: 'block', marginBottom: '14px' }}>
+            Saúde & Runtimes
+          </strong>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '13px', fontSize: '12px' }}>
+            {runtimes.slice(0, 4).map((rt) => (
+              <div key={rt.command}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span className="mono">{rt.command}</span>
+                  <strong style={{ color: rt.available ? 'var(--green)' : 'var(--amber)' }}>
+                    {rt.available ? 'Disponível' : 'Ausente'}
+                  </strong>
+                </div>
+                <div className="prog-track">
+                  <div
+                    className="prog-fill"
+                    style={{
+                      width: rt.available ? '100%' : '35%',
+                      background: rt.available ? 'var(--green)' : 'var(--amber)',
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Limite Sandbox</span>
+                <strong className="mono">{settings?.sandbox.maxMemoryMb ?? 64} MB · {settings?.sandbox.maxToolCalls ?? 50} calls</strong>
+              </div>
+              <div className="prog-track">
+                <div className="prog-fill" style={{ width: '100%' }} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Dark CTA Card */}
+        <div className="card" style={{ background: '#1E2235', borderColor: 'transparent', color: '#FFFFFF' }}>
+          <div style={{ fontSize: '15px', fontWeight: 700, marginBottom: '6px' }}>
+            One-Shot Pipeline Playground
+          </div>
+          <p style={{ fontSize: '12px', color: '#9CA3AF', margin: '0 0 14px' }}>
+            Pesquise assinaturas TypeScript enxutas (<code className="mono">search_tools</code>) e orquestre múltiplas instâncias em uma única execução (<code className="mono">execute</code>).
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              onClick={() => onNavigate('playground')}
+            >
+              <Terminal size={14} />
+              <span>Abrir Playground →</span>
+            </button>
+            <button
+              type="button"
+              className="btn"
+              style={{
+                width: '100%',
+                background: 'rgba(255,255,255,0.08)',
+                borderColor: 'rgba(255,255,255,0.14)',
+                color: '#FFF',
+              }}
+              onClick={onOpenAddServer}
+            >
+              <Plus size={14} />
+              <span>Adicionar Servidor</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
