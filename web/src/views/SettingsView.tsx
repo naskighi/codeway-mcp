@@ -285,65 +285,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '10px', flexWrap: 'wrap' }}>
           <strong style={{ fontSize: '15px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            <Sparkles size={15} color="var(--accent)" /> API de IA (compatível com OpenAI)
+            <Sparkles size={15} color="var(--accent)" /> {t('settings.ai_title')}
           </strong>
-          <span className={`badge ${draft.ai.hasApiKey ? 'badge-green' : 'badge-amber'}`}>{draft.ai.hasApiKey ? 'API Key configurada' : 'Sem API Key'}</span>
+          <span className={`badge ${draft.ai.hasApiKey ? 'badge-green' : 'badge-amber'}`}>{draft.ai.hasApiKey ? 'OK' : '—'}</span>
         </div>
         <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
-          Usada para interpretar páginas/repositórios GitHub e montar a configuração do servidor MCP. Endpoints locais (ex.: Ollama/LM Studio em <code className="mono">http://localhost:11434/v1</code>) dispensam API Key. Via CLI: <code className="mono">codeway-mcp ai config --base-url … --api-key … --model …</code>
+          {t('settings.ai_desc')}
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '10px', marginBottom: '10px' }}>
           <label>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Base URL</span>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_base_url')}</span>
             <input className="input-field mono" value={draft.ai.baseUrl} onChange={(e) => setAI('baseUrl', e.target.value)} />
           </label>
           <label>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Modelo</span>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_model')}</span>
             <input className="input-field mono" value={draft.ai.model} onChange={(e) => setAI('model', e.target.value)} />
           </label>
         </div>
         <label>
-          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>API Key {draft.ai.hasApiKey && '(deixe vazio para manter a atual)'}</span>
+          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_apikey')}</span>
           <div style={{ display: 'flex', gap: '6px' }}>
             <input className="input-field mono" type={showKey ? 'text' : 'password'} placeholder={draft.ai.hasApiKey ? MASK : 'sk-...'} value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} />
             <button type="button" className="btn" style={{ width: '36px', padding: 0 }} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={14} /> : <Eye size={14} />}</button>
-            {draft.ai.hasApiKey && <button type="button" className="btn btn-danger" onClick={() => save(true)}>Remover</button>}
+            {draft.ai.hasApiKey && <button type="button" className="btn btn-danger" onClick={() => save(true)}>{t('settings.ai_clear_key')}</button>}
           </div>
         </label>
       </div>
 
       <div className="card">
-        <strong style={{ fontSize: '15px', display: 'block', marginBottom: '12px' }}>Configurações Globais, Resiliência & Sandbox</strong>
+        <strong style={{ fontSize: '15px', display: 'block', marginBottom: '12px' }}>{t('settings.global_title')}</strong>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '14px' }}>
-          {numField('Porta Gateway MCP', draft.gatewayPort, (n) => set('gatewayPort', n))}
-          {numField('Porta Admin API', draft.adminPort, (n) => set('adminPort', n))}
-          {numField('Hibernação Lazy (min)', draft.defaultIdleMinutes, (n) => set('defaultIdleMinutes', n))}
-          {numField('Retenção de Logs (dias)', draft.logRetentionDays, (n) => set('logRetentionDays', n))}
-          {numField('Timeout Script (ms)', draft.sandbox.scriptTimeoutMs, (n) => setSandbox('scriptTimeoutMs', n))}
-          {numField('Timeout Tool (ms)', draft.sandbox.toolTimeoutMs, (n) => setSandbox('toolTimeoutMs', n))}
-          {numField('Memória Sandbox (MB)', draft.sandbox.maxMemoryMb, (n) => setSandbox('maxMemoryMb', n))}
-          {numField('Máx. Chamadas / Exec', draft.sandbox.maxToolCalls, (n) => setSandbox('maxToolCalls', n))}
+          {numField(t('settings.gateway_port'), draft.gatewayPort, (n) => set('gatewayPort', n))}
+          {numField(t('settings.admin_port'), draft.adminPort, (n) => set('adminPort', n))}
+          {numField(t('settings.idle_minutes'), draft.defaultIdleMinutes, (n) => set('defaultIdleMinutes', n))}
+          {numField(t('settings.log_retention'), draft.logRetentionDays, (n) => set('logRetentionDays', n))}
+          {numField(t('settings.script_timeout'), draft.sandbox.scriptTimeoutMs, (n) => setSandbox('scriptTimeoutMs', n))}
+          {numField(t('settings.tool_timeout'), draft.sandbox.toolTimeoutMs, (n) => setSandbox('toolTimeoutMs', n))}
+          {numField(t('settings.sandbox_mem'), draft.sandbox.maxMemoryMb, (n) => setSandbox('maxMemoryMb', n))}
+          {numField(t('settings.max_calls'), draft.sandbox.maxToolCalls, (n) => setSandbox('maxToolCalls', n))}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
-          {toggleRow('Iniciar automaticamente com o sistema', draft.autoStart, () => set('autoStart', !draft.autoStart))}
-          {toggleRow('Minimizar para a Bandeja ao fechar', draft.minimizeToTray, () => set('minimizeToTray', !draft.minimizeToTray))}
-          {toggleRow('Auto-recuperação com backoff exponencial', draft.autoBackoff, () => set('autoBackoff', !draft.autoBackoff))}
+          {toggleRow(t('settings.autostart'), draft.autoStart, () => set('autoStart', !draft.autoStart))}
+          {toggleRow(t('settings.minimize_tray'), draft.minimizeToTray, () => set('minimizeToTray', !draft.minimizeToTray))}
+          {toggleRow(t('settings.auto_backoff'), draft.autoBackoff, () => set('autoBackoff', !draft.autoBackoff))}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
-          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? 'Salvando…' : 'Salvar Alterações'}</button>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? t('settings.saving') : t('settings.save')}</button>
         </div>
       </div>
 
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <strong style={{ fontSize: '14px' }}>Backup & Controle do Daemon</strong>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Exporte/restaure servidores e perfis, ou reinicie o serviço.</div>
+          <strong style={{ fontSize: '14px' }}>{t('settings.backup_title')}</strong>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.backup_desc')}</div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={exportBackup}><Download size={14} /><span>Exportar</span></button>
-          <label className="btn" style={{ cursor: 'pointer' }}><Upload size={14} /><span>Restaurar</span><input type="file" accept=".json" style={{ display: 'none' }} onChange={importBackup} /></label>
-          <button type="button" className="btn" onClick={() => api.restartDaemon().then(() => onToast('Servidores reiniciados'))}><RotateCw size={14} /><span>Reiniciar</span></button>
-          <button type="button" className="btn btn-danger" onClick={() => api.shutdownDaemon().then(() => onToast('Daemon encerrado'))}><Power size={14} /><span>Encerrar</span></button>
+          <button type="button" className="btn" onClick={exportBackup}><Download size={14} /><span>{t('settings.export_backup')}</span></button>
+          <label className="btn" style={{ cursor: 'pointer' }}><Upload size={14} /><span>{t('settings.import_backup')}</span><input type="file" accept=".json" style={{ display: 'none' }} onChange={importBackup} /></label>
+          <button type="button" className="btn" onClick={() => api.restartDaemon().then(() => onToast(t('settings.restarted_toast')))}><RotateCw size={14} /><span>{t('settings.restart_daemon')}</span></button>
+          <button type="button" className="btn btn-danger" onClick={() => api.shutdownDaemon().then(() => onToast('OK'))}><Power size={14} /><span>{t('tray.quit')}</span></button>
         </div>
       </div>
     </div>

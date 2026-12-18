@@ -13,7 +13,7 @@ interface I18nContextValue {
   lang: string;
   localesDir: string;
   available: LocaleOption[];
-  t: (key: string) => string;
+  t: (key: string, vars?: Record<string, string | number>) => string;
   setLang: (next: string) => Promise<void>;
   refreshLocales: () => Promise<void>;
 }
@@ -80,7 +80,15 @@ export const I18nProvider: React.FC<{ initialLang?: string; children: React.Reac
   );
 
   const t = useCallback(
-    (key: string) => messages[key] || enDict[key as keyof typeof enDict] || key,
+    (key: string, vars?: Record<string, string | number>) => {
+      let msg = messages[key] || enDict[key as keyof typeof enDict] || key;
+      if (vars) {
+        for (const [k, v] of Object.entries(vars)) {
+          msg = msg.replaceAll(`{${k}}`, String(v));
+        }
+      }
+      return msg;
+    },
     [messages],
   );
 

@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react';
 import type { Profile, SelfManagementLevel, ServerConfig, SessionInfo } from '../types';
 import { api } from '../api';
 import { CodeBlock } from '../components/CodeHighlight';
+import { useI18n } from '../i18n';
 
 interface ProfilesViewProps {
   profiles: Profile[];
@@ -49,6 +50,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   onRefreshAll,
   onToast,
 }) => {
+  const { t } = useI18n();
   const [viewMode, setViewMode] = useState<'split' | 'matrix'>('split');
   const [snippetMode, setSnippetMode] = useState<'http' | 'cli'>('http');
   const [createOpen, setCreateOpen] = useState(false);
@@ -154,34 +156,34 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
             className={`btn btn-sm ${viewMode === 'split' ? 'btn-primary' : ''}`}
             onClick={() => setViewMode('split')}
           >
-            Visão por Perfil
+            {t('prof.view_by_profile')}
           </button>
           <button
             type="button"
             className={`btn btn-sm ${viewMode === 'matrix' ? 'btn-primary' : ''}`}
             onClick={() => setViewMode('matrix')}
           >
-            Matriz Geral
+            {t('prof.view_matrix')}
           </button>
         </div>
 
         <button type="button" className="btn btn-primary" onClick={() => setCreateOpen(true)}>
           <Plus size={15} />
-          <span>Novo Perfil</span>
+          <span>{t('prof.new_profile')}</span>
         </button>
       </div>
 
       {profiles.length === 0 || !p ? (
         <div className="card" style={{ textAlign: 'center', padding: '36px 20px' }}>
           <strong style={{ fontSize: '16px', display: 'block', marginBottom: '6px' }}>
-            Nenhum perfil de acesso configurado
+            {t('prof.none')}
           </strong>
           <p style={{ color: 'var(--text-secondary)', marginBottom: '14px' }}>
-            Crie um perfil para controlar quais servidores e instâncias cada agente pode acessar.
+            {t('prof.none')}
           </p>
           <button type="button" className="btn btn-primary" onClick={() => setCreateOpen(true)}>
             <Plus size={15} />
-            <span>Criar Primeiro Perfil</span>
+            <span>{t('prof.new_profile')}</span>
           </button>
         </div>
       ) : viewMode === 'matrix' ? (
@@ -189,7 +191,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           <table className="data-table">
             <thead>
               <tr>
-                <th>Servidor / Instância</th>
+                <th>{t('prof.col_server_inst')}</th>
                 {profiles.map((pr) => (
                   <th key={pr.name}>
                     <div className="mono" style={{ color: 'var(--accent)', fontSize: '13px' }}>
@@ -265,11 +267,11 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                     {p.name}
                   </strong>
                   <span className={`badge ${activeSessionCount(p.name) > 0 ? 'badge-green' : 'badge-gray'}`}>
-                    {activeSessionCount(p.name)} sessão(ões) ativa(s)
+                    {t('prof.active_sessions', { count: activeSessionCount(p.name) })}
                   </span>
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                  {p.description || 'Perfil de acesso One-Shot Pipeline'}
+                  {p.description || 'One-Shot Pipeline'}
                 </div>
               </div>
               <button
@@ -277,14 +279,14 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 className="btn btn-sm btn-danger"
                 onClick={() => handleDeleteProfile(p.name)}
               >
-                Excluir Perfil
+                {t('prof.delete_profile')}
               </button>
             </div>
 
             {/* Connection Snippet with Syntax Highlighting */}
             <div className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-                <strong style={{ fontSize: '14px' }}>Snippet de Conexão</strong>
+                <strong style={{ fontSize: '14px' }}>{t('prof.snippet_title')}</strong>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <button
                     type="button"
@@ -305,21 +307,21 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               <CodeBlock
                 language={snippetMode === 'http' ? 'json' : 'cli'}
                 code={snippetText}
-                onCopy={() => onToast('Snippet copiado para a área de transferência!')}
+                onCopy={() => onToast(t('prof.snippet_copied'))}
               />
             </div>
 
             {/* Governance codeway_mcp */}
             <div className="card">
               <strong style={{ fontSize: '14px', display: 'block', marginBottom: '10px' }}>
-                Governança de Auto-Gerenciamento (<code className="mono">codeway_mcp</code>)
+                {t('prof.self_mgmt_title')}
               </strong>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 {(
                   [
-                    { id: 'disabled', label: 'Desabilitado', sub: 'Padrão seguro' },
-                    { id: 'readonly', label: 'Somente Leitura', sub: 'Diagnóstico e logs' },
-                    { id: 'admin', label: 'Administração Completa', sub: 'Gerencia MCPs e perfis' },
+                    { id: 'disabled', label: t('prof.gov_disabled'), sub: t('prof.gov_disabled_sub') },
+                    { id: 'readonly', label: t('prof.gov_readonly'), sub: t('prof.gov_readonly_sub') },
+                    { id: 'admin', label: t('prof.gov_admin'), sub: t('prof.gov_admin_sub') },
                   ] as const
                 ).map((g) => {
                   const active = (p.selfManagement || 'disabled') === g.id;

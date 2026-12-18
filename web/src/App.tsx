@@ -179,18 +179,18 @@ export default function App() {
     if (!q) return [];
     const hits: Array<{ label: string; run: () => void }> = [];
     servers.forEach((s) => {
-      if (s.name.toLowerCase().includes(q)) hits.push({ label: `Servidor: ${s.name}`, run: () => { setSelServer(s.name); setSelInstance(s.instances?.[0]?.name || 'default'); navigate('servers'); } });
+      if (s.name.toLowerCase().includes(q)) hits.push({ label: t('nav.search_server', { name: s.name }), run: () => { setSelServer(s.name); setSelInstance(s.instances?.[0]?.name || 'default'); navigate('servers'); } });
       (s.instances || []).forEach((i) => {
-        if (i.name.toLowerCase().includes(q)) hits.push({ label: `Instância: ${s.name}/${i.name}`, run: () => { setSelServer(s.name); setSelInstance(i.name); navigate('servers'); } });
+        if (i.name.toLowerCase().includes(q)) hits.push({ label: t('nav.search_instance', { server: s.name, instance: i.name }), run: () => { setSelServer(s.name); setSelInstance(i.name); navigate('servers'); } });
       });
     });
     profiles.forEach((p) => {
-      if (p.name.toLowerCase().includes(q)) hits.push({ label: `Perfil: ${p.name}`, run: () => { setSelProfile(p.name); navigate('profiles'); } });
+      if (p.name.toLowerCase().includes(q)) hits.push({ label: t('nav.search_profile', { name: p.name }), run: () => { setSelProfile(p.name); navigate('profiles'); } });
     });
     (Object.keys(TITLE_KEYS) as Route[]).forEach((r) => {
-      if (t(TITLE_KEYS[r]).toLowerCase().includes(q)) hits.push({ label: t(TITLE_KEYS[r]), run: () => navigate(r) });
+      if (t(TITLE_KEYS[r]).toLowerCase().includes(q)) hits.push({ label: t('nav.search_screen', { title: t(TITLE_KEYS[r]) }), run: () => navigate(r) });
     });
-    if ('adicionar servidor'.includes(q)) hits.push({ label: 'Ação: Adicionar Servidor', run: () => setAddOpen(true) });
+    if (t('nav.add_server').toLowerCase().includes(q) || 'adicionar servidor'.includes(q) || 'add server'.includes(q)) hits.push({ label: t('nav.search_action_add'), run: () => setAddOpen(true) });
     return hits.slice(0, 12);
   }, [search, servers, profiles]);
 
@@ -215,7 +215,7 @@ export default function App() {
               </div>
             </div>
           )}
-          <button type="button" className="collapse-btn" title={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={(e) => { e.stopPropagation(); setCollapsed(!collapsed); }}>
+          <button type="button" className="collapse-btn" title={collapsed ? t('nav.expand_menu') : t('nav.collapse_menu')} onClick={(e) => { e.stopPropagation(); setCollapsed(!collapsed); }}>
             {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
           </button>
         </div>
@@ -232,11 +232,11 @@ export default function App() {
           {!collapsed && <span>{t('nav.add_server')}</span>}
         </button>
 
-        {!collapsed && <div className="nav-section-label">Outros</div>}
-        <div className="theme-row" title="Tema Escuro" onClick={() => setDark(!dark)}>
+        {!collapsed && <div className="nav-section-label">{t('nav.others')}</div>}
+        <div className="theme-row" title={t('nav.dark_theme')} onClick={() => setDark(!dark)}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Moon size={16} />
-            {!collapsed && <span>Tema Escuro</span>}
+            {!collapsed && <span>{t('nav.dark_theme')}</span>}
           </div>
           {!collapsed && <button type="button" className={`switch ${dark ? 'on' : ''}`} />}
         </div>
@@ -273,7 +273,7 @@ export default function App() {
               )}
             </div>
 
-            <button type="button" className="icon-circle-btn" title="Alertas e Sessões" onClick={() => setAlertsOpen(!alertsOpen)}>
+            <button type="button" className="icon-circle-btn" title={t('nav.alerts_sessions')} onClick={() => setAlertsOpen(!alertsOpen)}>
               <Bell size={17} />
               {alertCount > 0 && <span className="badge-red-dot">{alertCount}</span>}
             </button>
@@ -321,13 +321,13 @@ export default function App() {
       {alertsOpen && (
         <div className="popover" onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <strong style={{ fontSize: '13px' }}>Alertas & Sessões</strong>
-            <span className="badge badge-blue">{alertCount} aviso(s)</span>
+            <strong style={{ fontSize: '13px' }}>{t('nav.alerts_sessions')}</strong>
+            <span className="badge badge-blue">{alertCount}</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
             {missingRuntimes.map((r) => (
               <div key={r.command} style={{ padding: '9px', borderRadius: '10px', background: 'var(--amber-soft)', color: 'var(--amber)' }}>
-                <strong>Runtime ausente:</strong> <span className="mono">{r.command}</span> (usado por {r.usedBy.join(', ')})
+                <strong>{t('nav.alerts_missing_runtime')}</strong> <span className="mono">{r.command}</span> ({r.usedBy.join(', ')})
               </div>
             ))}
             {errorInstances.map((st) => (
@@ -336,7 +336,7 @@ export default function App() {
               </div>
             ))}
             <div style={{ padding: '9px', borderRadius: '10px', background: 'var(--bg-subtle)' }}>
-              <strong>{sessions.length} cliente(s) conectado(s)</strong>
+              <strong>{t('nav.alerts_sessions_count', { count: sessions.length })}</strong>
               {sessions.length > 0 && <>: {sessions.map((s) => s.profileName).join(', ')}</>}
             </div>
           </div>

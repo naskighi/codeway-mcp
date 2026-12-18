@@ -95,7 +95,7 @@ func NewRootCmd() *cobra.Command {
 func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 	return &cobra.Command{
 		Use:   "serve",
-		Short: "Inicia o daemon headless (Gateway MCP + Admin API + Supervisor)",
+		Short: i18n.T("cli.serve_short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Single-instance probe
 			probeClient := &http.Client{Timeout: 800 * time.Millisecond}
@@ -173,7 +173,7 @@ func newDesktopCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 	var noOpen bool
 	cmd := &cobra.Command{
 		Use:   "desktop",
-		Short: "Inicia o daemon com ícone na Bandeja do Sistema (Windows) e abre a janela FinDash Desktop",
+		Short: i18n.T("cli.desktop_short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// The GUI build has no console: keep a small log file for diagnostics.
 			dlog := func(string, ...any) {}
@@ -349,7 +349,7 @@ func newConnectCmd(gwPort *int) *cobra.Command {
 func newStatusCmd(admPort *int) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "Exibe status do daemon, sessões e instâncias MCP",
+		Short: i18n.T("cli.status_short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			data, err := apiCall(*admPort, http.MethodGet, "/api/system/status", nil)
 			if err != nil {
@@ -430,7 +430,7 @@ func newServerCmd(dataDir *string, admPort *int) *cobra.Command {
 	var urlDryRun bool
 	addURLCmd := &cobra.Command{
 		Use:   "add-url <url>",
-		Short: "Interpreta um repositório GitHub ou página web via IA (API compatível com OpenAI) e cadastra o servidor MCP",
+		Short: i18n.T("cli.add_url_short"),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			targetURL := args[0]
@@ -566,7 +566,7 @@ func newServerCmd(dataDir *string, admPort *int) *cobra.Command {
 	var importFile, singleName string
 	impCmd := &cobra.Command{
 		Use:   "import",
-		Short: "Importa servidores a partir de um arquivo JSON flexível",
+		Short: i18n.T("cli.import_short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			raw, err := os.ReadFile(importFile)
 			if err != nil {
@@ -736,7 +736,7 @@ func newProfileCmd(admPort, gwPort *int) *cobra.Command {
 func newAICmd(dataDir *string, admPort *int) *cobra.Command {
 	aiCmd := &cobra.Command{
 		Use:   "ai",
-		Short: "Configura a API compatível com OpenAI usada para extrair servidores MCP de URLs/GitHub",
+		Short: i18n.T("cli.ai_short"),
 	}
 
 	aiCmd.AddCommand(&cobra.Command{
@@ -1039,7 +1039,7 @@ func newVersionCmd() *cobra.Command {
 }
 
 func newUpdateCmd(admPort *int) *cobra.Command {
-	updateCmd := &cobra.Command{Use: "update", Short: "Verifica e aplica atualizações do GitHub"}
+	updateCmd := &cobra.Command{Use: "update", Short: i18n.T("cli.update_short")}
 
 	// update check
 	updateCmd.AddCommand(&cobra.Command{

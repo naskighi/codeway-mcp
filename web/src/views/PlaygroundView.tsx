@@ -3,6 +3,7 @@ import { Code2, Copy, LayoutGrid, Play, Plus, Search } from 'lucide-react';
 import type { ExecResult, Profile, SearchServerGroup, SearchToolItem } from '../types';
 import { api } from '../api';
 import { CodeBlock, CodeEditor } from '../components/CodeHighlight';
+import { useI18n } from '../i18n';
 
 interface PlaygroundViewProps {
   profiles: Profile[];
@@ -16,6 +17,7 @@ console.log("Executando no perfil selecionado...");
 return status;`;
 
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToast }) => {
+  const { t } = useI18n();
   const [profile, setProfile] = useState(profiles[0]?.name || '');
   const [query, setQuery] = useState('');
   const [signatures, setSignatures] = useState('');
@@ -34,21 +36,21 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
 
   useEffect(() => {
     if (!profile) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api
         .searchTools(profile, query.trim() || '*')
         .then((r) => {
           setSignatures(r.signatures || '');
           setGroups(r.items || []);
-          setMatchInfo(`${r.matchCount} tool(s) em ${r.servers} servidor(es)`);
+          setMatchInfo(t('pg.match_info', { count: r.matchCount, servers: r.servers }));
         })
         .catch((e) => {
           setSignatures('');
           setGroups([]);
-          setMatchInfo(e?.message || 'Erro na busca');
+          setMatchInfo(e?.message || t('pg.search_error'));
         });
     }, 250);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [profile, query]);
 
   const buildCallSnippet = (grp: SearchServerGroup, tool: SearchToolItem) => {
@@ -62,17 +64,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
 
   const insertSnippet = (snippet: string) => {
     setCode((prev) => (prev.trim() ? `${prev.replace(/\s+$/, '')}\n${snippet}` : snippet));
-    onToast('Chamada inserida no editor!');
+    onToast(t('pg.inserted_toast'));
   };
 
-  const copyText = (text: string, msg = 'Copiado!') => {
+  const copyText = (text: string, msg?: string) => {
     navigator.clipboard?.writeText(text);
-    onToast(msg);
+    onToast(msg || t('pg.copied_toast'));
   };
 
   const run = async () => {
     if (!profile) {
-      onToast('Crie/selecione um perfil antes de executar.');
+      onToast(t('pg.no_profile_toast'));
       return;
     }
     setRunning(true);
@@ -81,10 +83,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
       const r = await api.executeCode(profile, code);
       setResult(r);
       setTab('json');
-      onToast(`Script executado (${r.durationMs}ms · ${r.calls} chamada(s))`);
+      onToast(t('pg.executed_toast', { ms: r.durationMs, calls: r.calls }));
     } catch (e: any) {
       setResult(null);
-      setErrMsg(e?.message || 'Falha na execução');
+      setErrMsg(e?.message || t('pg.exec_failed'));
     } finally {
       setRunning(false);
     }
@@ -94,7 +96,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>Simular perfil:</span>
+          <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{t('pg.simulate_profile')}</span>
           <select className="input-field" style={{ width: '220px', height: '32px' }} value={profile} onChange={(e) => setProfile(e.target.value)}>
             {profiles.map((p) => (
               <option key={p.name} value={p.name}>
@@ -105,7 +107,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
         </div>
         <button type="button" className="btn btn-primary" disabled={running} onClick={run}>
           <Play size={14} />
-          <span>{running ? 'Executando…' : 'Executar (F5)'}</span>
+          <span>{running ? t('pg.running') : t('pg.run')}</span>
         </button>
       </div>
 
@@ -124,33 +126,33 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
                   title="Visualizar em cards interativos"
                 >
                   <LayoutGrid size={12} />
-                  <span>Cards</span>
+                  <span>{t('pg.view_cards')}</span>
                 </button>
                 <button
                   type="button"
                   className={`tab-btn ${searchView === 'code' ? 'active' : ''}`}
                   style={{ padding: '4px 9px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                   onClick={() => setSearchView('code')}
-                  title="Visualizar assinaturas TypeScript"
+                  title="TypeScript"
                 >
                   <Code2 size={12} />
-                  <span>Código</span>
+                  <span>{t('pg.view_code')}</span>
                 </button>
               </div>
             </div>
           </div>
           <div style={{ position: 'relative' }}>
             <Search size={14} style={{ position: 'absolute', left: '11px', top: '11px', color: 'var(--text-muted)' }} />
-            <input className="input-field mono" style={{ paddingLeft: '32px' }} placeholder="Buscar tools (ex: query, issue)…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input-field mono" style={{ paddingLeft: '32px' }} placeholder={t('pg.search_placeholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           {searchView === 'code' ? (
             signatures.trim() ? (
-              <CodeBlock language="typescript" maxHeight="520px" code={signatures} onCopy={() => onToast('Assinaturas copiadas!')} />
+              <CodeBlock language="typescript" maxHeight="520px" code={signatures} onCopy={() => onToast(t('pg.copied_sigs'))} />
             ) : (
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Nenhuma assinatura disponível para este perfil/filtro.</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('pg.no_signatures')}</div>
             )
           ) : groups.length === 0 ? (
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Nenhuma tool disponível para este perfil/filtro.</div>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('pg.no_tools')}</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '520px', overflowY: 'auto', paddingRight: '4px' }}>
               {groups.map((grp) => (
@@ -204,14 +206,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
                                 title="Inserir chamada no editor"
                               >
                                 <Plus size={11} />
-                                <span>Inserir</span>
+                                <span>{t('common.insert')}</span>
                               </button>
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
                                 style={{ padding: '2px 7px', fontSize: '11px', height: '24px' }}
-                                onClick={() => copyText(snippet, `Copiado: ${tool.safeName}`)}
-                                title="Copiar chamada"
+                                onClick={() => copyText(snippet, t('pg.copied_toast'))}
+                                title={t('common.copy')}
                               >
                                 <Copy size={11} />
                               </button>
@@ -250,31 +252,31 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div className="card" style={{ padding: '14px' }}>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-              Editor JS/TS — <code className="mono">execute</code> (F5 ou Ctrl+Enter para rodar)
+              {t('pg.editor_hint')}
             </div>
             <CodeEditor language="typescript" minHeight="260px" maxHeight="440px" value={code} onChange={setCode} onRun={run} />
           </div>
 
           <div className="card" style={{ padding: '14px' }}>
             <div className="tabs-bar">
-              <button type="button" className={`tab-btn ${tab === 'json' ? 'active' : ''}`} onClick={() => setTab('json')}>Retorno JSON</button>
-              <button type="button" className={`tab-btn ${tab === 'console' ? 'active' : ''}`} onClick={() => setTab('console')}>Console ({result?.logs?.length || 0})</button>
-              <button type="button" className={`tab-btn ${tab === 'traces' ? 'active' : ''}`} onClick={() => setTab('traces')}>Traces ({result?.traces?.length || 0})</button>
+              <button type="button" className={`tab-btn ${tab === 'json' ? 'active' : ''}`} onClick={() => setTab('json')}>{t('pg.tab_json')}</button>
+              <button type="button" className={`tab-btn ${tab === 'console' ? 'active' : ''}`} onClick={() => setTab('console')}>{t('pg.tab_console', { count: result?.logs?.length || 0 })}</button>
+              <button type="button" className={`tab-btn ${tab === 'traces' ? 'active' : ''}`} onClick={() => setTab('traces')}>{t('pg.tab_traces', { count: result?.traces?.length || 0 })}</button>
               {result && <span className="badge badge-green mono" style={{ marginLeft: 'auto', alignSelf: 'center' }}>{result.durationMs}ms</span>}
             </div>
             {errMsg ? (
               <div className="selectable" style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--red-soft)', color: 'var(--red)', fontSize: '12px' }}>
-                <strong>Erro:</strong> {errMsg}
+                <strong>{t('pg.error_label')}</strong> {errMsg}
               </div>
             ) : !result ? (
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Pressione <strong>Executar (F5)</strong> para rodar o script na sandbox isolada.</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('pg.press_run')}</div>
             ) : tab === 'json' ? (
               <CodeBlock language="json" maxHeight="300px" code={JSON.stringify(result.value ?? null, null, 2)} />
             ) : tab === 'console' ? (
-              <CodeBlock language="typescript" maxHeight="300px" code={(result.logs || []).join('\n') || '// sem logs'} />
+              <CodeBlock language="typescript" maxHeight="300px" code={(result.logs || []).join('\n') || '// empty'} />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {(result.traces || []).length === 0 && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Nenhuma sub-chamada MCP.</span>}
+                {(result.traces || []).length === 0 && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('pg.no_traces')}</span>}
                 {(result.traces || []).map((t, i) => (
                   <div key={i} className="mono" style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', borderRadius: '8px', background: 'var(--bg-subtle)' }}>
                     <span>{t.server}/{t.instance}.{t.tool}{t.error ? ` — ${t.error}` : ''}</span>

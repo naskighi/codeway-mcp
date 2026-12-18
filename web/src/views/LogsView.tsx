@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import type { LogEntry, Profile, ServerConfig, SessionInfo } from '../types';
 import { CodeBlock } from '../components/CodeHighlight';
+import { useI18n } from '../i18n';
 
 interface LogsViewProps {
   logs: LogEntry[];
@@ -29,6 +30,7 @@ function uptime(since: string): string {
 }
 
 export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, servers, paused, onTogglePause }) => {
+  const { t } = useI18n();
   const [fProfile, setFProfile] = useState('');
   const [fServer, setFServer] = useState('');
   const [fType, setFType] = useState('');
@@ -51,7 +53,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, se
     <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', marginBottom: '16px' }}>
         {sessions.length === 0 ? (
-          <div className="card" style={{ padding: '12px 16px', color: 'var(--text-secondary)', fontSize: '12px' }}>Nenhum cliente MCP conectado no momento.</div>
+          <div className="card" style={{ padding: '12px 16px', color: 'var(--text-secondary)', fontSize: '12px' }}>{t('logs.no_clients')}</div>
         ) : (
           sessions.map((s) => (
             <div key={s.clientId} className="card" style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -71,36 +73,36 @@ export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, se
       <div className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '14px' }}>
           <select className="input-field" style={{ width: '140px', height: '32px' }} value={fProfile} onChange={(e) => setFProfile(e.target.value)}>
-            <option value="">Todos perfis</option>
+            <option value="">{t('logs.filter_all')}</option>
             <option value="manual-ui">manual-ui</option>
             {profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
           </select>
           <select className="input-field" style={{ width: '150px', height: '32px' }} value={fServer} onChange={(e) => setFServer(e.target.value)}>
-            <option value="">Todos servidores</option>
+            <option value="">{t('logs.filter_all')}</option>
             {servers.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
           </select>
           <select className="input-field" style={{ width: '140px', height: '32px' }} value={fType} onChange={(e) => setFType(e.target.value)}>
-            <option value="">Todos tipos</option>
-            {['code_exec', 'tool_call', 'self_admin', 'connection', 'process'].map((t) => <option key={t} value={t}>{t}</option>)}
+            <option value="">{t('logs.filter_type')}: {t('logs.filter_all')}</option>
+            {['code_exec', 'tool_call', 'self_admin', 'connection', 'process'].map((tp) => <option key={tp} value={tp}>{tp}</option>)}
           </select>
           <select className="input-field" style={{ width: '130px', height: '32px' }} value={fResult} onChange={(e) => setFResult(e.target.value)}>
-            <option value="">Status: Todos</option>
+            <option value="">{t('logs.col_result')}: {t('logs.filter_all')}</option>
             <option value="success">success</option>
             <option value="error">error</option>
           </select>
           <button type="button" className={`btn btn-sm ${paused ? 'btn-primary' : ''}`} style={{ marginLeft: 'auto' }} onClick={onTogglePause}>
             {paused ? <Play size={13} /> : <Pause size={13} />}
-            <span>{paused ? 'Retomar SSE' : 'Pausar SSE'}</span>
+            <span>{paused ? t('logs.resume_stream') : t('logs.pause_stream')}</span>
           </button>
         </div>
 
         <table className="data-table selectable">
           <thead>
-            <tr><th>Hora</th><th>Tipo</th><th>Perfil</th><th>Alvo</th><th>Resumo</th><th>Latência</th><th>Status</th></tr>
+            <tr><th>{t('logs.col_time')}</th><th>{t('logs.col_type')}</th><th>{t('logs.col_profile')}</th><th>{t('logs.col_target')}</th><th>Details</th><th>{t('logs.col_duration')}</th><th>{t('logs.col_result')}</th></tr>
           </thead>
           <tbody>
             {filtered.length === 0 && (
-              <tr><td colSpan={7} style={{ color: 'var(--text-secondary)' }}>Nenhum evento para os filtros atuais.</td></tr>
+              <tr><td colSpan={7} style={{ color: 'var(--text-secondary)' }}>{t('logs.no_events')}</td></tr>
             )}
             {filtered.map((l) => {
               const open = expanded === l.id;
@@ -122,11 +124,11 @@ export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, se
                       <td colSpan={7} style={{ background: 'var(--bg-subtle)', padding: '14px' }}>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                           <div>
-                            <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>SCRIPT / REQUISIÇÃO</div>
+                            <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>{t('logs.payload_req')}</div>
                             {req.code ? <CodeBlock language={req.lang} maxHeight="260px" code={req.code} /> : <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>—</span>}
                           </div>
                           <div>
-                            <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>RESPOSTA / ERRO</div>
+                            <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>{t('logs.payload_res')}</div>
                             {resp.code ? <CodeBlock language={resp.lang} maxHeight="260px" code={resp.code} /> : <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>—</span>}
                           </div>
                         </div>

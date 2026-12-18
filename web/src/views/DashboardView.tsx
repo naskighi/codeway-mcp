@@ -321,21 +321,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Latency / Recent Traces */}
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-            <strong style={{ fontSize: '15px' }}>Latência Média (ms) & Atividade Recente</strong>
+            <strong style={{ fontSize: '15px' }}>{t('dash.latency_title')}</strong>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
                 type="button"
                 className={`btn btn-sm ${bottomMode === 'bars' ? 'btn-primary' : ''}`}
                 onClick={() => setBottomMode('bars')}
               >
-                Gráfico
+                {t('dash.chart_tab')}
               </button>
               <button
                 type="button"
                 className={`btn btn-sm ${bottomMode === 'table' ? 'btn-primary' : ''}`}
                 onClick={() => setBottomMode('table')}
               >
-                Últimos Traces
+                {t('dash.traces_tab')}
               </button>
             </div>
           </div>
@@ -343,7 +343,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {bottomMode === 'bars' ? (
             latencyBars.length === 0 ? (
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '12px 0' }}>
-                Nenhuma chamada registrada ainda.
+                {t('dash.no_calls')}
               </div>
             ) : (
               <svg viewBox="0 0 600 155" style={{ width: '100%', height: 'auto', display: 'block' }}>
@@ -403,7 +403,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {logs.length === 0 && (
                   <tr>
                     <td colSpan={6} style={{ color: 'var(--text-secondary)' }}>
-                      Nenhum log registrado ainda.
+                      {t('dash.no_logs')}
                     </td>
                   </tr>
                 )}
@@ -418,7 +418,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Donut: Profile Usage */}
         <div className="card">
           <strong style={{ fontSize: '15px', display: 'block', marginBottom: '14px' }}>
-            Uso por Perfil
+            {t('dash.profile_usage')}
           </strong>
           <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
             <svg width="116" height="116" viewBox="0 0 120 120" style={{ flexShrink: 0 }}>
@@ -462,7 +462,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </svg>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', flex: 1 }}>
               {profileUsage.counts.length === 0 ? (
-                <span style={{ color: 'var(--text-secondary)' }}>Nenhum perfil criado.</span>
+                <span style={{ color: 'var(--text-secondary)' }}>{t('dash.no_profiles')}</span>
               ) : (
                 profileUsage.counts.map((item) => (
                   <div key={item.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -488,7 +488,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Runtimes & Sandbox */}
         <div className="card">
           <strong style={{ fontSize: '15px', display: 'block', marginBottom: '14px' }}>
-            Saúde & Runtimes
+            {t('dash.health_runtimes')}
           </strong>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '13px', fontSize: '12px' }}>
             {runtimes.slice(0, 4).map((rt) => (
@@ -496,7 +496,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span className="mono">{rt.command}</span>
                   <strong style={{ color: rt.available ? 'var(--green)' : 'var(--amber)' }}>
-                    {rt.available ? 'Disponível' : 'Ausente'}
+                    {rt.available ? t('dash.runtime_available') : t('dash.runtime_missing')}
                   </strong>
                 </div>
                 <div className="prog-track">
@@ -528,7 +528,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             One-Shot Pipeline Playground
           </div>
           <p style={{ fontSize: '12px', color: '#9CA3AF', margin: '0 0 14px' }}>
-            Pesquise assinaturas TypeScript enxutas (<code className="mono">search_tools</code>) e orquestre múltiplas instâncias em uma única execução (<code className="mono">execute</code>).
+            {t('dash.oneshot_card_desc')}
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <button
@@ -538,7 +538,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onClick={() => onNavigate('playground')}
             >
               <Terminal size={14} />
-              <span>Abrir Playground →</span>
+              <span>{t('dash.open_playground')} →</span>
             </button>
             <button
               type="button"
@@ -552,7 +552,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onClick={onOpenAddServer}
             >
               <Plus size={14} />
-              <span>Adicionar Servidor</span>
+              <span>{t('nav.add_server')}</span>
             </button>
           </div>
         </div>

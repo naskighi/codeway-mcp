@@ -23,6 +23,7 @@ import type {
 import { api } from '../api';
 import { CodeBlock, CodeEditor } from '../components/CodeHighlight';
 import { KeyValueEditor, type KVRow, mapToRows, rowsToMap } from '../components/KeyValueEditor';
+import { useI18n } from '../i18n';
 import { RunToolPanel } from '../components/RunToolPanel';
 
 interface ServersViewProps {
@@ -48,6 +49,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
   onOpenAddServer,
   onToast,
 }) => {
+  const { t } = useI18n();
   const [filterText, setFilterText] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'error' | 'disabled'>('all');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -221,9 +223,9 @@ export const ServersView: React.FC<ServersViewProps> = ({
     try {
       const res = await api.startServerOAuth(srv.name, inst.name);
       window.open(res.authUrl, '_blank', 'noopener,noreferrer');
-      onToast(`Fluxo OAuth 2.1 aberto para ${srv.name}/${inst.name}. Conclua no navegador.`);
+      onToast(t('srv.oauth_opened', { server: srv.name, instance: inst.name }));
     } catch (err: any) {
-      onToast(`Erro OAuth: ${err?.message || 'falha ao iniciar'}`);
+      onToast(t('srv.oauth_error', { error: err?.message || '' }));
     }
   };
 
@@ -234,9 +236,9 @@ export const ServersView: React.FC<ServersViewProps> = ({
       const fresh = await api.getCatalog(srv.name, inst.name, false);
       setCatalogData(fresh);
       await onRefreshAll();
-      onToast(`Catálogo de ${srv.name}/${inst.name} atualizado (${fresh.catalog.tools.length} tools)`);
+      onToast(t('srv.catalog_updated', { server: srv.name, instance: inst.name, count: fresh.catalog.tools.length }));
     } catch (err: any) {
-      onToast(`Erro ao atualizar catálogo: ${err?.message}`);
+      onToast(t('srv.catalog_error', { error: err?.message || '' }));
     } finally {
       setLoadingCatalog(false);
     }
@@ -576,16 +578,16 @@ export const ServersView: React.FC<ServersViewProps> = ({
                 onClick={handleRefreshCatalog}
               >
                 <RefreshCw size={13} />
-                <span>Catálogo</span>
+                <span>{t('srv.catalog')}</span>
               </button>
               {(srv.type === 'streamable-http' || srv.type === 'sse') && (
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={handleStartOAuth}
-                  title="Autenticar servidor remoto via OAuth 2.1 (PKCE)"
+                  title="OAuth 2.1 (PKCE)"
                 >
-                  <span>OAuth 2.1</span>
+                  <span>{t('srv.oauth')}</span>
                 </button>
               )}
               <button
@@ -599,7 +601,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
                 }}
               >
                 <Plus size={13} />
-                <span>Nova Instância</span>
+                <span>{t('srv.new_instance')}</span>
               </button>
             </div>
           </div>

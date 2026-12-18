@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export interface KVRow {
   id: string;
@@ -46,8 +47,10 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   valuePlaceholder = 'Valor',
   rows,
   onChange,
-  emptyHint = 'Nenhum par configurado.',
+  emptyHint,
 }) => {
+  const { t } = useI18n();
+  const effectiveEmptyHint = emptyHint ?? t('kv.empty');
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const addRow = () => {
@@ -106,7 +109,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
         </span>
         <button type="button" className="btn btn-sm" onClick={addRow}>
           <Plus size={13} />
-          <span>Adicionar</span>
+          <span>{t('kv.add')}</span>
         </button>
       </div>
 
@@ -121,7 +124,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
             color: 'var(--text-secondary)',
           }}
         >
-          {emptyHint}
+          {effectiveEmptyHint}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
