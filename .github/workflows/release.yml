@@ -15,8 +15,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -25,8 +23,6 @@ concurrency:
 jobs:
   release:
     runs-on: windows-latest
-    outputs:
-      tag: ${{ steps.ver.outputs.tag }}
     defaults:
       run:
         shell: pwsh
@@ -134,20 +130,3 @@ jobs:
             gh release create $tag @assets --title $tag --generate-notes --verify-tag
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release falhou" }
-
-  pages:
-    needs: release
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release.outputs.tag }}
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
-      - id: deployment
-        uses: actions/deploy-pages@v4
