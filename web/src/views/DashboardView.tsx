@@ -11,6 +11,7 @@ import type {
   SessionInfo,
 } from '../types';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
 interface DashboardViewProps {
   servers: ServerConfig[];
@@ -35,6 +36,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onOpenAddServer,
 }) => {
+  const { t } = useI18n();
   const [bottomMode, setBottomMode] = useState<'bars' | 'table'>('bars');
   const [range, setRange] = useState<ActivityRange>('day');
   const [metrics, setMetrics] = useState<ActivityMetrics | null>(null);
@@ -139,7 +141,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Layers size={18} />
             </div>
             <div>
-              <div className="kpi-label">Instâncias Ativas</div>
+              <div className="kpi-label">{t('dash.active_instances')}</div>
               <div className="kpi-value">
                 {stats.onlineInst} / {stats.totalInst}
               </div>
@@ -151,7 +153,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Wrench size={18} />
             </div>
             <div>
-              <div className="kpi-label">Tools Indexadas</div>
+              <div className="kpi-label">{t('dash.indexed_tools')}</div>
               <div className="kpi-value">{stats.totalTools}</div>
             </div>
           </div>
@@ -161,7 +163,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Users size={18} />
             </div>
             <div>
-              <div className="kpi-label">Sessões Conectadas</div>
+              <div className="kpi-label">{t('dash.connected_sessions')}</div>
               <div className="kpi-value">{sessions.length}</div>
             </div>
           </div>
@@ -171,7 +173,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Activity size={18} />
             </div>
             <div>
-              <div className="kpi-label">Execuções Recentes</div>
+              <div className="kpi-label">{t('dash.recent_executions')}</div>
               <div className="kpi-value">{stats.execCount}</div>
             </div>
           </div>
@@ -180,14 +182,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Calls & Executions Chart */}
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '10px', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '15px' }}>Atividade & Execuções — One-Shot vs Tool Calls</strong>
+            <strong style={{ fontSize: '15px' }}>{t('dash.chart_title')}</strong>
             <div className="tabs-bar" style={{ marginBottom: 0, padding: '2px', borderRadius: '8px' }}>
               {(
                 [
-                  { id: 'hour', label: 'Hora' },
-                  { id: 'day', label: 'Dia' },
-                  { id: 'week', label: 'Semana' },
-                  { id: 'month', label: 'Mês' },
+                  { id: 'hour', label: t('dash.range.hour') },
+                  { id: 'day', label: t('dash.range.day') },
+                  { id: 'week', label: t('dash.range.week') },
+                  { id: 'month', label: t('dash.range.month') },
                 ] as const
               ).map((opt) => (
                 <button

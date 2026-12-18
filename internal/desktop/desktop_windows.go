@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/getlantern/systray"
+	"github.com/naskighi/codeway-mcp/internal/i18n"
 )
 
 var (
@@ -58,7 +59,7 @@ func focusWindow(hwnd uintptr) {
 // window (Edge/Chrome --app) or falls back to the default browser.
 // If a window with the app title is already open it brings it to focus instead.
 func OpenAppWindow(url string) error {
-	const windowTitle = "manager mcp - desktop"
+	const windowTitle = "codewaymcp"
 	if hwnd := findWindowByTitle(windowTitle); hwnd != 0 {
 		focusWindow(hwnd)
 		return nil
@@ -115,13 +116,13 @@ func RunTray(ctx context.Context, onOpen, onRestart, onQuit func()) error {
 
 func onReady() {
 	systray.SetIcon(iconBytes)
-	systray.SetTitle("codeway-mcp")
-	systray.SetTooltip("CodewayMCP — clique direito para opções")
+	systray.SetTitle("CodewayMCP")
+	systray.SetTooltip(i18n.T("tray.tooltip"))
 
-	mOpen := systray.AddMenuItem("Abrir CodewayMCP", "Abre a interface web")
-	mRestart := systray.AddMenuItem("Reiniciar servidores", "Reinicia todos os servidores MCP")
+	mOpen := systray.AddMenuItem(i18n.T("tray.open"), i18n.T("tray.open_tip"))
+	mRestart := systray.AddMenuItem(i18n.T("common.refresh"), i18n.T("common.refresh"))
 	systray.AddSeparator()
-	mQuit := systray.AddMenuItem("Encerrar CodewayMCP", "Fecha o aplicativo")
+	mQuit := systray.AddMenuItem(i18n.T("tray.quit"), i18n.T("tray.quit_tip"))
 
 	go func() {
 		for {

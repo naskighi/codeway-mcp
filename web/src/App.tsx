@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from './api';
+import { useI18n } from './i18n';
 import type { AppSettings, LogEntry, Profile, RuntimeDiagnostic, ServerConfig, SessionInfo } from './types';
 import { AddServerModal } from './components/AddServerModal';
 import { DashboardView } from './views/DashboardView';
@@ -25,24 +26,25 @@ import { SettingsView } from './views/SettingsView';
 
 type Route = 'dashboard' | 'servers' | 'profiles' | 'playground' | 'logs' | 'settings';
 
-const TITLES: Record<Route, string> = {
-  dashboard: 'Dashboard',
-  servers: 'Servidores & Instâncias',
-  profiles: 'Perfis & Vínculos',
-  playground: 'One-Shot Pipeline Playground',
-  logs: 'Logs, Traces & Sessões',
-  settings: 'Runtimes & Ajustes',
+const TITLE_KEYS: Record<Route, string> = {
+  dashboard: 'title.dashboard',
+  servers: 'title.servers',
+  profiles: 'title.profiles',
+  playground: 'title.playground',
+  logs: 'title.logs',
+  settings: 'title.settings',
 };
 
-const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: <LayoutGrid size={17} /> },
-  { id: 'servers', label: 'Servidores', icon: <Server size={17} /> },
-  { id: 'profiles', label: 'Perfis', icon: <Users size={17} /> },
-  { id: 'playground', label: 'Playground', icon: <Terminal size={17} /> },
-  { id: 'logs', label: 'Logs e Sessões', icon: <FileText size={17} /> },
+const NAV: Array<{ id: Route; key: string; icon: React.ReactNode }> = [
+  { id: 'dashboard', key: 'nav.dashboard', icon: <LayoutGrid size={17} /> },
+  { id: 'servers', key: 'nav.servers', icon: <Server size={17} /> },
+  { id: 'profiles', key: 'nav.profiles', icon: <Users size={17} /> },
+  { id: 'playground', key: 'nav.playground', icon: <Terminal size={17} /> },
+  { id: 'logs', key: 'nav.logs', icon: <FileText size={17} /> },
 ];
 
 export default function App() {
+  const { t } = useI18n();
   const [route, setRoute] = useState<Route>('dashboard');
   const [collapsed, setCollapsed] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem('mmcp-theme') === 'dark');
@@ -185,8 +187,8 @@ export default function App() {
     profiles.forEach((p) => {
       if (p.name.toLowerCase().includes(q)) hits.push({ label: `Perfil: ${p.name}`, run: () => { setSelProfile(p.name); navigate('profiles'); } });
     });
-    (Object.keys(TITLES) as Route[]).forEach((r) => {
-      if (TITLES[r].toLowerCase().includes(q)) hits.push({ label: `Tela: ${TITLES[r]}`, run: () => navigate(r) });
+    (Object.keys(TITLE_KEYS) as Route[]).forEach((r) => {
+      if (t(TITLE_KEYS[r]).toLowerCase().includes(q)) hits.push({ label: t(TITLE_KEYS[r]), run: () => navigate(r) });
     });
     if ('adicionar servidor'.includes(q)) hits.push({ label: 'Ação: Adicionar Servidor', run: () => setAddOpen(true) });
     return hits.slice(0, 12);
@@ -218,16 +220,16 @@ export default function App() {
           </button>
         </div>
 
-        {!collapsed && <div className="nav-section-label">Gerenciar</div>}
+        {!collapsed && <div className="nav-section-label">{t('nav.manage')}</div>}
         {NAV.map((n) => (
-          <button key={n.id} type="button" title={n.label} className={`nav-btn ${route === n.id ? 'active' : ''}`} onClick={() => navigate(n.id)}>
+          <button key={n.id} type="button" title={t(n.key)} className={`nav-btn ${route === n.id ? 'active' : ''}`} onClick={() => navigate(n.id)}>
             {n.icon}
-            {!collapsed && <span>{n.label}</span>}
+            {!collapsed && <span>{t(n.key)}</span>}
           </button>
         ))}
-        <button type="button" title="Adicionar Servidor" className="nav-btn" onClick={() => setAddOpen(true)}>
+        <button type="button" title={t('nav.add_server')} className="nav-btn" onClick={() => setAddOpen(true)}>
           <PlusCircle size={17} color="#60A5FA" />
-          {!collapsed && <span>Adicionar Servidor</span>}
+          {!collapsed && <span>{t('nav.add_server')}</span>}
         </button>
 
         {!collapsed && <div className="nav-section-label">Outros</div>}
@@ -238,22 +240,22 @@ export default function App() {
           </div>
           {!collapsed && <button type="button" className={`switch ${dark ? 'on' : ''}`} />}
         </div>
-        <button type="button" title="Runtimes & Ajustes" className={`nav-btn ${route === 'settings' ? 'active' : ''}`} onClick={() => navigate('settings')}>
+        <button type="button" title={t('nav.settings')} className={`nav-btn ${route === 'settings' ? 'active' : ''}`} onClick={() => navigate('settings')}>
           <Settings size={17} />
-          {!collapsed && <span>Runtimes & Ajustes</span>}
+          {!collapsed && <span>{t('nav.settings')}</span>}
         </button>
       </aside>
 
       <div className="main-area">
         <header className="topbar">
-          <h1 className="page-title">{TITLES[route]}</h1>
+          <h1 className="page-title">{t(TITLE_KEYS[route])}</h1>
           <div className="topbar-right" onClick={(e) => e.stopPropagation()}>
             <div className="search-wrap">
               <Search size={15} className="search-icon" />
               <input
                 id="global-search"
                 className="search-input"
-                placeholder="Pesquisar… Ctrl+K"
+                placeholder={t('nav.search_placeholder')}
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setSearchOpen(true); }}
                 onFocus={() => setSearchOpen(true)}
@@ -261,7 +263,7 @@ export default function App() {
               {searchOpen && search.trim() && (
                 <div className="search-dropdown">
                   {searchHits.length === 0 ? (
-                    <div style={{ padding: '10px', fontSize: '12px', color: 'var(--text-secondary)' }}>Nenhum resultado.</div>
+                    <div style={{ padding: '10px', fontSize: '12px', color: 'var(--text-secondary)' }}>{t('nav.no_results')}</div>
                   ) : (
                     searchHits.map((h, i) => (
                       <div key={i} className="list-item" onClick={() => { h.run(); setSearch(''); setSearchOpen(false); }}>{h.label}</div>
@@ -278,7 +280,7 @@ export default function App() {
 
             <div className="gateway-chip" title="Gateway MCP" onClick={() => navigate('logs')}>
               <span className="dot-online" style={online ? undefined : { background: 'var(--red)', boxShadow: 'none' }} />
-              <span>{online ? `Gateway :${systemStatus?.gatewayPort ?? settings?.gatewayPort ?? 3847}` : 'Daemon offline'}</span>
+              <span>{online ? `Gateway :${systemStatus?.gatewayPort ?? settings?.gatewayPort ?? 3847}` : t('nav.daemon_offline')}</span>
             </div>
           </div>
         </header>
@@ -286,7 +288,7 @@ export default function App() {
         <main className="content-scroll">
           {!online && (
             <div className="card" style={{ marginBottom: '14px', background: 'var(--red-soft)', color: 'var(--red)', borderColor: 'transparent' }}>
-              Não foi possível conectar ao daemon. Inicie com <code className="mono">codeway-mcp serve</code> ou <code className="mono">codeway-mcp desktop</code>.
+              {t('nav.daemon_offline_banner')}
             </div>
           )}
           {route === 'dashboard' && (

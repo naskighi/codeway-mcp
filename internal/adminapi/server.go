@@ -17,6 +17,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/desktop"
 	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/gateway"
+	"github.com/naskighi/codeway-mcp/internal/i18n"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/oauth"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
@@ -90,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/events", s.handleServerEvents)
 
 	mux.HandleFunc("/api/settings", s.handleSettings)
+	mux.HandleFunc("/api/i18n", s.handleI18n)
 	mux.HandleFunc("/api/config/export", s.handleConfigExport)
 	mux.HandleFunc("/api/config/import", s.handleConfigImport)
 
@@ -1137,11 +1139,32 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 			return
 		}
+		if cfg.Language != "" {
+			i18n.SetActive(s.store.Dir(), cfg.Language)
+		}
 		s.sup.SyncFromConfig()
 		writeJSON(w, http.StatusOK, maskSettings(cfg))
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET or PUT required")
 	}
+}
+
+func (s *Server) handleI18n(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
+	lang := strings.TrimSpace(r.URL.Query().Get("lang"))
+	if lang == "" {
+		lang = s.store.GetSettings().Language
+	}
+	norm := i18n.Normalize(lang)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"language":   norm,
+		"localesDir": i18n.LocalesDir(s.store.Dir()),
+		"available":  i18n.Available(s.store.Dir()),
+		"messages":   i18n.Load(s.store.Dir(), norm),
+	})
 }
 
 func (s *Server) handleConfigExport(w http.ResponseWriter, _ *http.Request) {

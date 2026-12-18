@@ -21,6 +21,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/desktop"
 	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/gateway"
+	"github.com/naskighi/codeway-mcp/internal/i18n"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
 	"github.com/naskighi/codeway-mcp/internal/updater"
@@ -40,14 +41,37 @@ func NewRootCmd() *cobra.Command {
 	var dataDir string
 	var adminPort int
 	var gatewayPort int
+	var langFlag string
+
+	if envLang := os.Getenv("CODEWAY_LANG"); envLang != "" {
+		i18n.SetActive("", envLang)
+	}
 
 	root := &cobra.Command{
 		Use:   "codeway-mcp",
-		Short: "Leve gerenciador e gateway MCP exclusivo em One-Shot Pipeline",
+		Short: i18n.T("cli.short"),
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			cfgDir := filepath.Join(dataDir, "config")
+			if langFlag != "" {
+				i18n.SetActive(cfgDir, langFlag)
+				return
+			}
+			if envLang := os.Getenv("CODEWAY_LANG"); envLang != "" {
+				i18n.SetActive(cfgDir, envLang)
+				return
+			}
+			if raw, err := os.ReadFile(filepath.Join(cfgDir, "settings.json")); err == nil {
+				var s domain.AppSettings
+				if json.Unmarshal(raw, &s) == nil && s.Language != "" {
+					i18n.SetActive(cfgDir, s.Language)
+				}
+			}
+		},
 	}
-	root.PersistentFlags().StringVar(&dataDir, "data-dir", defaultDataDir(), "Diretório de configuração e logs")
-	root.PersistentFlags().IntVar(&adminPort, "admin-port", 3848, "Porta da Admin API")
-	root.PersistentFlags().IntVar(&gatewayPort, "port", 3847, "Porta do Gateway MCP")
+	root.PersistentFlags().StringVar(&dataDir, "data-dir", defaultDataDir(), "Config and logs directory")
+	root.PersistentFlags().IntVar(&adminPort, "admin-port", 3848, "Admin API port")
+	root.PersistentFlags().IntVar(&gatewayPort, "port", 3847, "MCP Gateway port")
+	root.PersistentFlags().StringVar(&langFlag, "lang", "", "UI/CLI language (en, pt-BR, or custom <lang>.json in locales/)")
 
 	root.AddCommand(
 		newServeCmd(&dataDir, &gatewayPort, &adminPort),

@@ -276,6 +276,7 @@ type AppSettings struct {
 	MinimizeToTray     bool             `json:"minimizeToTray"`
 	AutoBackoff        bool             `json:"autoBackoff"`
 	Theme              string           `json:"theme"`
+	Language           string           `json:"language,omitempty"`
 	DefaultIdleMinutes int              `json:"defaultIdleMinutes"`
 	LogRetentionDays   int              `json:"logRetentionDays"`
 	Sandbox            SandboxLimits    `json:"sandbox"`
@@ -291,6 +292,7 @@ func DefaultSettings() AppSettings {
 		MinimizeToTray:     true,
 		AutoBackoff:        true,
 		Theme:              "light",
+		Language:           "pt-BR",
 		DefaultIdleMinutes: 15,
 		LogRetentionDays:   30,
 		Sandbox:            DefaultSandboxLimits(),

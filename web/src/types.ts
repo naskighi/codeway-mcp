@@ -80,6 +80,7 @@ export interface AppSettings {
   minimizeToTray: boolean;
   autoBackoff: boolean;
   theme: string;
+  language?: string;
   defaultIdleMinutes: number;
   logRetentionDays: number;
   sandbox: SandboxLimits;

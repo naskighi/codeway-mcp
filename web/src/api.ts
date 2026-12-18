@@ -171,6 +171,13 @@ export const api = {
   getSettings: () => request<AppSettings>('/api/settings'),
   saveSettings: (cfg: AppSettings) =>
     request<AppSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(cfg) }),
+  getI18n: (lang?: string) =>
+    request<{
+      language: string;
+      localesDir: string;
+      available: Array<{ code: string; name: string; custom: boolean }>;
+      messages: Record<string, string>;
+    }>(lang ? `/api/i18n?lang=${encodeURIComponent(lang)}` : '/api/i18n'),
 
   exportBackup: () =>
     request<{ servers: ServerConfig[]; profiles: Profile[]; settings: AppSettings }>('/api/config/export'),

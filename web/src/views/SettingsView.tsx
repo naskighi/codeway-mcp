@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowUpCircle, Download, Eye, EyeOff, ExternalLink, Power, RefreshCw, RotateCw, Sparkles, Upload } from 'lucide-react';
 import type { AppSettings, RuntimeDiagnostic } from '../types';
 import { api } from '../api';
+import { EN_TEMPLATE, useI18n } from '../i18n';
 
 interface SettingsViewProps {
   settings: AppSettings | null;
@@ -23,6 +24,7 @@ interface UpdateInfo {
 const MASK = '••••••••';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, onRefreshAll, onToast }) => {
+  const { lang, available, localesDir, setLang, refreshLocales, t } = useI18n();
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -140,8 +142,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
     </div>
   );
 
+  const exportLocaleTemplate = () => {
+    const blob = new Blob([JSON.stringify(EN_TEMPLATE, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'en.json';
+    a.click();
+    onToast('Template en.json exportado!');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '900px' }}>
+      {/* Idioma / Language */}
+      <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: '15px' }}>{t('settings.language')}</strong>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" className="btn btn-sm" onClick={() => refreshLocales().then(() => onToast('Locales reloaded'))}>
+              <RefreshCw size={13} /><span>{t('common.refresh')}</span>
+            </button>
+            <button type="button" className="btn btn-sm" onClick={exportLocaleTemplate}>
+              <Download size={13} /><span>{t('settings.export_locale')}</span>
+            </button>
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <select
+            className="input-field"
+            style={{ maxWidth: '320px' }}
+            value={draft.language || lang}
+            onChange={async (e) => {
+              const next = e.target.value;
+              set('language', next);
+              await setLang(next);
+            }}
+          >
+            {available.map((loc) => (
+              <option key={loc.code} value={loc.code}>
+                {loc.name} ({loc.code}){loc.custom ? ' [custom]' : ''}
+              </option>
+            ))}
+          </select>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            {t('settings.language_hint')}
+            {localesDir && <div className="mono selectable" style={{ marginTop: '4px', fontSize: '11.5px', color: 'var(--text-primary)' }}>{localesDir}</div>}
+          </div>
+        </div>
+      </div>
+
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <strong style={{ fontSize: '15px' }}>Diagnóstico de Runtimes no PATH</strong>
