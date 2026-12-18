@@ -14,6 +14,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/codemode"
 	"github.com/naskighi/codeway-mcp/internal/config"
 	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/httpguard"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/mcpproto"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
@@ -45,7 +46,7 @@ func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store) 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp/", s.handleMCP)
-	return localhostOnly(mux)
+	return httpguard.LocalhostOnly(httpguard.Options{}, mux)
 }
 
 // Start binds and serves the Gateway HTTP server on 127.0.0.1:port.
@@ -359,20 +360,6 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 	default:
 		return nil, &mcpproto.RPCError{Code: -32601, Message: fmt.Sprintf("Method %q not found", req.Method)}
 	}
-}
-
-func localhostOnly(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
-			writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 func writeJSONError(w http.ResponseWriter, status int, code, msg string) {
