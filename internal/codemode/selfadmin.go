@@ -67,7 +67,7 @@ func ExecuteSelfAdmin(
 
 	switch toolName {
 	case "list_servers":
-		return store.GetServers(), nil
+		return domain.MaskServers(store.GetServers()), nil
 
 	case "get_server_status":
 		filterSrv, _ := args["server"].(string)
