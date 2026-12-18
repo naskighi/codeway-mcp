@@ -173,8 +173,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
             value={draft.language || lang}
             onChange={async (e) => {
               const next = e.target.value;
-              set('language', next);
+              const updated: AppSettings = {
+                ...draft,
+                language: next,
+                ai: { ...draft.ai, apiKey: apiKeyInput.trim() || MASK },
+              };
+              setDraft(updated);
               await setLang(next);
+              try {
+                await api.saveSettings(updated);
+                await onRefreshAll();
+                onToast(t('settings.saved'));
+              } catch (err: any) {
+                onToast(`Erro: ${err?.message}`);
+              }
             }}
           >
             {available.map((loc) => (
