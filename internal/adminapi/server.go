@@ -17,6 +17,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/desktop"
 	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/gateway"
+	"github.com/naskighi/codeway-mcp/internal/httpguard"
 	"github.com/naskighi/codeway-mcp/internal/i18n"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/oauth"
@@ -95,7 +96,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/config/export", s.handleConfigExport)
 	mux.HandleFunc("/api/config/import", s.handleConfigImport)
 
-	return localhostGuard(mux)
+	return httpguard.LocalhostOnly(httpguard.Options{}, mux)
 }
 
 // Start binds and serves the Admin API on 127.0.0.1:port.
@@ -170,7 +171,11 @@ func (s *Server) handleServersExtractURL(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusCreated, map[string]any{"server": cfg, "installed": true})
 }
 
-func (s *Server) handleSystemStatus(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":      "ok",
 		"version":     updater.Version,
@@ -182,7 +187,11 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (s *Server) handleSystemRuntimes(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleSystemRuntimes(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
 	writeJSON(w, http.StatusOK, supervisor.CheckRuntimes(s.store.GetServers()))
 }
 
@@ -351,6 +360,10 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 		}
 		switch parts[1] {
 		case "start":
+			if r.Method != http.MethodPost {
+				writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+				return
+			}
 			if err := s.sup.StartInstance(r.Context(), srvName, inst); err != nil {
 				writeErr(w, http.StatusBadRequest, "START_ERROR", err.Error())
 				return
@@ -358,6 +371,10 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 			return
 		case "stop":
+			if r.Method != http.MethodPost {
+				writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+				return
+			}
 			if err := s.sup.StopInstance(srvName, inst); err != nil {
 				writeErr(w, http.StatusBadRequest, "STOP_ERROR", err.Error())
 				return
@@ -365,6 +382,10 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 			return
 		case "refresh":
+			if r.Method != http.MethodPost {
+				writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+				return
+			}
 			cat, err := s.sup.RefreshCatalog(r.Context(), srvName, inst)
 			if err != nil {
 				writeErr(w, http.StatusBadRequest, "REFRESH_ERROR", err.Error())
@@ -373,6 +394,10 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, cat)
 			return
 		case "catalog":
+			if r.Method != http.MethodGet {
+				writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+				return
+			}
 			if r.URL.Query().Get("refresh") == "1" {
 				_, _ = s.sup.RefreshCatalog(r.Context(), srvName, inst)
 			}
@@ -393,6 +418,10 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"catalog": cat, "signature": sig})
 			return
 		case "rename":
+			if r.Method != http.MethodPost {
+				writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+				return
+			}
 			var body struct {
 				NewName string `json:"newName"`
 			}
@@ -732,7 +761,11 @@ func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) handleConnections(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
 	writeJSON(w, http.StatusOK, s.gw.GetActiveSessions())
 }
 
@@ -1167,7 +1200,11 @@ func (s *Server) handleI18n(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleConfigExport(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"servers":  s.store.GetServers(),
 		"profiles": s.store.GetProfiles(),
@@ -1361,20 +1398,6 @@ func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 		"previousVersion": info.CurrentVersion,
 		"newVersion":     info.LatestVersion,
 		"message":        "Update applied. Restart required.",
-	})
-}
-
-func localhostGuard(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
-			writeErr(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
-			return
-		}
-		next.ServeHTTP(w, r)
 	})
 }
 
