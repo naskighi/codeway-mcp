@@ -20,25 +20,36 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
 )
 
+const defaultSessionTTL = 30 * time.Minute
+
+type sessionEntry struct {
+	info     domain.SessionInfo
+	lastSeen time.Time
+}
+
 // Server exposes the One-Shot Pipeline MCP Gateway over Streamable HTTP bound exclusively to localhost.
 type Server struct {
-	store    *config.Store
-	sup      *supervisor.Supervisor
-	logs     *logstore.Store
-	sandbox  *codemode.Sandbox
-	httpSrv  *http.Server
-	mu       sync.RWMutex
-	sessions map[string]domain.SessionInfo
+	store      *config.Store
+	sup        *supervisor.Supervisor
+	logs       *logstore.Store
+	sandbox    *codemode.Sandbox
+	httpSrv    *http.Server
+	mu         sync.RWMutex
+	sessions   map[string]sessionEntry
+	sessionTTL time.Duration
+	stopCh     chan struct{}
 }
 
 // New creates a new One-Shot Pipeline Gateway Server.
 func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store) *Server {
 	return &Server{
-		store:    store,
-		sup:      sup,
-		logs:     logs,
-		sandbox:  codemode.NewSandbox(store, sup, logs),
-		sessions: make(map[string]domain.SessionInfo),
+		store:      store,
+		sup:        sup,
+		logs:       logs,
+		sandbox:    codemode.NewSandbox(store, sup, logs),
+		sessions:   make(map[string]sessionEntry),
+		sessionTTL: defaultSessionTTL,
+		stopCh:     make(chan struct{}),
 	}
 }
 
@@ -60,34 +71,74 @@ func (s *Server) Start(port int) error {
 	go func() {
 		_ = s.httpSrv.Serve(ln)
 	}()
+	go s.sessionCleanupLoop()
 	return nil
 }
 
 // Stop gracefully shuts down the Gateway HTTP server.
 func (s *Server) Stop(ctx context.Context) error {
+	select {
+	case <-s.stopCh:
+	default:
+		close(s.stopCh)
+	}
 	if s.httpSrv == nil {
 		return nil
 	}
 	return s.httpSrv.Shutdown(ctx)
 }
 
+func (s *Server) sessionCleanupLoop() {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.stopCh:
+			return
+		case <-ticker.C:
+			s.pruneExpiredSessions(time.Now().UTC())
+		}
+	}
+}
+
+func (s *Server) pruneExpiredSessions(now time.Time) {
+	if s.sessionTTL <= 0 {
+		return
+	}
+	s.mu.Lock()
+	for id, sess := range s.sessions {
+		if now.Sub(sess.lastSeen) > s.sessionTTL {
+			delete(s.sessions, id)
+		}
+	}
+	s.mu.Unlock()
+}
+
 // GetActiveSessions returns all currently tracked MCP client sessions.
 func (s *Server) GetActiveSessions() []domain.SessionInfo {
+	now := time.Now().UTC()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]domain.SessionInfo, 0, len(s.sessions))
 	for _, sess := range s.sessions {
-		out = append(out, sess)
+		if s.sessionTTL > 0 && now.Sub(sess.lastSeen) > s.sessionTTL {
+			continue
+		}
+		out = append(out, sess.info)
 	}
 	return out
 }
 
 // HasActiveSessionsForProfile returns true if any client is currently connected to profileName.
 func (s *Server) HasActiveSessionsForProfile(profileName string) bool {
+	now := time.Now().UTC()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, sess := range s.sessions {
-		if sess.ProfileName == profileName {
+		if s.sessionTTL > 0 && now.Sub(sess.lastSeen) > s.sessionTTL {
+			continue
+		}
+		if sess.info.ProfileName == profileName {
 			return true
 		}
 	}
@@ -137,10 +188,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 
 	case http.MethodGet:
 		sid := r.Header.Get("Mcp-Session-Id")
-		s.mu.RLock()
-		_, exists := s.sessions[sid]
-		s.mu.RUnlock()
-		if sid == "" || !exists {
+		if sid == "" || !s.touchSession(sid, profileName) {
 			writeJSONError(w, http.StatusBadRequest, "BAD_REQUEST", "No valid session. Use POST to initialize.")
 			return
 		}
@@ -163,12 +211,16 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		sid := r.Header.Get("Mcp-Session-Id")
 		if sid == "" && req.Method == "initialize" {
 			sid = uuid.NewString()
+			now := time.Now().UTC()
 			s.mu.Lock()
-			s.sessions[sid] = domain.SessionInfo{
-				ClientID:    sid,
-				ProfileName: profileName,
-				ConnectedAt: time.Now().UTC(),
-				RemoteAddr:  r.RemoteAddr,
+			s.sessions[sid] = sessionEntry{
+				info: domain.SessionInfo{
+					ClientID:    sid,
+					ProfileName: profileName,
+					ConnectedAt: now,
+					RemoteAddr:  r.RemoteAddr,
+				},
+				lastSeen: now,
 			}
 			s.mu.Unlock()
 			if s.logs != nil {
@@ -178,6 +230,11 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 					Event:    "connect",
 					ClientID: sid,
 				})
+			}
+		} else if sid != "" {
+			if !s.touchSession(sid, profileName) {
+				writeJSONError(w, http.StatusNotFound, "SESSION_NOT_FOUND", "Session not found or expired")
+				return
 			}
 		}
 		if sid != "" {
@@ -360,6 +417,23 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 	default:
 		return nil, &mcpproto.RPCError{Code: -32601, Message: fmt.Sprintf("Method %q not found", req.Method)}
 	}
+}
+
+func (s *Server) touchSession(sid, profileName string) bool {
+	now := time.Now().UTC()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, exists := s.sessions[sid]
+	if !exists || sess.info.ProfileName != profileName {
+		return false
+	}
+	if s.sessionTTL > 0 && now.Sub(sess.lastSeen) > s.sessionTTL {
+		delete(s.sessions, sid)
+		return false
+	}
+	sess.lastSeen = now
+	s.sessions[sid] = sess
+	return true
 }
 
 func writeJSONError(w http.ResponseWriter, status int, code, msg string) {

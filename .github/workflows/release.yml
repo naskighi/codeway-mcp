@@ -119,6 +119,13 @@ jobs:
             "bin/codeway-mcp-linux-amd64",
             "dist/codeway-mcp-$v-setup.exe"
           )
+          $checksumLines = foreach ($a in $assets) {
+            $h = (Get-FileHash -Path $a -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path $a -Leaf
+            "$h  $name"
+          }
+          $checksumLines | Set-Content -Path "bin/checksums.txt" -Encoding ASCII
+          $assets += "bin/checksums.txt"
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             Write-Host "Release $tag ja existe: substituindo assets"

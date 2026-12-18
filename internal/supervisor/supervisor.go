@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -102,12 +103,22 @@ func (s *Supervisor) SyncFromConfig() {
 	for k, eff := range desired {
 		if mi, exists := s.instances[k]; exists {
 			mi.mu.Lock()
+			prevCfg := mi.cfg
 			mi.cfg = eff
-			if eff.Disabled && (mi.status.State == domain.StateOnline || mi.status.State == domain.StateStarting) {
-				mi.mu.Unlock()
+			isActive := mi.status.State == domain.StateOnline || mi.status.State == domain.StateStarting
+			cfgChanged := runtimeConfigChanged(prevCfg, eff)
+			mi.mu.Unlock()
+			if eff.Disabled && isActive {
 				go s.stopManaged(mi)
-			} else {
-				mi.mu.Unlock()
+			} else if cfgChanged && isActive {
+				if eff.Lifecycle == domain.LifecycleAlwaysOn {
+					go func(m *managedInstance) {
+						s.stopManaged(m)
+						_ = s.ensureStarted(context.Background(), m)
+					}(mi)
+				} else {
+					go s.stopManagedWithState(mi, domain.StateHibernated)
+				}
 			}
 		} else {
 			initialState := domain.StateHibernated
@@ -833,4 +844,14 @@ func expandBracedEnv(s string, cfgEnv map[string]string) string {
 		i++
 	}
 	return b.String()
+}
+
+func runtimeConfigChanged(a, b domain.EffectiveInstance) bool {
+	return a.Transport != b.Transport ||
+		a.Command != b.Command ||
+		a.URL != b.URL ||
+		!reflect.DeepEqual(a.Args, b.Args) ||
+		!reflect.DeepEqual(a.Env, b.Env) ||
+		!reflect.DeepEqual(a.Headers, b.Headers) ||
+		!reflect.DeepEqual(a.OAuth, b.OAuth)
 }
