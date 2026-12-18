@@ -192,3 +192,46 @@ func TestAdminAPI_MasksServerSecretsAndPreservesOnPut(t *testing.T) {
 		t.Fatalf("PUT did not preserve secrets properly: %+v", stored)
 	}
 }
+
+func TestAdminAPI_ConfigImportValidatesSlugsAndRestoresSettings(t *testing.T) {
+	srv := newTestAdminServer(t)
+	h := srv.Handler()
+
+	// Seed existing AI API key
+	s := srv.store.GetSettings()
+	s.AI.APIKey = "sk-existing-secret"
+	_ = srv.store.SaveSettings(s)
+
+	// 1. Invalid slug in servers array must be rejected
+	badReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/config/import", strings.NewReader(`{
+		"servers": [{"name": "bad slug!", "command": "echo"}]
+	}`))
+	badReq.RemoteAddr = "127.0.0.1:50000"
+	badReq.Host = "127.0.0.1:3848"
+	badReq.Header.Set("Content-Type", "application/json")
+	badRec := httptest.NewRecorder()
+	h.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid server slug in import, got %d: %s", badRec.Code, badRec.Body.String())
+	}
+
+	// 2. Valid import restores servers, profiles, and settings (preserving masked API key)
+	goodReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/config/import", strings.NewReader(`{
+		"servers": [{"name": "restored-srv", "command": "echo"}],
+		"profiles": [{"name": "restored-prof", "access": {"restored-srv": {"enabled": true}}}],
+		"settings": {"gatewayPort": 3847, "adminPort": 3848, "defaultIdleMinutes": 25, "logRetentionDays": 14, "ai": {"baseUrl": "https://api.openai.com/v1", "apiKey": "`+MaskedSecret+`", "model": "gpt-4o"}}
+	}`))
+	goodReq.RemoteAddr = "127.0.0.1:50000"
+	goodReq.Host = "127.0.0.1:3848"
+	goodReq.Header.Set("Content-Type", "application/json")
+	goodRec := httptest.NewRecorder()
+	h.ServeHTTP(goodRec, goodReq)
+	if goodRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid config import, got %d: %s", goodRec.Code, goodRec.Body.String())
+	}
+
+	gotSettings := srv.store.GetSettings()
+	if gotSettings.DefaultIdleMinutes != 25 || gotSettings.AI.Model != "gpt-4o" || gotSettings.AI.APIKey != "sk-existing-secret" {
+		t.Fatalf("settings not restored properly: %+v", gotSettings)
+	}
+}

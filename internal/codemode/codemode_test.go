@@ -368,3 +368,35 @@ func TestSandbox_HighParallelCallsNoDeadlock(t *testing.T) {
 		t.Fatalf("expected 75 calls, got %d", res.Calls)
 	}
 }
+
+func TestSelfAdmin_SetServerEnabledMissingInstanceReturnsError(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{Name: "svc", Command: "npx", Instances: []domain.InstanceConfig{{Name: "real-inst"}}},
+	})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	prof := domain.Profile{Name: "adm", SelfManagement: domain.SelfMgmtAdmin}
+	_, err = ExecuteSelfAdmin(context.Background(), store, sup, logs, prof, "set_server_enabled", map[string]any{
+		"name":     "svc",
+		"instance": "missing-inst",
+		"enabled":  false,
+	})
+	if err == nil {
+		t.Fatalf("expected error when instance does not exist")
+	}
+}

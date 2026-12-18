@@ -44,7 +44,8 @@ type managedInstance struct {
 	lastUsedAt          *time.Time
 	consecutiveFailures int
 	stopping            bool
-	mu                  sync.Mutex // serializes start/stop/wake transitions for this instance
+	startMu             sync.Mutex // serializes ensureStarted without blocking GetStatuses
+	mu                  sync.Mutex // protects status, cfg, client, cmd, catalog fields
 }
 
 // Supervisor manages lifecycle, lazy start, hibernation, health checks, backoff and MCP calls across all server instances.
@@ -216,16 +217,17 @@ func (s *Supervisor) sweepIdleInstances() {
 			mi.cfg.Lifecycle == domain.LifecycleLazy &&
 			mi.lastUsedAt != nil &&
 			time.Since(*mi.lastUsedAt) >= time.Duration(mi.cfg.IdleTimeoutSec)*time.Second
+		srvName, instName := mi.cfg.ServerName, mi.cfg.InstanceName
 		mi.mu.Unlock()
 
 		if shouldHibernate {
 			s.stopManagedWithState(mi, domain.StateHibernated)
-			s.emit(mi.cfg.ServerName, mi.cfg.InstanceName, "hibernated")
+			s.emit(srvName, instName, "hibernated")
 			if s.logs != nil {
 				s.logs.Record(logstore.LogEntry{
 					Type:     "process",
-					Server:   mi.cfg.ServerName,
-					Instance: mi.cfg.InstanceName,
+					Server:   srvName,
+					Instance: instName,
 					Event:    "hibernated",
 					Details:  "Idle timeout reached",
 				})
@@ -259,10 +261,12 @@ func (s *Supervisor) StopInstance(serverName, instanceName string) error {
 	if !ok {
 		return fmt.Errorf("instance %s/%s not found", serverName, instanceName)
 	}
+	mi.mu.Lock()
 	targetState := domain.StateOffline
 	if mi.cfg.Lifecycle == domain.LifecycleLazy && !mi.cfg.Disabled {
 		targetState = domain.StateHibernated
 	}
+	mi.mu.Unlock()
 	s.stopManagedWithState(mi, targetState)
 	s.emit(serverName, instanceName, "stopped")
 	return nil
@@ -447,13 +451,17 @@ func (s *Supervisor) getManaged(serverName, instanceName string) (*managedInstan
 }
 
 func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) error {
-	mi.mu.Lock()
-	defer mi.mu.Unlock()
+	mi.startMu.Lock()
+	defer mi.startMu.Unlock()
 
+	mi.mu.Lock()
 	if mi.cfg.Disabled {
-		return fmt.Errorf("instance %s/%s is disabled", mi.cfg.ServerName, mi.cfg.InstanceName)
+		cfg := mi.cfg
+		mi.mu.Unlock()
+		return fmt.Errorf("instance %s/%s is disabled", cfg.ServerName, cfg.InstanceName)
 	}
 	if mi.status.State == domain.StateOnline && mi.client != nil {
+		mi.mu.Unlock()
 		return nil
 	}
 
@@ -461,39 +469,48 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 	mi.status.State = domain.StateStarting
 	mi.status.LastError = ""
 	mi.status.MissingRuntime = ""
+	cfg := mi.cfg
+	mi.mu.Unlock()
 
 	var client *mcpproto.Client
-	if mi.cfg.Transport == domain.TransportSSE || mi.cfg.Transport == domain.TransportStreamableHTTP {
-		resolvedEnv := resolveEnvMap(mi.cfg.Env)
-		headers := make(map[string]string, len(mi.cfg.Headers)+1)
-		for k, v := range mi.cfg.Headers {
+	var startedCmd *exec.Cmd
+	var startedProcHandle *processHandle
+
+	if cfg.Transport == domain.TransportSSE || cfg.Transport == domain.TransportStreamableHTTP {
+		resolvedEnv := resolveEnvMap(cfg.Env)
+		headers := make(map[string]string, len(cfg.Headers)+1)
+		for k, v := range cfg.Headers {
 			headers[k] = expandBracedEnv(v, resolvedEnv)
 		}
-		if mi.cfg.OAuth != nil && mi.cfg.OAuth.Enabled {
-			tok, refreshed, err := oauth.EnsureValidToken(ctx, mi.cfg.OAuth)
+		if cfg.OAuth != nil && cfg.OAuth.Enabled {
+			tok, refreshed, err := oauth.EnsureValidToken(ctx, cfg.OAuth)
 			if err != nil {
+				mi.mu.Lock()
 				mi.status.State = domain.StateOffline
 				mi.status.LastError = err.Error()
+				mi.mu.Unlock()
 				return err
 			}
 			headers["Authorization"] = "Bearer " + tok
 			if refreshed {
-				s.persistOAuth(mi.cfg.ServerName, mi.cfg.InstanceName, mi.cfg.OAuth)
+				s.persistOAuth(cfg.ServerName, cfg.InstanceName, cfg.OAuth)
 			}
 		}
-		targetURL := expandBracedEnv(mi.cfg.URL, resolvedEnv)
+		targetURL := expandBracedEnv(cfg.URL, resolvedEnv)
 		tr := mcpproto.NewHTTPTransport(targetURL, headers)
 		client = mcpproto.NewClient(tr)
 	} else {
-		resolvedEnv := resolveEnvMap(mi.cfg.Env)
-		expandedArgs := make([]string, len(mi.cfg.Args))
-		for i, a := range mi.cfg.Args {
+		resolvedEnv := resolveEnvMap(cfg.Env)
+		expandedArgs := make([]string, len(cfg.Args))
+		for i, a := range cfg.Args {
 			expandedArgs[i] = expandBracedEnv(a, resolvedEnv)
 		}
-		cmd, err := prepareCommand(mi.cfg.Command, expandedArgs)
+		cmd, err := prepareCommand(cfg.Command, expandedArgs)
 		if err != nil {
+			mi.mu.Lock()
 			mi.status.State = domain.StateOffline
 			mi.status.LastError = err.Error()
+			mi.mu.Unlock()
 			return err
 		}
 		env := os.Environ()
@@ -504,36 +521,48 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
+			mi.mu.Lock()
 			mi.status.State = domain.StateOffline
 			mi.status.LastError = err.Error()
+			mi.mu.Unlock()
 			return err
 		}
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
+			mi.mu.Lock()
 			mi.status.State = domain.StateOffline
 			mi.status.LastError = err.Error()
+			mi.mu.Unlock()
 			return err
 		}
 		stderr, err := cmd.StderrPipe()
 		if err != nil {
+			mi.mu.Lock()
 			mi.status.State = domain.StateOffline
 			mi.status.LastError = err.Error()
+			mi.mu.Unlock()
 			return err
 		}
 
 		if err := cmd.Start(); err != nil {
+			mi.mu.Lock()
 			mi.status.State = domain.StateOffline
 			mi.status.LastError = err.Error()
-			if _, lookErr := exec.LookPath(mi.cfg.Command); lookErr != nil {
-				mi.status.MissingRuntime = runtimeHint(mi.cfg.Command)
+			if _, lookErr := exec.LookPath(cfg.Command); lookErr != nil {
+				mi.status.MissingRuntime = runtimeHint(cfg.Command)
 			}
+			mi.mu.Unlock()
 			return err
 		}
 
 		handle, _ := attachProcessGroup(cmd)
+		startedCmd = cmd
+		startedProcHandle = handle
+		mi.mu.Lock()
 		mi.cmd = cmd
 		mi.procHandle = handle
 		mi.status.PID = cmd.Process.Pid
+		mi.mu.Unlock()
 
 		var stderrMu sync.Mutex
 		var stderrLines []string
@@ -563,7 +592,7 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 				go func() {
 					c, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 					defer cancel()
-					_, _ = s.RefreshCatalog(c, mi.cfg.ServerName, mi.cfg.InstanceName)
+					_, _ = s.RefreshCatalog(c, cfg.ServerName, cfg.InstanceName)
 				}()
 			}
 		})
@@ -606,12 +635,16 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 	}
 	if hsErr != nil {
 		_ = client.Close()
-		terminateProcessGroup(mi.cmd, mi.procHandle)
-		mi.cmd = nil
-		mi.procHandle = nil
-		mi.status.PID = 0
+		mi.mu.Lock()
+		terminateProcessGroup(startedCmd, startedProcHandle)
+		if mi.cmd == startedCmd {
+			mi.cmd = nil
+			mi.procHandle = nil
+			mi.status.PID = 0
+		}
 		mi.status.State = domain.StateOffline
 		mi.status.LastError = fmt.Sprintf("handshake failed: %v", hsErr)
+		mi.mu.Unlock()
 		return hsErr
 	}
 
@@ -621,6 +654,8 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 	prompts, _ := client.ListPrompts(listCtx)
 	listCancel()
 
+	now := time.Now()
+	mi.mu.Lock()
 	if toolErr == nil {
 		cat := domain.ServerCatalog{
 			Tools:       tools,
@@ -633,26 +668,25 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		}
 		mi.catalog = &cat
 		mi.status.ToolCount = len(tools)
-		_ = s.store.SaveCatalog(mi.cfg.ServerName, mi.cfg.InstanceName, cat)
+		_ = s.store.SaveCatalog(cfg.ServerName, cfg.InstanceName, cat)
 	}
-
-	now := time.Now()
 	mi.client = client
 	mi.startedAt = &now
 	mi.lastUsedAt = &now
 	mi.status.LastUsedAt = &now
 	mi.status.State = domain.StateOnline
 	mi.status.LastError = ""
+	mi.mu.Unlock()
 
 	if s.logs != nil {
 		s.logs.Record(logstore.LogEntry{
 			Type:     "process",
-			Server:   mi.cfg.ServerName,
-			Instance: mi.cfg.InstanceName,
+			Server:   cfg.ServerName,
+			Instance: cfg.InstanceName,
 			Event:    "started",
 		})
 	}
-	s.emit(mi.cfg.ServerName, mi.cfg.InstanceName, "started")
+	s.emit(cfg.ServerName, cfg.InstanceName, "started")
 	return nil
 }
 
@@ -691,7 +725,7 @@ func (s *Supervisor) handleCrash(mi *managedInstance, detail string) {
 	}
 	s.emit(srv, inst, "crashed")
 
-	if lifecycle == domain.LifecycleAlwaysOn && failures <= maxConsecutiveFailures {
+	if s.store.GetSettings().AutoBackoff && lifecycle == domain.LifecycleAlwaysOn && failures <= maxConsecutiveFailures {
 		delay := time.Duration(math.Pow(2, float64(failures-1))) * time.Second
 		if delay > 16*time.Second {
 			delay = 16 * time.Second

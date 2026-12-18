@@ -2,6 +2,10 @@ package supervisor
 
 import (
 	"testing"
+
+	"github.com/naskighi/codeway-mcp/internal/config"
+	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/logstore"
 )
 
 func TestExpandBracedEnv_Precedence(t *testing.T) {
@@ -24,5 +28,41 @@ func TestExpandBracedEnv_Precedence(t *testing.T) {
 	}
 	if got := expandBracedEnv("p@ss$word", cfgEnv); got != "p@ss$word" {
 		t.Fatalf("expected bare $ to remain untouched, got %q", got)
+	}
+}
+
+func TestSupervisor_StopInstanceStateAndAutoBackoff(t *testing.T) {
+	tmp := t.TempDir()
+	st := config.NewStore(tmp + "/cfg")
+	if err := st.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	settings := st.GetSettings()
+	settings.AutoBackoff = false
+	_ = st.SaveSettings(settings)
+
+	_ = st.SaveServers([]domain.ServerConfig{
+		{Name: "lazy-srv", Command: "mock", Lifecycle: domain.LifecycleLazy},
+	})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := New(st, logs)
+	defer sup.Shutdown()
+	sup.SyncFromConfig()
+
+	if err := sup.StopInstance("lazy-srv", "default"); err != nil {
+		t.Fatalf("StopInstance failed: %v", err)
+	}
+	for _, status := range sup.GetStatuses() {
+		if status.ServerName == "lazy-srv" && status.State != domain.StateHibernated {
+			t.Fatalf("expected lazy-srv to be hibernated after StopInstance, got %s", status.State)
+		}
 	}
 }

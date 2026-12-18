@@ -1232,11 +1232,24 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 
 	srvCount := 0
 	profCount := 0
+	settingsImported := false
 
 	// 1. Servers: supports "servers" array (backup) OR "mcpServers"/"mcp_servers" map
 	if srvRaw, ok := rawMap["servers"]; ok {
 		var srvArr []domain.ServerConfig
 		if err := json.Unmarshal(srvRaw, &srvArr); err == nil {
+			for i, srv := range srvArr {
+				if err := domain.ValidateSlug(srv.Name); err != nil {
+					writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("server[%d]: %v", i, err))
+					return
+				}
+				for _, inst := range srv.Instances {
+					if err := domain.ValidateSlug(inst.Name); err != nil {
+						writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("server %q instance: %v", srv.Name, err))
+						return
+					}
+				}
+			}
 			if err := s.store.SaveServers(srvArr); err != nil {
 				writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 				return
@@ -1261,6 +1274,12 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	if profRaw, ok := rawMap["profiles"]; ok {
 		var profArr []domain.Profile
 		if err := json.Unmarshal(profRaw, &profArr); err == nil {
+			for i, p := range profArr {
+				if err := domain.ValidateSlug(p.Name); err != nil {
+					writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("profile[%d]: %v", i, err))
+					return
+				}
+			}
 			if err := s.store.SaveProfiles(profArr); err != nil {
 				writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 				return
@@ -1303,8 +1322,30 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if srvCount == 0 && profCount == 0 && rawMap["servers"] == nil && rawMap["profiles"] == nil {
-		writeErr(w, http.StatusBadRequest, "INVALID_BACKUP", "Nenhum servidor ou perfil reconhecido no JSON (suporta 'mcpServers', 'servers' e 'profiles').")
+	// 3. Settings: optional in backup JSON; preserve existing AI.APIKey when masked/empty
+	if setRaw, ok := rawMap["settings"]; ok {
+		var cfg domain.AppSettings
+		if err := json.Unmarshal(setRaw, &cfg); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_SETTINGS", err.Error())
+			return
+		}
+		prev := s.store.GetSettings()
+		switch cfg.AI.APIKey {
+		case "__CLEAR__":
+			cfg.AI.APIKey = ""
+		case "", MaskedSecret:
+			cfg.AI.APIKey = prev.AI.APIKey
+		}
+		cfg.AI.HasAPIKey = false
+		if err := s.store.SaveSettings(cfg); err != nil {
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		settingsImported = true
+	}
+
+	if srvCount == 0 && profCount == 0 && !settingsImported && rawMap["servers"] == nil && rawMap["profiles"] == nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_BACKUP", "Nenhum servidor, perfil ou configuração reconhecido no JSON (suporta 'mcpServers', 'servers', 'profiles' e 'settings').")
 		return
 	}
 
@@ -1313,6 +1354,7 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		"ok":               true,
 		"serversImported":  srvCount,
 		"profilesImported": profCount,
+		"settingsImported": settingsImported,
 	})
 }
 

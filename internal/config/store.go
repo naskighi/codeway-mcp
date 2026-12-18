@@ -112,6 +112,10 @@ func (s *Store) GetServer(name string) (domain.ServerConfig, bool) {
 func (s *Store) SaveServers(servers []domain.ServerConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.saveServersLocked(servers)
+}
+
+func (s *Store) saveServersLocked(servers []domain.ServerConfig) error {
 	data, err := json.MarshalIndent(map[string]any{"mcpServers": serversToMap(servers)}, "", "  ")
 	if err != nil {
 		return err
@@ -123,21 +127,30 @@ func (s *Store) SaveServers(servers []domain.ServerConfig) error {
 	return nil
 }
 
+// UpdateServers atomically reads, transforms, and persists servers.json under a single write lock.
+func (s *Store) UpdateServers(fn func(servers []domain.ServerConfig) ([]domain.ServerConfig, error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make([]domain.ServerConfig, len(s.servers))
+	copy(cp, s.servers)
+	next, err := fn(cp)
+	if err != nil {
+		return err
+	}
+	return s.saveServersLocked(next)
+}
+
 // UpsertServer inserts or replaces a ServerConfig by name and persists servers.json.
 func (s *Store) UpsertServer(srv domain.ServerConfig) error {
-	servers := s.GetServers()
-	replaced := false
-	for i := range servers {
-		if servers[i].Name == srv.Name {
-			servers[i] = srv
-			replaced = true
-			break
+	return s.UpdateServers(func(servers []domain.ServerConfig) ([]domain.ServerConfig, error) {
+		for i := range servers {
+			if servers[i].Name == srv.Name {
+				servers[i] = srv
+				return servers, nil
+			}
 		}
-	}
-	if !replaced {
-		servers = append(servers, srv)
-	}
-	return s.SaveServers(servers)
+		return append(servers, srv), nil
+	})
 }
 
 func (s *Store) GetProfiles() []domain.Profile {
@@ -162,6 +175,10 @@ func (s *Store) GetProfile(name string) (domain.Profile, bool) {
 func (s *Store) SaveProfiles(profiles []domain.Profile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.saveProfilesLocked(profiles)
+}
+
+func (s *Store) saveProfilesLocked(profiles []domain.Profile) error {
 	m := make(map[string]domain.Profile, len(profiles))
 	for _, p := range profiles {
 		cp := p
@@ -177,6 +194,19 @@ func (s *Store) SaveProfiles(profiles []domain.Profile) error {
 	}
 	s.profiles = append([]domain.Profile(nil), profiles...)
 	return nil
+}
+
+// UpdateProfiles atomically reads, transforms, and persists profiles.json under a single write lock.
+func (s *Store) UpdateProfiles(fn func(profiles []domain.Profile) ([]domain.Profile, error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make([]domain.Profile, len(s.profiles))
+	copy(cp, s.profiles)
+	next, err := fn(cp)
+	if err != nil {
+		return err
+	}
+	return s.saveProfilesLocked(next)
 }
 
 func (s *Store) GetSettings() domain.AppSettings {
