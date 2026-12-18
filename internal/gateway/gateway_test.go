@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/naskighi/codeway-mcp/internal/config"
 	"github.com/naskighi/codeway-mcp/internal/domain"
@@ -158,5 +159,71 @@ func TestGateway_SecurityGuard(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for valid initialize POST, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGateway_SessionValidationAndTTL(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_ = store.SaveProfiles([]domain.Profile{
+		{Name: "default", Access: map[string]domain.ProfileServerAccess{}},
+	})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	gw := New(store, sup, logs)
+	gw.sessionTTL = 20 * time.Millisecond
+	h := gw.Handler()
+
+	// 1. Unknown session ID on POST returns 404
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3847/mcp/default", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req.RemoteAddr = "127.0.0.1:50000"
+	req.Host = "127.0.0.1:3847"
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Mcp-Session-Id", "non-existent-sid")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown session ID, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Initialize creates a valid session, which expires after sessionTTL
+	initReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3847/mcp/default", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	initReq.RemoteAddr = "127.0.0.1:50000"
+	initReq.Host = "127.0.0.1:3847"
+	initReq.Header.Set("Content-Type", "application/json")
+	initRec := httptest.NewRecorder()
+	h.ServeHTTP(initRec, initReq)
+	sid := initRec.Header().Get("Mcp-Session-Id")
+	if sid == "" {
+		t.Fatal("expected Mcp-Session-Id on initialize")
+	}
+
+	time.Sleep(35 * time.Millisecond)
+	if len(gw.GetActiveSessions()) != 0 {
+		t.Fatalf("expected expired session to be excluded from GetActiveSessions")
+	}
+
+	reqExp := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3847/mcp/default", bytes.NewBufferString(`{"jsonrpc":"2.0","id":2,"method":"ping"}`))
+	reqExp.RemoteAddr = "127.0.0.1:50000"
+	reqExp.Host = "127.0.0.1:3847"
+	reqExp.Header.Set("Content-Type", "application/json")
+	reqExp.Header.Set("Mcp-Session-Id", sid)
+	recExp := httptest.NewRecorder()
+	h.ServeHTTP(recExp, reqExp)
+	if recExp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for expired session ID, got %d", recExp.Code)
 	}
 }

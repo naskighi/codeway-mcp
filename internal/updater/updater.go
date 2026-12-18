@@ -5,6 +5,8 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +17,8 @@ import (
 	"strings"
 	"time"
 )
+
+const maxUpdateBytes = 256 << 20 // 256 MiB safety cap for downloads and tar extraction
 
 // Version is set at build time via ldflags.
 var Version = "dev"
@@ -52,6 +56,8 @@ type UpdateInfo struct {
 	ReleaseURL       string    `json:"releaseUrl,omitempty"`
 	PublishedAt      time.Time `json:"publishedAt,omitempty"`
 	DownloadURL      string    `json:"downloadUrl,omitempty"`
+	ChecksumURL      string    `json:"checksumUrl,omitempty"`
+	ExpectedSHA256   string    `json:"expectedSha256,omitempty"`
 	AssetName        string    `json:"assetName,omitempty"`
 	AssetSize        int64     `json:"assetSize,omitempty"`
 }
@@ -63,26 +69,28 @@ func CheckForUpdate(ctx context.Context) (*UpdateInfo, error) {
 		return nil, err
 	}
 
+	isDev := strings.EqualFold(strings.TrimSpace(Version), "dev")
 	current := normalizeVersion(Version)
 	latest := normalizeVersion(release.TagName)
 
 	info := &UpdateInfo{
 		CurrentVersion:  Version,
 		LatestVersion:   release.TagName,
-		UpdateAvailable: compareVersions(current, latest) < 0,
+		UpdateAvailable: !isDev && compareVersions(current, latest) < 0,
 		ReleaseNotes:    release.Body,
 		ReleaseURL:      release.HTMLURL,
 		PublishedAt:     release.PublishedAt,
 	}
 
-	// Find the appropriate asset for this platform
+	// Find the appropriate asset and optional checksum file for this platform
 	assetName := getAssetName()
 	for _, asset := range release.Assets {
 		if asset.Name == assetName {
 			info.DownloadURL = asset.BrowserDownloadURL
 			info.AssetName = asset.Name
 			info.AssetSize = asset.Size
-			break
+		} else if asset.Name == "checksums.txt" || asset.Name == "SHA256SUMS" {
+			info.ChecksumURL = asset.BrowserDownloadURL
 		}
 	}
 
@@ -121,19 +129,27 @@ func DownloadUpdate(ctx context.Context, info *UpdateInfo, progressFn func(downl
 	}
 	tmpPath := tmpFile.Name()
 
-	// Download with progress
+	// Download with progress and SHA-256 calculation
 	var downloaded int64
 	total := resp.ContentLength
 	buf := make([]byte, 32*1024)
+	hasher := sha256.New()
+	limitedBody := io.LimitReader(resp.Body, maxUpdateBytes+1)
 
 	for {
-		n, readErr := resp.Body.Read(buf)
+		n, readErr := limitedBody.Read(buf)
 		if n > 0 {
+			if downloaded+int64(n) > maxUpdateBytes {
+				tmpFile.Close()
+				os.Remove(tmpPath)
+				return "", fmt.Errorf("download exceeds maximum allowed size (%d bytes)", maxUpdateBytes)
+			}
 			if _, writeErr := tmpFile.Write(buf[:n]); writeErr != nil {
 				tmpFile.Close()
 				os.Remove(tmpPath)
 				return "", fmt.Errorf("failed to write: %w", writeErr)
 			}
+			_, _ = hasher.Write(buf[:n])
 			downloaded += int64(n)
 			if progressFn != nil {
 				progressFn(downloaded, total)
@@ -152,6 +168,23 @@ func DownloadUpdate(ctx context.Context, info *UpdateInfo, progressFn func(downl
 	if err := tmpFile.Close(); err != nil {
 		os.Remove(tmpPath)
 		return "", err
+	}
+
+	expectedHex := strings.TrimSpace(strings.ToLower(info.ExpectedSHA256))
+	if expectedHex == "" && info.ChecksumURL != "" && info.AssetName != "" {
+		var csErr error
+		expectedHex, csErr = fetchExpectedSHA256(ctx, info.ChecksumURL, info.AssetName)
+		if csErr != nil {
+			os.Remove(tmpPath)
+			return "", fmt.Errorf("checksum lookup failed: %w", csErr)
+		}
+	}
+	if expectedHex != "" {
+		actualHex := hex.EncodeToString(hasher.Sum(nil))
+		if actualHex != expectedHex {
+			os.Remove(tmpPath)
+			return "", fmt.Errorf("checksum mismatch for %s: expected %s, got %s", info.AssetName, expectedHex, actualHex)
+		}
 	}
 
 	return tmpPath, nil
@@ -208,8 +241,23 @@ func ApplyUpdate(downloadedPath string) error {
 		_ = os.Remove(newBinaryPath)
 		// Note: .old file will be removed on next update or manually
 	} else {
-		// On Unix, we can replace directly
-		if err := copyFile(newBinaryPath, currentExe); err != nil {
+		// On Unix, stage in the target directory and atomically rename to avoid ETXTBSY.
+		tmpTarget, err := os.CreateTemp(filepath.Dir(currentExe), ".codeway-mcp-update-*")
+		if err != nil {
+			return fmt.Errorf("failed to stage update binary: %w", err)
+		}
+		tmpTargetPath := tmpTarget.Name()
+		_ = tmpTarget.Close()
+		if err := copyFile(newBinaryPath, tmpTargetPath); err != nil {
+			_ = os.Remove(tmpTargetPath)
+			return fmt.Errorf("failed to copy staged executable: %w", err)
+		}
+		if err := os.Chmod(tmpTargetPath, 0o755); err != nil {
+			_ = os.Remove(tmpTargetPath)
+			return fmt.Errorf("failed to chmod staged executable: %w", err)
+		}
+		if err := os.Rename(tmpTargetPath, currentExe); err != nil {
+			_ = os.Remove(tmpTargetPath)
 			return fmt.Errorf("failed to replace executable: %w", err)
 		}
 		_ = os.Remove(newBinaryPath)
@@ -341,9 +389,16 @@ func extractTarGz(path string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if _, err := io.Copy(outFile, tr); err != nil {
+			n, err := io.Copy(outFile, io.LimitReader(tr, maxUpdateBytes+1))
+			if err != nil {
 				outFile.Close()
+				os.Remove(outPath)
 				return "", err
+			}
+			if n > maxUpdateBytes {
+				outFile.Close()
+				os.Remove(outPath)
+				return "", fmt.Errorf("extracted archive entry exceeds maximum size (%d bytes)", maxUpdateBytes)
 			}
 			outFile.Close()
 			return outPath, nil
@@ -371,4 +426,32 @@ func copyFile(src, dst string) error {
 	}
 
 	return out.Close()
+}
+
+func fetchExpectedSHA256(ctx context.Context, checksumURL, assetName string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checksumURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "codeway-mcp/"+Version)
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d fetching checksums", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 2 && filepath.Base(strings.TrimPrefix(fields[1], "*")) == assetName {
+			return strings.ToLower(fields[0]), nil
+		}
+	}
+	return "", fmt.Errorf("checksum entry for %q not found", assetName)
 }

@@ -66,3 +66,25 @@ func TestSupervisor_StopInstanceStateAndAutoBackoff(t *testing.T) {
 		}
 	}
 }
+
+func TestRuntimeConfigChanged(t *testing.T) {
+	base := domain.EffectiveInstance{
+		ServerName:  "srv",
+		Transport:   domain.TransportStdio,
+		Command:     "npx",
+		Args:        []string{"-y", "pkg"},
+		Env:         map[string]string{"KEY": "v1"},
+		Description: "old",
+	}
+	same := base
+	same.Description = "new description only"
+	if runtimeConfigChanged(base, same) {
+		t.Fatalf("description change should not trigger runtime restart")
+	}
+
+	diffEnv := base
+	diffEnv.Env = map[string]string{"KEY": "v2"}
+	if !runtimeConfigChanged(base, diffEnv) {
+		t.Fatalf("expected env change to trigger runtimeConfigChanged")
+	}
+}

@@ -46,7 +46,7 @@ func (s *Store) Dir() string {
 
 // Load initializes the directory, creates missing files, loads data and starts watching for external changes.
 func (s *Store) Load() error {
-	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
 	if err := s.ensureFiles(); err != nil {
@@ -264,7 +264,7 @@ func (s *Store) ensureFiles() error {
 		p := filepath.Join(s.dir, name)
 		if _, err := os.Stat(p); os.IsNotExist(err) {
 			data, _ := json.MarshalIndent(val, "", "  ")
-			if err := os.WriteFile(p, data, 0o644); err != nil {
+			if err := os.WriteFile(p, data, 0o600); err != nil {
 				return fmt.Errorf("init %s: %w", name, err)
 			}
 		}
@@ -405,7 +405,7 @@ func (s *Store) atomicWrite(filePath string, data []byte) error {
 		}(filePath)
 	}()
 
-	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
 		return err
 	}
 	var lastErr error
