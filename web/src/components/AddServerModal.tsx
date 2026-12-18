@@ -4,6 +4,7 @@ import type { LifecycleMode, ServerConfig, TransportType } from '../types';
 import { api } from '../api';
 import { CodeEditor } from './CodeHighlight';
 import { KeyValueEditor, type KVRow, mapToRows, rowsToMap } from './KeyValueEditor';
+import { useI18n } from '../i18n';
 
 interface AddServerModalProps {
   open: boolean;
@@ -24,6 +25,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
   onOpenAiSettings,
   onToast,
 }) => {
+  const { t } = useI18n();
   const [mode, setMode] = useState<'ai' | 'json' | 'manual'>(initialMode);
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -97,14 +99,14 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
         }
         setManualTab('form');
       } catch {
-        setErrMsg('O JSON editado possui erro de sintaxe. Corrija antes de voltar ao formulário.');
+        setErrMsg(t('add.manual_json_err'));
       }
     }
   };
 
   const handleAnalyzeAi = async () => {
     if (!aiUrl.trim()) {
-      setErrMsg('Informe a URL do repositório GitHub ou página de instruções.');
+      setErrMsg(t('add.ai_err_empty'));
       return;
     }
     setErrMsg(null);
@@ -114,9 +116,9 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
       applyServerToForm(resp.server);
       setMode('manual');
       setManualTab('form');
-      onToast(`Configuração de "${resp.server.name}" extraída pela IA! Revise os campos e salve.`);
+      onToast(t('add.ai_extracted_toast', { name: resp.server.name }));
     } catch (err: any) {
-      setErrMsg(err?.message || 'Falha ao extrair configuração via IA.');
+      setErrMsg(err?.message || t('add.ai_err_fail'));
     } finally {
       setBusy(false);
     }
@@ -124,7 +126,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
 
   const handleImportJson = async () => {
     if (!rawJson.trim()) {
-      setErrMsg('Cole um JSON ou selecione um arquivo .json.');
+      setErrMsg(t('add.json_err_empty'));
       return;
     }
     setErrMsg(null);
@@ -134,14 +136,14 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
       const okItems = resp.results.filter((r) => r.ok);
       const failItems = resp.results.filter((r) => !r.ok);
       if (okItems.length === 0 && failItems.length > 0) {
-        setErrMsg(`Nenhum servidor importado: ${failItems.map((f) => `${f.name} (${f.error})`).join(', ')}`);
+        setErrMsg(`${failItems.map((f) => `${f.name} (${f.error})`).join(', ')}`);
         return;
       }
-      onToast(`${okItems.length} servidor(es) importado(s) com sucesso!`);
+      onToast(t('add.json_imported_toast', { count: okItems.length }));
       onCreated(okItems[0]?.name);
       onClose();
     } catch (err: any) {
-      setErrMsg(err?.message || 'JSON inválido ou formato não reconhecido.');
+      setErrMsg(err?.message || t('add.json_err_invalid'));
     } finally {
       setBusy(false);
     }
@@ -162,26 +164,26 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
     }
 
     if (!payload.name) {
-      setErrMsg('Informe o nome (slug) do servidor.');
+      setErrMsg(t('add.err_name'));
       return;
     }
     if ((payload.type || 'stdio') === 'stdio' && !payload.command) {
-      setErrMsg('Informe o comando para transporte stdio.');
+      setErrMsg(t('add.err_cmd'));
       return;
     }
     if (payload.type && payload.type !== 'stdio' && !payload.url) {
-      setErrMsg('Informe a URL do servidor remoto.');
+      setErrMsg(t('add.err_url'));
       return;
     }
 
     setBusy(true);
     try {
       const created = await api.createServer(payload);
-      onToast(`Servidor "${created.name}" cadastrado!`);
+      onToast(t('add.saved_toast', { name: created.name }));
       onCreated(created.name);
       onClose();
     } catch (err: any) {
-      setErrMsg(err?.message || 'Erro ao salvar servidor.');
+      setErrMsg(err?.message || t('add.err_save'));
     } finally {
       setBusy(false);
     }
@@ -207,7 +209,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
             alignItems: 'center',
           }}
         >
-          <strong style={{ fontSize: '15px' }}>Adicionar Servidor MCP</strong>
+          <strong style={{ fontSize: '15px' }}>{t('add.title')}</strong>
           <button type="button" className="btn btn-sm" onClick={onClose}>
             <X size={14} />
           </button>
@@ -234,10 +236,10 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent)', fontWeight: 600 }}>
               <Sparkles size={14} />
-              <span>Página / GitHub (IA)</span>
+              <span>{t('add.mode_url')}</span>
             </div>
             <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-              Interpreta instruções de uma URL via IA
+              {t('add.mode_url_sub')}
             </span>
           </button>
 
@@ -251,10 +253,10 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent)', fontWeight: 600 }}>
               <FileJson size={14} />
-              <span>Colagem de JSON</span>
+              <span>{t('add.mode_json')}</span>
             </div>
             <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-              Cole snippets mcpServers ou arquivo
+              {t('add.mode_json_sub')}
             </span>
           </button>
 
@@ -268,10 +270,10 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent)', fontWeight: 600 }}>
               <PencilLine size={14} />
-              <span>Cadastro Manual</span>
+              <span>{t('add.mode_manual')}</span>
             </div>
             <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-              Env & Headers estruturados ↔ JSON
+              {t('add.mode_manual_sub')}
             </span>
           </button>
         </div>
@@ -310,7 +312,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                   }}
                 >
                   <span>
-                    Configure uma API compatível com OpenAI (ou endpoint local) para interpretar páginas automaticamente.
+                    {t('add.ai_warning')}
                   </span>
                   <button
                     type="button"
@@ -320,14 +322,14 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                       onOpenAiSettings();
                     }}
                   >
-                    Configurar API de IA →
+                    {t('add.ai_configure_btn')}
                   </button>
                 </div>
               )}
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                  URL do Repositório GitHub ou Página com Instruções do MCP
+                  {t('add.ai_url_label')}
                 </span>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input
@@ -343,13 +345,13 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                     onClick={handleAnalyzeAi}
                   >
                     <Sparkles size={14} />
-                    <span>{busy ? 'Analisando…' : 'Interpretar com IA'}</span>
+                    <span>{busy ? t('add.ai_analyzing') : t('add.ai_analyze_btn')}</span>
                   </button>
                 </div>
               </label>
 
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                A IA lê o README/página, monta o JSON e abre os campos estruturados (incluindo variáveis de ambiente e headers) para você revisar antes de salvar. Também disponível via CLI: <code className="mono">codeway-mcp server add-url &lt;url&gt;</code>.
+                {t('add.ai_hint')}
               </div>
             </>
           )}
@@ -358,11 +360,11 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  Suporta <code className="mono">mcpServers</code>, <code className="mono">serverUrl</code>, servidor avulso ou blocos Markdown:
+                  {t('add.json_hint')}
                 </span>
                 <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
                   <Upload size={13} />
-                  <span>Selecionar arquivo…</span>
+                  <span>{t('add.json_pick_file')}</span>
                   <input type="file" accept=".json,.md,.txt" style={{ display: 'none' }} onChange={handleFileUpload} />
                 </label>
               </div>
@@ -378,7 +380,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                  Nome opcional (apenas se o JSON colado for um único servidor sem chave de nome)
+                  {t('add.json_single_name')}
                 </span>
                 <input
                   className="input-field mono"
@@ -391,10 +393,10 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '4px' }}>
                 <button type="button" className="btn" onClick={onClose}>
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={handleImportJson}>
-                  {busy ? 'Importando…' : 'Importar Servidores'}
+                  {busy ? t('add.json_importing') : t('add.json_import_btn')}
                 </button>
               </div>
             </>
@@ -408,14 +410,14 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                   className={`tab-btn ${manualTab === 'form' ? 'active' : ''}`}
                   onClick={() => switchManualSubTab('form')}
                 >
-                  Formulário Estruturado
+                  {t('add.manual_tab_form')}
                 </button>
                 <button
                   type="button"
                   className={`tab-btn ${manualTab === 'json' ? 'active' : ''}`}
                   onClick={() => switchManualSubTab('json')}
                 >
-                  JSON Sincronizado
+                  {t('add.manual_tab_json')}
                 </button>
               </div>
 
@@ -424,7 +426,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
                     <label>
                       <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                        Nome (slug) *
+                        {t('add.name_label')}
                       </span>
                       <input
                         className="input-field mono"
@@ -435,29 +437,29 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                     </label>
                     <label>
                       <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                        Transporte
+                        {t('add.transport_label')}
                       </span>
                       <select
                         className="input-field"
                         value={transport}
                         onChange={(e) => setTransport(e.target.value as TransportType)}
                       >
-                        <option value="stdio">stdio (Processo Local)</option>
-                        <option value="streamable-http">Streamable HTTP</option>
-                        <option value="sse">SSE (Remoto)</option>
+                        <option value="stdio">{t('add.transport_stdio')}</option>
+                        <option value="streamable-http">{t('add.transport_http')}</option>
+                        <option value="sse">{t('add.transport_sse')}</option>
                       </select>
                     </label>
                     <label>
                       <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                        Ciclo de Vida
+                        {t('add.lifecycle_label')}
                       </span>
                       <select
                         className="input-field"
                         value={lifecycle}
                         onChange={(e) => setLifecycle(e.target.value as LifecycleMode)}
                       >
-                        <option value="lazy">Lazy Start (Sob Demanda)</option>
-                        <option value="always-on">Sempre Ativo (Always-On)</option>
+                        <option value="lazy">{t('add.lifecycle_lazy')}</option>
+                        <option value="always-on">{t('add.lifecycle_always')}</option>
                       </select>
                     </label>
                   </div>
@@ -466,7 +468,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                     <div style={{ display: 'grid', gridTemplateColumns: '180px minmax(0, 1fr)', gap: '10px' }}>
                       <label>
                         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                          Executável *
+                          {t('add.command_label')}
                         </span>
                         <input
                           className="input-field mono"
@@ -477,7 +479,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                       </label>
                       <label>
                         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                          Argumentos (separados por espaço)
+                          {t('add.args_label')}
                         </span>
                         <input
                           className="input-field mono"
@@ -490,7 +492,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                   ) : (
                     <label>
                       <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                        URL do Endpoint MCP *
+                        {t('add.url_label')}
                       </span>
                       <input
                         className="input-field mono"
@@ -503,11 +505,11 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
 
                   <label>
                     <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Descrição de Contexto
+                      {t('add.desc_label')}
                     </span>
                     <input
                       className="input-field"
-                      placeholder="Resumo exibido nas buscas do One-Shot Pipeline"
+                      placeholder={t('add.desc_placeholder')}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                     />
@@ -515,21 +517,21 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
 
                   {transport === 'stdio' ? (
                     <KeyValueEditor
-                      label="Variáveis de Ambiente (Env)"
-                      keyPlaceholder="EX: DATABASE_URL"
-                      valuePlaceholder="Valor (cole múltiplas linhas KEY=VALUE se desejar)"
+                      label={t('add.env_label')}
+                      keyPlaceholder="DATABASE_URL"
+                      valuePlaceholder="Value"
                       rows={envRows}
                       onChange={setEnvRows}
-                      emptyHint="Nenhuma variável de ambiente configurada. Clique em Adicionar."
+                      emptyHint={t('add.env_empty')}
                     />
                   ) : (
                     <KeyValueEditor
-                      label="Headers HTTP"
-                      keyPlaceholder="EX: Authorization"
+                      label={t('add.headers_label')}
+                      keyPlaceholder="Authorization"
                       valuePlaceholder="Bearer ..."
                       rows={headerRows}
                       onChange={setHeaderRows}
-                      emptyHint="Nenhum header HTTP configurado. Clique em Adicionar."
+                      emptyHint={t('add.headers_empty')}
                     />
                   )}
                 </div>
@@ -545,10 +547,10 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '6px' }}>
                 <button type="button" className="btn" onClick={onClose}>
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={handleSaveManual}>
-                  {busy ? 'Salvando…' : 'Salvar Servidor'}
+                  {busy ? t('add.saving') : t('add.save_btn')}
                 </button>
               </div>
             </>

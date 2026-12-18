@@ -3,6 +3,7 @@ import { ArrowLeft, Code2, Play } from 'lucide-react';
 import type { ToolInfo } from '../types';
 import { api } from '../api';
 import { CodeBlock, CodeEditor } from './CodeHighlight';
+import { useI18n } from '../i18n';
 
 interface SchemaProperty {
   type?: string | string[];
@@ -26,6 +27,7 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
   onClose,
   onToast,
 }) => {
+  const { t } = useI18n();
   const [showSchema, setShowSchema] = useState(false);
   const [running, setRunning] = useState(false);
   const [resultJson, setResultJson] = useState<string | null>(null);
@@ -153,9 +155,9 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button type="button" className="btn btn-sm" onClick={onClose}>
             <ArrowLeft size={14} />
-            <span>Voltar</span>
+            <span>{t('run.back')}</span>
           </button>
-          <strong style={{ fontSize: '15px' }}>Run Tool</strong>
+          <strong style={{ fontSize: '15px' }}>{t('run.title')}</strong>
         </div>
 
         <button
@@ -164,7 +166,7 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
           onClick={() => setShowSchema((s) => !s)}
         >
           <Code2 size={14} />
-          <span>{showSchema ? 'Ocultar Schema' : 'Ver Schema JSON'}</span>
+          <span>{showSchema ? t('run.hide_schema') : t('run.show_schema')}</span>
         </button>
       </div>
 
@@ -203,7 +205,7 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
               marginBottom: '6px',
             }}
           >
-            JSON Schema da Tool
+            {t('run.schema_label')}
           </div>
           <CodeBlock
             language="json"
@@ -225,12 +227,12 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
           gap: '14px',
         }}
       >
-        <strong style={{ fontSize: '13.5px' }}>Parameters</strong>
+        <strong style={{ fontSize: '13.5px' }}>{t('run.params')}</strong>
 
         {fields.length === 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-              Esta tool não declara propriedades fixas no schema. Informe argumentos JSON opcionais:
+              {t('run.no_params')}
             </span>
             <CodeEditor
               language="json"
@@ -248,7 +250,7 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
                   {f.name}
                 </span>
                 {f.required && (
-                  <span style={{ color: 'var(--red)', fontWeight: 700 }} title="Obrigatório">
+                  <span style={{ color: 'var(--red)', fontWeight: 700 }} title={t('run.required')}>
                     *
                   </span>
                 )}
@@ -267,7 +269,7 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
                   value={String(values[f.name] ?? '')}
                   onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
                 >
-                  <option value="">Selecione…</option>
+                  <option value="">{t('run.select')}</option>
                   {f.enumValues.map((ev) => (
                     <option key={String(ev)} value={String(ev)}>
                       {String(ev)}
@@ -298,7 +300,7 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
                   className="input-field mono"
                   type={f.type === 'number' || f.type === 'integer' ? 'number' : 'text'}
                   value={values[f.name] ?? ''}
-                  placeholder={f.required ? 'Obrigatório' : 'Opcional'}
+                  placeholder={f.required ? t('run.required') : t('run.optional')}
                   onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
                 />
               )}
@@ -314,10 +316,10 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
             onClick={handleExecute}
           >
             <Play size={14} />
-            <span>{running ? 'Executando…' : 'Execute'}</span>
+            <span>{running ? t('run.executing') : t('run.execute')}</span>
           </button>
           <button type="button" className="btn" onClick={onClose}>
-            Close
+            {t('run.close')}
           </button>
         </div>
       </div>
@@ -333,14 +335,14 @@ export const RunToolPanel: React.FC<RunToolPanelProps> = ({
             fontSize: '12px',
           }}
         >
-          <strong>Erro:</strong> {errorMsg}
+          <strong>{t('run.error')}</strong> {errorMsg}
         </div>
       )}
 
       {resultJson !== null && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: '13px' }}>Resultado da Execução</strong>
+            <strong style={{ fontSize: '13px' }}>{t('run.result')}</strong>
             {durationMs !== null && <span className="badge badge-green mono">{durationMs}ms</span>}
           </div>
           <CodeBlock language="json" maxHeight="300px" code={resultJson} />
