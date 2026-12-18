@@ -1,6 +1,8 @@
 package config
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/naskighi/codeway-mcp/internal/domain"
@@ -78,5 +80,44 @@ func TestParseFlexibleImport(t *testing.T) {
 				t.Fatalf("expected %d servers, got %d", tc.want, len(got))
 			}
 		})
+	}
+}
+
+func TestStore_ConcurrentUpdateServersAndProfiles(t *testing.T) {
+	st := NewStore(t.TempDir())
+	if err := st.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	const n = 15
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(2)
+		idx := i
+		go func() {
+			defer wg.Done()
+			if err := st.UpdateServers(func(servers []domain.ServerConfig) ([]domain.ServerConfig, error) {
+				return append(servers, domain.ServerConfig{Name: fmt.Sprintf("srv-%d", idx), Command: "echo"}), nil
+			}); err != nil {
+				t.Errorf("UpdateServers(%d): %v", idx, err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if err := st.UpdateProfiles(func(profiles []domain.Profile) ([]domain.Profile, error) {
+				return append(profiles, domain.Profile{Name: fmt.Sprintf("prof-%d", idx)}), nil
+			}); err != nil {
+				t.Errorf("UpdateProfiles(%d): %v", idx, err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if got := len(st.GetServers()); got != n {
+		t.Fatalf("expected %d servers without lost updates, got %d", n, got)
+	}
+	if got := len(st.GetProfiles()); got != n {
+		t.Fatalf("expected %d profiles without lost updates, got %d", n, got)
 	}
 }

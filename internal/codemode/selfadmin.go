@@ -177,27 +177,30 @@ func ExecuteSelfAdmin(
 		name, _ := args["name"].(string)
 		instName, _ := args["instance"].(string)
 		enabled, _ := args["enabled"].(bool)
-		servers := store.GetServers()
-		found := false
-		for i, s := range servers {
-			if s.Name == name {
-				found = true
-				if instName == "" {
+		if err := store.UpdateServers(func(servers []domain.ServerConfig) ([]domain.ServerConfig, error) {
+			for i, s := range servers {
+				if s.Name != name {
+					continue
+				}
+				if instName == "" || (instName == "default" && len(s.Instances) == 0) {
 					servers[i].Disabled = !enabled
-				} else {
-					for j, inst := range s.Instances {
-						if inst.Name == instName {
-							servers[i].Instances[j].Disabled = !enabled
-						}
+					return servers, nil
+				}
+				instFound := false
+				for j, inst := range s.Instances {
+					if inst.Name == instName {
+						servers[i].Instances[j].Disabled = !enabled
+						instFound = true
+						break
 					}
 				}
-				break
+				if !instFound {
+					return nil, fmt.Errorf("instance %q not found on server %q", instName, name)
+				}
+				return servers, nil
 			}
-		}
-		if !found {
 			return nil, fmt.Errorf("server %q not found", name)
-		}
-		if err := store.SaveServers(servers); err != nil {
+		}); err != nil {
 			return nil, err
 		}
 		sup.SyncFromConfig()
