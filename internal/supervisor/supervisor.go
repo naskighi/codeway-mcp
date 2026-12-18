@@ -464,9 +464,10 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 
 	var client *mcpproto.Client
 	if mi.cfg.Transport == domain.TransportSSE || mi.cfg.Transport == domain.TransportStreamableHTTP {
+		resolvedEnv := resolveEnvMap(mi.cfg.Env)
 		headers := make(map[string]string, len(mi.cfg.Headers)+1)
 		for k, v := range mi.cfg.Headers {
-			headers[k] = v
+			headers[k] = expandBracedEnv(v, resolvedEnv)
 		}
 		if mi.cfg.OAuth != nil && mi.cfg.OAuth.Enabled {
 			tok, refreshed, err := oauth.EnsureValidToken(ctx, mi.cfg.OAuth)
@@ -480,12 +481,18 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 				s.persistOAuth(mi.cfg.ServerName, mi.cfg.InstanceName, mi.cfg.OAuth)
 			}
 		}
-		tr := mcpproto.NewHTTPTransport(mi.cfg.URL, headers)
+		targetURL := expandBracedEnv(mi.cfg.URL, resolvedEnv)
+		tr := mcpproto.NewHTTPTransport(targetURL, headers)
 		client = mcpproto.NewClient(tr)
 	} else {
-		cmd := prepareCommand(mi.cfg.Command, mi.cfg.Args)
+		resolvedEnv := resolveEnvMap(mi.cfg.Env)
+		expandedArgs := make([]string, len(mi.cfg.Args))
+		for i, a := range mi.cfg.Args {
+			expandedArgs[i] = expandBracedEnv(a, resolvedEnv)
+		}
+		cmd := prepareCommand(mi.cfg.Command, expandedArgs)
 		env := os.Environ()
-		for k, v := range mi.cfg.Env {
+		for k, v := range resolvedEnv {
 			env = append(env, fmt.Sprintf("%s=%s", k, v))
 		}
 		cmd.Env = env
@@ -752,4 +759,39 @@ func (s *Supervisor) persistOAuth(serverName, instanceName string, oa *domain.OA
 		}
 	}
 	_ = s.store.UpsertServer(srv)
+}
+
+// resolveEnvMap expands ${VAR} in server/instance Env values against OS env.
+func resolveEnvMap(cfgEnv map[string]string) map[string]string {
+	out := make(map[string]string, len(cfgEnv))
+	for k, v := range cfgEnv {
+		out[k] = expandBracedEnv(v, nil)
+	}
+	return out
+}
+
+// expandBracedEnv replaces ${VAR} using cfgEnv first (instance/server), then os.LookupEnv.
+// Bare $VAR without braces is left untouched.
+func expandBracedEnv(s string, cfgEnv map[string]string) string {
+	if !strings.Contains(s, "${") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if i+2 < len(s) && s[i] == '$' && s[i+1] == '{' {
+			if end := strings.IndexByte(s[i+2:], '}'); end > 0 {
+				key := s[i+2 : i+2+end]
+				if val, ok := cfgEnv[key]; ok {
+					b.WriteString(val)
+				} else if val, ok := os.LookupEnv(key); ok {
+					b.WriteString(val)
+				}
+				i += 2 + end + 1
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
 }
