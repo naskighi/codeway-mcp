@@ -12,6 +12,9 @@ import (
 )
 
 func TestExtractServerFromURL_SuccessWithHTMLAndMarkdownFence(t *testing.T) {
+	allowLoopbackForTest = true
+	t.Cleanup(func() { allowLoopbackForTest = false })
+
 	docSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(`<!doctype html><html><head><script>alert(1)</script></head><body>
@@ -73,5 +76,25 @@ func TestExtractServerFromURL_UnconfiguredRemoteKeyFails(t *testing.T) {
 	}, "https://example.com/mcp")
 	if err == nil || !strings.Contains(err.Error(), "AI_NOT_CONFIGURED") {
 		t.Fatalf("expected AI_NOT_CONFIGURED error, got: %v", err)
+	}
+}
+
+func TestExtractServerFromURL_BlocksSSRF(t *testing.T) {
+	allowLoopbackForTest = false
+	targets := []string{
+		"http://127.0.0.1:3848/api/settings",
+		"http://localhost:3848/api/settings",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://10.0.0.1/secret",
+	}
+	for _, target := range targets {
+		_, err := ExtractServerFromURL(context.Background(), domain.AIProviderConfig{
+			BaseURL: "https://api.openai.com/v1",
+			APIKey:  "sk-test",
+			Model:   "gpt-4o-mini",
+		}, target)
+		if err == nil || !strings.Contains(err.Error(), "SSRF_BLOCKED") {
+			t.Fatalf("expected SSRF_BLOCKED for %s, got: %v", target, err)
+		}
 	}
 }

@@ -490,7 +490,12 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		for i, a := range mi.cfg.Args {
 			expandedArgs[i] = expandBracedEnv(a, resolvedEnv)
 		}
-		cmd := prepareCommand(mi.cfg.Command, expandedArgs)
+		cmd, err := prepareCommand(mi.cfg.Command, expandedArgs)
+		if err != nil {
+			mi.status.State = domain.StateOffline
+			mi.status.LastError = err.Error()
+			return err
+		}
 		env := os.Environ()
 		for k, v := range resolvedEnv {
 			env = append(env, fmt.Sprintf("%s=%s", k, v))

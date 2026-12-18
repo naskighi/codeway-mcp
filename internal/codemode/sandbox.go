@@ -112,7 +112,17 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	var callCount atomic.Int64
 	var logsBuf []string
 	var traces []SubCallTrace
-	tasks := make(chan func(), 64)
+	taskBuf := 64
+	if limits.MaxToolCalls > taskBuf {
+		taskBuf = limits.MaxToolCalls
+	}
+	tasks := make(chan func(), taskBuf)
+	enqueueTask := func(fn func()) {
+		select {
+		case tasks <- fn:
+		case <-execCtx.Done():
+		}
+	}
 
 	// Inject isolated console
 	consoleObj := vm.NewObject()
@@ -164,7 +174,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 				outVal, callErr = fn(tCtx)
 			}
 			dur := time.Since(tStart).Milliseconds()
-			tasks <- func() {
+			enqueueTask(func() {
 				trEntry := SubCallTrace{
 					Server:     serverName,
 					Instance:   instanceName,
@@ -181,7 +191,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 				} else {
 					_ = resolve(outVal)
 				}
-			}
+			})
 		}()
 		return p
 	}
@@ -279,7 +289,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 			}
 
 			dur := time.Since(tStart).Milliseconds()
-			tasks <- func() {
+			enqueueTask(func() {
 				trEntry := SubCallTrace{
 					Server:     serverName,
 					Instance:   instanceName,
@@ -296,7 +306,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 				} else {
 					_ = resolve(outVal)
 				}
-			}
+			})
 		}()
 
 		return p

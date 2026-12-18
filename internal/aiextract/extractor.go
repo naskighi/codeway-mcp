@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,6 +21,9 @@ const (
 	maxFetchedBytes   = 256 * 1024
 	maxPromptDocChars = 24000
 )
+
+// allowLoopbackForTest is only toggled in unit tests that use httptest.NewServer.
+var allowLoopbackForTest bool
 
 var (
 	reScriptStyle = regexp.MustCompile(`(?is)<(script|style|noscript|svg)[^>]*>.*?</(script|style|noscript|svg)>`)
@@ -76,10 +80,17 @@ func isLocalHostURL(raw string) bool {
 }
 
 // FetchPageContent retrieves readable Markdown/text from a GitHub repo or general web page.
+// It blocks loopback, private, and link-local destinations to prevent SSRF.
 func FetchPageContent(ctx context.Context, targetURL string) (string, error) {
-	client := &http.Client{Timeout: 20 * time.Second}
+	if err := validateExternalURL(targetURL); err != nil {
+		return "", err
+	}
+	client := newSafeExternalClient(20 * time.Second)
 
 	for _, rawCandidate := range githubRawCandidates(targetURL) {
+		if err := validateExternalURL(rawCandidate); err != nil {
+			continue
+		}
 		text, status, err := httpGetText(ctx, client, rawCandidate)
 		if err == nil && status >= 200 && status < 300 && strings.TrimSpace(text) != "" {
 			return strings.TrimSpace(text), nil
@@ -181,6 +192,71 @@ func StripHTML(raw string) string {
 	}
 	clean = strings.Join(lines, "\n")
 	return strings.TrimSpace(reMultiNewln.ReplaceAllString(clean, "\n\n"))
+}
+
+func validateExternalURL(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("URL inválida %q: informe um endereço http:// ou https://", raw)
+	}
+	host := u.Hostname()
+	if host == "" {
+		return fmt.Errorf("URL inválida %q: host ausente", raw)
+	}
+	if !allowLoopbackForTest && strings.EqualFold(host, "localhost") {
+		return fmt.Errorf("SSRF_BLOCKED: acesso a %q não é permitido", host)
+	}
+	if ip := net.ParseIP(host); ip != nil && isBlockedIP(ip) {
+		return fmt.Errorf("SSRF_BLOCKED: acesso ao endereço interno %q não é permitido", host)
+	}
+	return nil
+}
+
+func newSafeExternalClient(timeout time.Duration) *http.Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	tr := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			for _, ipAddr := range ips {
+				if isBlockedIP(ipAddr.IP) {
+					return nil, fmt.Errorf("SSRF_BLOCKED: acesso ao IP interno %s (%s) não é permitido", ipAddr.IP.String(), host)
+				}
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+		},
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: tr,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("muitos redirecionamentos")
+			}
+			return validateExternalURL(req.URL.String())
+		},
+	}
+}
+
+func isBlockedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if allowLoopbackForTest && ip.IsLoopback() {
+		return false
+	}
+	return ip.IsLoopback() ||
+		ip.IsPrivate() ||
+		ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() ||
+		ip.IsMulticast() ||
+		ip.IsUnspecified()
 }
 
 type chatMessage struct {
