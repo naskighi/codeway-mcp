@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/naskighi/codeway-mcp/internal/config"
+	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/gateway"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
@@ -94,5 +96,99 @@ func TestAdminAPI_SecurityAndMethodEnforcement(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201 for valid POST /api/servers, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminAPI_MasksServerSecretsAndPreservesOnPut(t *testing.T) {
+	srv := newTestAdminServer(t)
+	if err := srv.store.SaveServers([]domain.ServerConfig{
+		{
+			Name:    "secret-srv",
+			Type:    domain.TransportStreamableHTTP,
+			URL:     "https://example.com/mcp",
+			Env:     map[string]string{"API_KEY": "super-secret-env"},
+			Headers: map[string]string{"Authorization": "Bearer super-secret-hdr"},
+			OAuth: &domain.OAuthConfig{
+				Enabled:      true,
+				ClientID:     "client-1",
+				ClientSecret: "oauth-secret",
+				AccessToken:  "oauth-access",
+				RefreshToken: "oauth-refresh",
+			},
+			Instances: []domain.InstanceConfig{
+				{
+					Name: "inst1",
+					Env:  map[string]string{"INST_KEY": "inst-secret"},
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	h := srv.Handler()
+
+	// 1. GET /api/servers, GET /api/servers/{name}, GET /api/config/export must not leak secrets
+	for _, path := range []string{"/api/servers", "/api/servers/secret-srv", "/api/config/export"} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3848"+path, nil)
+		req.RemoteAddr = "127.0.0.1:50000"
+		req.Host = "127.0.0.1:3848"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: status %d", path, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, leak := range []string{"super-secret-env", "super-secret-hdr", "oauth-secret", "oauth-access", "oauth-refresh", "inst-secret"} {
+			if strings.Contains(body, leak) {
+				t.Fatalf("GET %s leaked secret %q in body: %s", path, leak, body)
+			}
+		}
+		if !strings.Contains(body, MaskedSecret) {
+			t.Fatalf("GET %s expected masked placeholder", path)
+		}
+	}
+
+	// 2. PUT /api/servers/secret-srv with MaskedSecret must preserve original secrets
+	putBody, _ := json.Marshal(domain.ServerConfig{
+		Type:        domain.TransportStreamableHTTP,
+		URL:         "https://example.com/mcp",
+		Description: "Edited description",
+		Env:         map[string]string{"API_KEY": MaskedSecret},
+		Headers:     map[string]string{"Authorization": MaskedSecret},
+		OAuth: &domain.OAuthConfig{
+			Enabled:      true,
+			ClientID:     "client-1",
+			ClientSecret: MaskedSecret,
+			AccessToken:  MaskedSecret,
+			RefreshToken: MaskedSecret,
+		},
+		Instances: []domain.InstanceConfig{
+			{Name: "inst1", Env: map[string]string{"INST_KEY": MaskedSecret}},
+		},
+	})
+	req := httptest.NewRequest(http.MethodPut, "http://127.0.0.1:3848/api/servers/secret-srv", strings.NewReader(string(putBody)))
+	req.RemoteAddr = "127.0.0.1:50000"
+	req.Host = "127.0.0.1:3848"
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/servers/secret-srv: status %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "super-secret-env") {
+		t.Fatalf("PUT response leaked secret")
+	}
+
+	stored, ok := srv.store.GetServer("secret-srv")
+	if !ok {
+		t.Fatal("server missing after PUT")
+	}
+	if stored.Description != "Edited description" ||
+		stored.Env["API_KEY"] != "super-secret-env" ||
+		stored.Headers["Authorization"] != "Bearer super-secret-hdr" ||
+		stored.OAuth.AccessToken != "oauth-access" ||
+		stored.Instances[0].Env["INST_KEY"] != "inst-secret" {
+		t.Fatalf("PUT did not preserve secrets properly: %+v", stored)
 	}
 }

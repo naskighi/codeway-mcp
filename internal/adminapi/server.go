@@ -27,7 +27,7 @@ import (
 )
 
 // MaskedSecret is returned instead of plaintext API keys over HTTP.
-const MaskedSecret = "••••••••"
+const MaskedSecret = domain.MaskedSecret
 
 // Server exposes the Admin REST API and SSE streams bound exclusively to localhost.
 type Server struct {
@@ -235,7 +235,7 @@ func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
 		out := make([]serverWithStatus, 0, len(servers))
 		for _, srv := range servers {
 			out = append(out, serverWithStatus{
-				ServerConfig:     srv,
+				ServerConfig:     domain.MaskServerConfig(srv),
 				InstanceStatuses: bySrv[srv.Name],
 			})
 		}
@@ -467,7 +467,7 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 				_ = s.store.SaveProfiles(profiles)
 			}
 			s.sup.SyncFromConfig()
-			writeJSON(w, http.StatusOK, servers[idx])
+			writeJSON(w, http.StatusOK, domain.MaskServerConfig(servers[idx]))
 			return
 		}
 	}
@@ -479,7 +479,7 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Server not found")
 			return
 		}
-		writeJSON(w, http.StatusOK, srv)
+		writeJSON(w, http.StatusOK, domain.MaskServerConfig(srv))
 
 	case http.MethodPut:
 		var updated domain.ServerConfig
@@ -500,13 +500,14 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		updated.Name = srvName
+		updated = domain.MergeMaskedServerSecrets(updated, servers[idx])
 		servers[idx] = updated
 		if err := s.store.SaveServers(servers); err != nil {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 			return
 		}
 		s.sup.SyncFromConfig()
-		writeJSON(w, http.StatusOK, updated)
+		writeJSON(w, http.StatusOK, domain.MaskServerConfig(updated))
 
 	case http.MethodDelete:
 		servers := s.store.GetServers()
@@ -597,6 +598,7 @@ func (s *Server) handleServerInstances(w http.ResponseWriter, r *http.Request, s
 		found := false
 		for i, existing := range servers[idx].Instances {
 			if existing.Name == instName {
+				updated = domain.MergeMaskedInstanceSecrets(updated, existing)
 				servers[idx].Instances[i] = updated
 				found = true
 				break
@@ -611,7 +613,7 @@ func (s *Server) handleServerInstances(w http.ResponseWriter, r *http.Request, s
 			return
 		}
 		s.sup.SyncFromConfig()
-		writeJSON(w, http.StatusOK, updated)
+		writeJSON(w, http.StatusOK, domain.MaskInstanceConfig(updated))
 		return
 	}
 
@@ -1206,7 +1208,7 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"servers":  s.store.GetServers(),
+		"servers":  domain.MaskServers(s.store.GetServers()),
 		"profiles": s.store.GetProfiles(),
 		"settings": maskSettings(s.store.GetSettings()),
 	})

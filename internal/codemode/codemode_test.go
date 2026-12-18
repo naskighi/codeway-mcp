@@ -278,3 +278,46 @@ func TestRenderServerSignature_NoArgsHintsAndOutputSchema(t *testing.T) {
 		t.Fatalf("expected inline param hints/defaults, got:\n%s", sig)
 	}
 }
+
+func TestSelfAdmin_ListServersMasksSecrets(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{
+			Name:    "svc",
+			Command: "npx",
+			Env:     map[string]string{"SECRET_KEY": "plain-env-secret"},
+			Headers: map[string]string{"Authorization": "Bearer plain-hdr-secret"},
+			OAuth:   &domain.OAuthConfig{Enabled: true, AccessToken: "plain-oauth-token"},
+		},
+	})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	prof := domain.Profile{Name: "ro", SelfManagement: domain.SelfMgmtReadOnly}
+	out, err := ExecuteSelfAdmin(context.Background(), store, sup, logs, prof, "list_servers", nil)
+	if err != nil {
+		t.Fatalf("list_servers failed: %v", err)
+	}
+	srvs, ok := out.([]domain.ServerConfig)
+	if !ok || len(srvs) != 1 {
+		t.Fatalf("unexpected output: %#v", out)
+	}
+	if srvs[0].Env["SECRET_KEY"] != domain.MaskedSecret ||
+		srvs[0].Headers["Authorization"] != domain.MaskedSecret ||
+		srvs[0].OAuth.AccessToken != domain.MaskedSecret {
+		t.Fatalf("expected masked secrets in list_servers, got: %+v", srvs[0])
+	}
+}
