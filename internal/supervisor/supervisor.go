@@ -508,7 +508,20 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			}
 		}
 		targetURL := expandBracedEnv(cfg.URL, resolvedEnv)
-		tr := mcpproto.NewHTTPTransport(targetURL, headers)
+		var tr mcpproto.Transport
+		if cfg.Transport == domain.TransportSSE {
+			tr = mcpproto.NewSSETransport(targetURL, headers, func(method string) {
+				if method == "notifications/tools/list_changed" {
+					go func() {
+						c, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+						defer cancel()
+						_, _ = s.RefreshCatalog(c, cfg.ServerName, cfg.InstanceName)
+					}()
+				}
+			})
+		} else {
+			tr = mcpproto.NewHTTPTransport(targetURL, headers)
+		}
 		client = mcpproto.NewClient(tr)
 	} else {
 		resolvedEnv := resolveEnvMap(cfg.Env)
