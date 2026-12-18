@@ -4,7 +4,7 @@
 
 ## ✨ Destaques
 
-- **One-Shot Pipeline Exclusivo:** Descoberta sob demanda via `search_tools` e orquestração multi-step em sandbox JS/TS isolada (QuickJS/WASM) — sem entupir o contexto da LLM com centenas de schemas
+- **One-Shot Pipeline Exclusivo:** Descoberta sob demanda via `search_tools` e orquestração multi-step em sandbox JS/TS isolada (`goja` + `esbuild`) — sem entupir o contexto da LLM com centenas de schemas
 - **Múltiplas Instâncias:** Um servidor cadastrado uma vez pode derivar `N` instâncias independentes (ex.: `sqlserver/banco-a`, `sqlserver/banco-b`)
 - **Lazy Start & Always-On:** Instâncias sobem sob demanda e hibernam após ociosidade configurável
 - **CodewayMCP - Desktop:** SPA React embutida no binário com Dashboard, Playground One-Shot Pipeline, inspetor de Tools, matriz de Perfis e Logs em tempo real
@@ -174,7 +174,7 @@ internal/
   adminapi/          # REST API + SSE (localhost only)
   aiextract/         # Extração de config via OpenAI-compatible API
   cli/               # Comandos Cobra
-  codemode/          # Sandbox QuickJS/WASM, search_tools, signatures
+  codemode/          # Sandbox JS/TS (goja + esbuild), search_tools, signatures
   config/            # Store JSON (servers, profiles, settings)
   desktop/           # System Tray Windows (getlantern/systray) + janela Edge --app
   domain/            # Tipos compartilhados

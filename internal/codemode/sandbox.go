@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -98,14 +99,41 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	vm := goja.New()
 	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
 
-	// Watchdog: interrupt synchronous infinite loops immediately on timeout/cancel
+	// Watchdog: interrupt synchronous infinite loops on timeout/cancel or excessive heap growth
+	var baseHeap uint64
+	var memLimitBytes uint64
+	if limits.MaxMemoryMB > 0 {
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		baseHeap = ms.HeapAlloc
+		memLimitBytes = uint64(limits.MaxMemoryMB) * 1024 * 1024
+	}
+
 	doneWatchdog := make(chan struct{})
 	defer close(doneWatchdog)
 	go func() {
-		select {
-		case <-execCtx.Done():
-			vm.Interrupt("execution timeout exceeded")
-		case <-doneWatchdog:
+		var memTicker *time.Ticker
+		var memTickCh <-chan time.Time
+		if memLimitBytes > 0 {
+			memTicker = time.NewTicker(50 * time.Millisecond)
+			memTickCh = memTicker.C
+			defer memTicker.Stop()
+		}
+		for {
+			select {
+			case <-execCtx.Done():
+				vm.Interrupt("execution timeout exceeded")
+				return
+			case <-memTickCh:
+				var ms runtime.MemStats
+				runtime.ReadMemStats(&ms)
+				if ms.HeapAlloc > baseHeap && ms.HeapAlloc-baseHeap > memLimitBytes {
+					vm.Interrupt(fmt.Sprintf("memory limit exceeded (%d MB)", limits.MaxMemoryMB))
+					return
+				}
+			case <-doneWatchdog:
+				return
+			}
 		}
 	}()
 
@@ -381,10 +409,8 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 				continue
 			}
 			allowedInsts = append(allowedInsts, eff.InstanceName)
-			if len(tools) == 0 {
-				if cat, ok := sb.sup.GetCatalog(srv.Name, eff.InstanceName); ok {
-					tools = cat.Tools
-				}
+			if cat, ok := sb.sup.GetCatalog(srv.Name, eff.InstanceName); ok {
+				tools = mergeUniqueTools(tools, cat.Tools)
 			}
 		}
 		if len(allowedInsts) == 0 {

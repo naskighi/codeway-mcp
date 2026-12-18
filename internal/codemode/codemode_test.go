@@ -400,3 +400,47 @@ func TestSelfAdmin_SetServerEnabledMissingInstanceReturnsError(t *testing.T) {
 		t.Fatalf("expected error when instance does not exist")
 	}
 }
+
+func TestSandbox_MemoryLimitInterruptsRunawayAllocation(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	sb := NewSandbox(store, sup, logs)
+	prof := domain.Profile{
+		Name: "memtest",
+		SandboxLimits: &domain.SandboxLimits{
+			ScriptTimeoutMs: 5000,
+			ToolTimeoutMs:   1000,
+			MaxMemoryMB:     4,
+			MaxToolCalls:    10,
+			MaxOutputBytes:  65536,
+		},
+	}
+
+	_, err = sb.Execute(context.Background(), prof, ExecRequest{
+		Code: `
+			const chunks: string[] = [];
+			const block = "x".repeat(512 * 1024);
+			for (let i = 0; i < 200; i++) {
+				chunks.push(block + i);
+			}
+			return chunks.length;
+		`,
+	})
+	if err == nil || !strings.Contains(err.Error(), "memory limit exceeded") {
+		t.Fatalf("expected memory limit exceeded error, got: %v", err)
+	}
+}
