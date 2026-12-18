@@ -8,10 +8,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
-	"github.com/getlantern/systray"
+	"fyne.io/systray"
 	"github.com/naskighi/codeway-mcp/internal/i18n"
 )
 
@@ -86,22 +88,29 @@ func openNewAppWindow(url string) error {
 			return nil
 		}
 	}
+	return OpenBrowser(url)
+}
+
+// OpenBrowser opens the URL in the user's default web browser.
+func OpenBrowser(url string) error {
 	return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 }
 
 // tray callbacks
 var (
-	trayCtx       context.Context
-	trayOnOpen    func()
-	trayOnRestart func()
-	trayOnQuit    func()
+	trayCtx           context.Context
+	trayOnOpen        func()
+	trayOnOpenBrowser func()
+	trayOnRestart     func()
+	trayOnQuit        func()
 )
 
 // RunTray creates a native Windows System Tray icon and blocks until ctx is
 // cancelled or the user selects Quit.
-func RunTray(ctx context.Context, onOpen, onRestart, onQuit func()) error {
+func RunTray(ctx context.Context, onOpen, onOpenBrowser, onRestart, onQuit func()) error {
 	trayCtx = ctx
 	trayOnOpen = onOpen
+	trayOnOpenBrowser = onOpenBrowser
 	trayOnRestart = onRestart
 	trayOnQuit = onQuit
 
@@ -118,8 +127,25 @@ func onReady() {
 	systray.SetIcon(iconBytes)
 	systray.SetTitle("CodewayMCP")
 	systray.SetTooltip(i18n.T("tray.tooltip"))
+	var tapMu sync.Mutex
+	var lastTap time.Time
+	systray.SetOnTapped(func() {
+		tapMu.Lock()
+		now := time.Now()
+		isDouble := !lastTap.IsZero() && now.Sub(lastTap) <= 500*time.Millisecond
+		if isDouble {
+			lastTap = time.Time{}
+		} else {
+			lastTap = now
+		}
+		tapMu.Unlock()
+		if isDouble && trayOnOpen != nil {
+			trayOnOpen()
+		}
+	})
 
 	mOpen := systray.AddMenuItem(i18n.T("tray.open"), i18n.T("tray.open_tip"))
+	mBrowser := systray.AddMenuItem(i18n.T("tray.open_browser"), i18n.T("tray.open_browser_tip"))
 	mRestart := systray.AddMenuItem(i18n.T("common.refresh"), i18n.T("common.refresh"))
 	systray.AddSeparator()
 	mQuit := systray.AddMenuItem(i18n.T("tray.quit"), i18n.T("tray.quit_tip"))
@@ -130,6 +156,10 @@ func onReady() {
 			case <-mOpen.ClickedCh:
 				if trayOnOpen != nil {
 					trayOnOpen()
+				}
+			case <-mBrowser.ClickedCh:
+				if trayOnOpenBrowser != nil {
+					trayOnOpenBrowser()
 				}
 			case <-mRestart.ClickedCh:
 				if trayOnRestart != nil {

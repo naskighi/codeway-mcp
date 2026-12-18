@@ -16,8 +16,13 @@ func OpenAppWindow(url string) error {
 	return exec.Command("xdg-open", url).Start()
 }
 
+// OpenBrowser opens the web UI URL in the default desktop browser.
+func OpenBrowser(url string) error {
+	return OpenAppWindow(url)
+}
+
 // RunTray blocks until ctx is cancelled on non-Windows platforms.
-func RunTray(ctx context.Context, _, _, _ func()) error {
+func RunTray(ctx context.Context, _, _, _, _ func()) error {
 	<-ctx.Done()
 	return nil
 }

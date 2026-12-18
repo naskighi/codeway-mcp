@@ -255,6 +255,7 @@ func newDesktopCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 			_ = desktop.RunTray(
 				ctx,
 				func() { _ = desktop.OpenAppWindow(uiURL) },
+				func() { _ = desktop.OpenBrowser(uiURL) },
 				func() {
 					sup.Shutdown()
 					sup.StartAlwaysOn(context.Background())

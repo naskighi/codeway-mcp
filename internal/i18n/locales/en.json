@@ -1,7 +1,9 @@
 {
   "_meta.name": "English",
   "tray.open": "Open CodewayMCP",
-  "tray.open_tip": "Open web interface",
+  "tray.open_tip": "Open desktop app window",
+  "tray.open_browser": "Open in Browser",
+  "tray.open_browser_tip": "Open web interface in default browser",
   "tray.quit": "Quit",
   "tray.quit_tip": "Stop daemon and exit",
   "tray.started_title": "CodewayMCP started",

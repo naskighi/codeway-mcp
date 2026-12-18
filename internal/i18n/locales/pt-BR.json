@@ -1,7 +1,9 @@
 {
   "_meta.name": "Português (Brasil)",
   "tray.open": "Abrir CodewayMCP",
-  "tray.open_tip": "Abrir interface web",
+  "tray.open_tip": "Abrir janela do aplicativo",
+  "tray.open_browser": "Abrir no Browser",
+  "tray.open_browser_tip": "Abrir interface web no navegador padrão",
   "tray.quit": "Sair",
   "tray.quit_tip": "Encerrar daemon e sair",
   "tray.started_title": "CodewayMCP iniciado",
