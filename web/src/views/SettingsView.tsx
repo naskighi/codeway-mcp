@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpCircle, Download, Eye, EyeOff, ExternalLink, Power, RefreshCw, RotateCw, Sparkles, Upload } from 'lucide-react';
+import { ArrowUpCircle, Download, Eye, EyeOff, ExternalLink, Lock, Power, RefreshCw, RotateCw, Sparkles, Upload } from 'lucide-react';
 import type { AppSettings, RuntimeDiagnostic } from '../types';
 import { api } from '../api';
 import { EN_TEMPLATE, useI18n } from '../i18n';
@@ -28,6 +28,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportIncludeSecrets, setExportIncludeSecrets] = useState(false);
+  const [exportPassword, setExportPassword] = useState('');
+  const [pendingEncryptedBackup, setPendingEncryptedBackup] = useState<unknown | null>(null);
+  const [importPassword, setImportPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -96,13 +101,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
   };
 
   const exportBackup = async () => {
-    const data = await api.exportBackup();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'codeway-mcp-backup.json';
-    a.click();
-    onToast('Backup exportado (API Key não incluída)');
+    try {
+      if (exportIncludeSecrets && !exportPassword.trim()) {
+        onToast('Informe uma senha para criptografar o backup com segredos.');
+        return;
+      }
+      const data = await api.exportBackup(
+        exportIncludeSecrets ? { includeSecrets: true, password: exportPassword } : undefined,
+      );
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = exportIncludeSecrets ? 'codeway-mcp-backup.enc.json' : 'codeway-mcp-backup.json';
+      a.click();
+      setExportModalOpen(false);
+      setExportPassword('');
+      onToast(
+        exportIncludeSecrets
+          ? 'Backup criptografado exportado (AES-256-GCM, inclui segredos)!'
+          : 'Backup exportado (segredos mascarados)',
+      );
+    } catch (err: any) {
+      onToast(`Erro ao exportar: ${err?.message}`);
+    }
+  };
+
+  const runImportBackup = async (payload: unknown, password?: string) => {
+    const resp = await api.importBackup(payload, password);
+    const sCount = resp.serversImported ?? 0;
+    const pCount = resp.profilesImported ?? 0;
+    onToast(`Importado: ${sCount} servidor(es) e ${pCount} perfil(is)!`);
+    await onRefreshAll();
   };
 
   const importBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -114,11 +143,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
       try {
         const rawText = String(r.result || '');
         const parsed = JSON.parse(rawText);
-        const resp = await api.importBackup(parsed);
-        const sCount = resp.serversImported ?? 0;
-        const pCount = resp.profilesImported ?? 0;
-        onToast(`Importado: ${sCount} servidor(es) e ${pCount} perfil(is)!`);
-        await onRefreshAll();
+        if (parsed?.encrypted === true && parsed?.format === 'codeway-mcp-backup-v1') {
+          setPendingEncryptedBackup(parsed);
+          setImportPassword('');
+          return;
+        }
+        await runImportBackup(parsed);
       } catch (err: any) {
         onToast(`Arquivo inválido: ${err?.message}`);
       } finally {
@@ -126,6 +156,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
       }
     };
     r.readAsText(f);
+  };
+
+  const confirmEncryptedImport = async () => {
+    if (!pendingEncryptedBackup) return;
+    if (!importPassword.trim()) {
+      onToast('Informe a senha do backup criptografado.');
+      return;
+    }
+    try {
+      await runImportBackup(pendingEncryptedBackup, importPassword);
+      setPendingEncryptedBackup(null);
+      setImportPassword('');
+    } catch (err: any) {
+      onToast(`Falha ao importar: ${err?.message}`);
+    }
   };
 
   const numField = (label: string, value: number, onChange: (n: number) => void) => (
@@ -340,12 +385,78 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.backup_desc')}</div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={exportBackup}><Download size={14} /><span>{t('settings.export_backup')}</span></button>
+          <button type="button" className="btn" onClick={() => setExportModalOpen(true)}><Download size={14} /><span>{t('settings.export_backup')}</span></button>
           <label className="btn" style={{ cursor: 'pointer' }}><Upload size={14} /><span>{t('settings.import_backup')}</span><input type="file" accept=".json" style={{ display: 'none' }} onChange={importBackup} /></label>
           <button type="button" className="btn" onClick={() => api.restartDaemon().then(() => onToast(t('settings.restarted_toast')))}><RotateCw size={14} /><span>{t('settings.restart_daemon')}</span></button>
           <button type="button" className="btn btn-danger" onClick={() => api.shutdownDaemon().then(() => onToast('OK'))}><Power size={14} /><span>{t('tray.quit')}</span></button>
         </div>
       </div>
+
+      {exportModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Lock size={16} />
+              <strong style={{ fontSize: '15px' }}>Exportar Backup</strong>
+            </div>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+              <input
+                type="checkbox"
+                checked={exportIncludeSecrets}
+                onChange={(e) => setExportIncludeSecrets(e.target.checked)}
+                style={{ marginTop: '3px' }}
+              />
+              <span>Incluir segredos (Env, Headers, OAuth e API Key) protegidos por senha (AES-256-GCM)</span>
+            </label>
+            {exportIncludeSecrets && (
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Senha de criptografia</span>
+                <input
+                  type="password"
+                  className="input-field"
+                  placeholder="Digite uma senha forte..."
+                  value={exportPassword}
+                  onChange={(e) => setExportPassword(e.target.value)}
+                />
+              </label>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+              <button type="button" className="btn" onClick={() => { setExportModalOpen(false); setExportPassword(''); }}>Cancelar</button>
+              <button type="button" className="btn btn-primary" onClick={exportBackup}>
+                <Download size={14} /><span>Baixar Backup</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingEncryptedBackup !== null && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Lock size={16} />
+              <strong style={{ fontSize: '15px' }}>Backup Criptografado</strong>
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+              Este arquivo está protegido com AES-256-GCM. Informe a senha para descriptografar e restaurar.
+            </div>
+            <input
+              type="password"
+              className="input-field"
+              placeholder="Senha do backup..."
+              value={importPassword}
+              onChange={(e) => setImportPassword(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void confirmEncryptedImport(); }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button type="button" className="btn" onClick={() => { setPendingEncryptedBackup(null); setImportPassword(''); }}>Cancelar</button>
+              <button type="button" className="btn btn-primary" onClick={confirmEncryptedImport}>
+                <Upload size={14} /><span>Descriptografar e Importar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1203,15 +1203,56 @@ func (s *Server) handleI18n(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
-		return
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"servers":  domain.MaskServers(s.store.GetServers()),
+			"profiles": s.store.GetProfiles(),
+			"settings": maskSettings(s.store.GetSettings()),
+		})
+	case http.MethodPost:
+		var body struct {
+			IncludeSecrets bool   `json:"includeSecrets"`
+			Password       string `json:"password"`
+		}
+		if r.Body != nil {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err != io.EOF {
+				writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+				return
+			}
+		}
+		if !body.IncludeSecrets {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"servers":  domain.MaskServers(s.store.GetServers()),
+				"profiles": s.store.GetProfiles(),
+				"settings": maskSettings(s.store.GetSettings()),
+			})
+			return
+		}
+		if strings.TrimSpace(body.Password) == "" {
+			writeErr(w, http.StatusBadRequest, "PASSWORD_REQUIRED", "Informe uma senha para criptografar o backup com segredos.")
+			return
+		}
+		plainBytes, err := json.MarshalIndent(map[string]any{
+			"servers":  s.store.GetServers(),
+			"profiles": s.store.GetProfiles(),
+			"settings": s.store.GetSettings(),
+		}, "", "  ")
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "EXPORT_ERROR", err.Error())
+			return
+		}
+		encBytes, err := config.EncryptBackup(plainBytes, body.Password)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "ENCRYPT_ERROR", err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(encBytes)
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET or POST required")
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"servers":  domain.MaskServers(s.store.GetServers()),
-		"profiles": s.store.GetProfiles(),
-		"settings": maskSettings(s.store.GetSettings()),
-	})
 }
 
 func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
@@ -1228,6 +1269,37 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal(rawBody, &rawMap); err != nil {
 		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
+	}
+
+	// Support wrapped { "backup": ..., "password": "..." } or direct encrypted envelope
+	var password string
+	if pwRaw, ok := rawMap["password"]; ok {
+		_ = json.Unmarshal(pwRaw, &password)
+	}
+	if bRaw, ok := rawMap["backup"]; ok {
+		rawBody = bRaw
+		rawMap = nil
+		if err := json.Unmarshal(rawBody, &rawMap); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+	}
+	if config.IsEncryptedBackup(rawBody) {
+		if strings.TrimSpace(password) == "" {
+			writeErr(w, http.StatusBadRequest, "PASSWORD_REQUIRED", "Backup criptografado: informe a senha para descriptografar.")
+			return
+		}
+		plainBytes, decErr := config.DecryptBackup(rawBody, password)
+		if decErr != nil {
+			writeErr(w, http.StatusBadRequest, "DECRYPT_FAILED", decErr.Error())
+			return
+		}
+		rawBody = plainBytes
+		rawMap = nil
+		if err := json.Unmarshal(rawBody, &rawMap); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
 	}
 
 	srvCount := 0

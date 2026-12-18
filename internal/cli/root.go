@@ -951,19 +951,38 @@ func newLogsCmd(admPort *int) *cobra.Command {
 
 func newConfigCmd(admPort *int) *cobra.Command {
 	cfgCmd := &cobra.Command{Use: "config", Short: "Exportação e importação de backup completo"}
-	cfgCmd.AddCommand(&cobra.Command{
+
+	var expSecrets bool
+	var expPassword string
+	expCmd := &cobra.Command{
 		Use:   "export",
 		Short: "Exporta servidores, perfis e configurações",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			data, err := apiCall(*admPort, http.MethodGet, "/api/config/export", nil)
+			var data []byte
+			var err error
+			if expSecrets {
+				if strings.TrimSpace(expPassword) == "" {
+					return fmt.Errorf("--password é obrigatório quando --include-secrets está ativo")
+				}
+				data, err = apiCall(*admPort, http.MethodPost, "/api/config/export", map[string]any{
+					"includeSecrets": true,
+					"password":       expPassword,
+				})
+			} else {
+				data, err = apiCall(*admPort, http.MethodGet, "/api/config/export", nil)
+			}
 			if err != nil {
 				return err
 			}
 			printPrettyJSON(data)
 			return nil
 		},
-	})
-	var file string
+	}
+	expCmd.Flags().BoolVar(&expSecrets, "include-secrets", false, "Inclui segredos (Env, Headers, OAuth, API Key) em backup criptografado")
+	expCmd.Flags().StringVar(&expPassword, "password", "", "Senha para criptografar o backup quando --include-secrets for usado")
+	cfgCmd.AddCommand(expCmd)
+
+	var file, impPassword string
 	imp := &cobra.Command{
 		Use:   "import",
 		Short: "Importa backup completo",
@@ -976,6 +995,9 @@ func newConfigCmd(admPort *int) *cobra.Command {
 			if err := json.Unmarshal(raw, &body); err != nil {
 				return err
 			}
+			if impPassword != "" {
+				body = map[string]any{"backup": body, "password": impPassword}
+			}
 			data, err := apiCall(*admPort, http.MethodPost, "/api/config/import", body)
 			if err != nil {
 				return err
@@ -985,6 +1007,7 @@ func newConfigCmd(admPort *int) *cobra.Command {
 		},
 	}
 	imp.Flags().StringVar(&file, "file", "", "Arquivo de backup JSON")
+	imp.Flags().StringVar(&impPassword, "password", "", "Senha para descriptografar backup criptografado")
 	_ = imp.MarkFlagRequired("file")
 	cfgCmd.AddCommand(imp)
 	return cfgCmd

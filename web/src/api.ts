@@ -179,12 +179,17 @@ export const api = {
       messages: Record<string, string>;
     }>(lang ? `/api/i18n?lang=${encodeURIComponent(lang)}` : '/api/i18n'),
 
-  exportBackup: () =>
-    request<{ servers: ServerConfig[]; profiles: Profile[]; settings: AppSettings }>('/api/config/export'),
-  importBackup: (payload: unknown) =>
-    request<{ ok: boolean; serversImported?: number; profilesImported?: number }>('/api/config/import', {
+  exportBackup: (opts?: { includeSecrets?: boolean; password?: string }) =>
+    opts?.includeSecrets
+      ? request<unknown>('/api/config/export', {
+          method: 'POST',
+          body: JSON.stringify({ includeSecrets: true, password: opts.password || '' }),
+        })
+      : request<{ servers: ServerConfig[]; profiles: Profile[]; settings: AppSettings }>('/api/config/export'),
+  importBackup: (payload: unknown, password?: string) =>
+    request<{ ok: boolean; serversImported?: number; profilesImported?: number; settingsImported?: boolean }>('/api/config/import', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(password !== undefined ? { backup: payload, password } : payload),
     }),
 
   // Update endpoints

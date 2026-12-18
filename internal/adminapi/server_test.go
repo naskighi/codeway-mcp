@@ -235,3 +235,78 @@ func TestAdminAPI_ConfigImportValidatesSlugsAndRestoresSettings(t *testing.T) {
 		t.Fatalf("settings not restored properly: %+v", gotSettings)
 	}
 }
+
+func TestAdminAPI_EncryptedBackupExportAndImport(t *testing.T) {
+	srv := newTestAdminServer(t)
+	h := srv.Handler()
+
+	_ = srv.store.SaveServers([]domain.ServerConfig{
+		{Name: "enc-srv", Command: "npx", Env: map[string]string{"DB_SECRET": "top-secret-env"}},
+	})
+	_ = srv.store.SaveProfiles([]domain.Profile{
+		{Name: "enc-prof", Access: map[string]domain.ProfileServerAccess{"enc-srv": {Enabled: true}}},
+	})
+	s := srv.store.GetSettings()
+	s.AI.APIKey = "sk-ai-secret"
+	_ = srv.store.SaveSettings(s)
+
+	// 1. Export encrypted backup with secrets
+	expReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/config/export", strings.NewReader(`{"includeSecrets":true,"password":"my-backup-pass"}`))
+	expReq.RemoteAddr = "127.0.0.1:50000"
+	expReq.Host = "127.0.0.1:3848"
+	expReq.Header.Set("Content-Type", "application/json")
+	expRec := httptest.NewRecorder()
+	h.ServeHTTP(expRec, expReq)
+	if expRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/config/export failed: %d: %s", expRec.Code, expRec.Body.String())
+	}
+	encJSON := expRec.Body.String()
+	if strings.Contains(encJSON, "top-secret-env") || strings.Contains(encJSON, "sk-ai-secret") {
+		t.Fatalf("encrypted export leaked plaintext secrets")
+	}
+
+	// Wipe current store in a fresh server instance
+	srv2 := newTestAdminServer(t)
+	h2 := srv2.Handler()
+
+	// 2. Import without password fails with 400
+	noPwReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/config/import", strings.NewReader(encJSON))
+	noPwReq.RemoteAddr = "127.0.0.1:50000"
+	noPwReq.Host = "127.0.0.1:3848"
+	noPwReq.Header.Set("Content-Type", "application/json")
+	noPwRec := httptest.NewRecorder()
+	h2.ServeHTTP(noPwRec, noPwReq)
+	if noPwRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when password missing, got %d", noPwRec.Code)
+	}
+
+	// 3. Import with wrong password fails with 400
+	badPwReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/config/import", strings.NewReader(`{"backup":`+encJSON+`,"password":"wrong"}`))
+	badPwReq.RemoteAddr = "127.0.0.1:50000"
+	badPwReq.Host = "127.0.0.1:3848"
+	badPwReq.Header.Set("Content-Type", "application/json")
+	badPwRec := httptest.NewRecorder()
+	h2.ServeHTTP(badPwRec, badPwReq)
+	if badPwRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for wrong password, got %d", badPwRec.Code)
+	}
+
+	// 4. Import with right password restores plaintext secrets
+	okReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/config/import", strings.NewReader(`{"backup":`+encJSON+`,"password":"my-backup-pass"}`))
+	okReq.RemoteAddr = "127.0.0.1:50000"
+	okReq.Host = "127.0.0.1:3848"
+	okReq.Header.Set("Content-Type", "application/json")
+	okRec := httptest.NewRecorder()
+	h2.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid encrypted import, got %d: %s", okRec.Code, okRec.Body.String())
+	}
+
+	restoredSrv, ok := srv2.store.GetServer("enc-srv")
+	if !ok || restoredSrv.Env["DB_SECRET"] != "top-secret-env" {
+		t.Fatalf("expected DB_SECRET restored, got %+v", restoredSrv)
+	}
+	if srv2.store.GetSettings().AI.APIKey != "sk-ai-secret" {
+		t.Fatalf("expected AI.APIKey restored, got %q", srv2.store.GetSettings().AI.APIKey)
+	}
+}
