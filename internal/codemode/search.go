@@ -188,10 +188,8 @@ func SearchToolsDetailed(
 				Description: eff.Description,
 				State:       state,
 			})
-			if len(tools) == 0 {
-				if cat, ok := sup.GetCatalog(srv.Name, eff.InstanceName); ok && len(cat.Tools) > 0 {
-					tools = cat.Tools
-				}
+			if cat, ok := sup.GetCatalog(srv.Name, eff.InstanceName); ok && len(cat.Tools) > 0 {
+				tools = mergeUniqueTools(tools, cat.Tools)
 			}
 		}
 
@@ -350,6 +348,23 @@ func tokenize(q string) []string {
 	}
 	fields := strings.Fields(q)
 	return fields
+}
+
+func mergeUniqueTools(dst, src []domain.ToolInfo) []domain.ToolInfo {
+	if len(src) == 0 {
+		return dst
+	}
+	seen := make(map[string]bool, len(dst))
+	for _, t := range dst {
+		seen[t.Name] = true
+	}
+	for _, t := range src {
+		if !seen[t.Name] {
+			seen[t.Name] = true
+			dst = append(dst, t)
+		}
+	}
+	return dst
 }
 
 func maxInt(a, b int) int {

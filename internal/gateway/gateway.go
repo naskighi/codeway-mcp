@@ -471,10 +471,11 @@ func (s *Server) listAuthorizedResources(profile domain.Profile) []domain.Resour
 				continue
 			}
 			for _, r := range cat.Resources {
-				if seen[r.URI] {
+				dedupKey := srv.Name + "::" + r.URI
+				if seen[dedupKey] {
 					continue
 				}
-				seen[r.URI] = true
+				seen[dedupKey] = true
 				cp := r
 				if cp.Name != "" {
 					cp.Name = fmt.Sprintf("[%s] %s", srv.Name, cp.Name)
