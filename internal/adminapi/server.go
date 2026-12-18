@@ -18,6 +18,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/gateway"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/oauth"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
 	"github.com/naskighi/codeway-mcp/internal/updater"
 	"github.com/naskighi/codeway-mcp/internal/webui"
@@ -325,6 +326,12 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 	// Sub-routes: /api/servers/{name}/instances[/{inst}]
 	if len(parts) >= 2 && parts[1] == "instances" {
 		s.handleServerInstances(w, r, srvName, parts[2:])
+		return
+	}
+
+	// Sub-route: /api/servers/{name}/oauth/start
+	if len(parts) == 3 && parts[1] == "oauth" && parts[2] == "start" {
+		s.handleServerOAuthStart(w, r, srvName)
 		return
 	}
 
@@ -817,6 +824,100 @@ func (s *Server) handleActivityMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, metrics)
+}
+
+func (s *Server) handleServerOAuthStart(w http.ResponseWriter, r *http.Request, srvName string) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	srv, ok := s.store.GetServer(srvName)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Server %q not found", srvName))
+		return
+	}
+	var body struct {
+		Instance string `json:"instance"`
+		ClientID string `json:"clientId"`
+		Scope    string `json:"scope"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	instName := strings.TrimSpace(body.Instance)
+	if instName == "" {
+		instName = "default"
+	}
+
+	targetURL := srv.URL
+	var oa *domain.OAuthConfig
+	if len(srv.Instances) == 0 || instName == "default" {
+		if srv.OAuth != nil {
+			cp := *srv.OAuth
+			oa = &cp
+		}
+	} else {
+		for _, inst := range srv.Instances {
+			if inst.Name == instName {
+				if inst.URL != "" {
+					targetURL = inst.URL
+				}
+				if inst.OAuth != nil {
+					cp := *inst.OAuth
+					oa = &cp
+				}
+				break
+			}
+		}
+	}
+	if targetURL == "" {
+		writeErr(w, http.StatusBadRequest, "INVALID_TRANSPORT", "OAuth 2.1 requires a remote HTTP/SSE server URL")
+		return
+	}
+	if oa == nil {
+		oa = &domain.OAuthConfig{Enabled: true}
+	}
+	if body.ClientID != "" {
+		oa.ClientID = body.ClientID
+	}
+	if body.Scope != "" {
+		oa.Scope = body.Scope
+	}
+
+	authURL, doneCh, err := oauth.StartPKCEFlow(context.Background(), targetURL, oa, func(updated *domain.OAuthConfig) {
+		cur, found := s.store.GetServer(srvName)
+		if !found {
+			return
+		}
+		if len(cur.Instances) == 0 || instName == "default" {
+			cur.OAuth = updated
+		} else {
+			for i := range cur.Instances {
+				if cur.Instances[i].Name == instName {
+					cur.Instances[i].OAuth = updated
+					break
+				}
+			}
+		}
+		_ = s.store.UpsertServer(cur)
+		s.sup.SyncFromConfig()
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			_, _ = s.sup.RefreshCatalog(ctx, srvName, instName)
+		}()
+	})
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "OAUTH_START_ERROR", err.Error())
+		return
+	}
+	go func() {
+		<-doneCh
+	}()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authUrl":  authURL,
+		"server":   srvName,
+		"instance": instName,
+	})
 }
 
 func (s *Server) handleLogByID(w http.ResponseWriter, r *http.Request) {

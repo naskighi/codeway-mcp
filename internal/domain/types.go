@@ -42,6 +42,20 @@ const (
 	SelfMgmtAdmin    SelfManagementLevel = "admin"
 )
 
+// OAuthConfig stores OAuth 2.1 PKCE metadata and tokens for remote HTTP/SSE MCP servers.
+type OAuthConfig struct {
+	Enabled               bool   `json:"enabled,omitempty"`
+	ClientID              string `json:"clientId,omitempty"`
+	ClientSecret          string `json:"clientSecret,omitempty"`
+	Scope                 string `json:"scope,omitempty"`
+	AuthorizationEndpoint string `json:"authorizationEndpoint,omitempty"`
+	TokenEndpoint         string `json:"tokenEndpoint,omitempty"`
+	RegistrationEndpoint  string `json:"registrationEndpoint,omitempty"`
+	AccessToken           string `json:"accessToken,omitempty"`
+	RefreshToken          string `json:"refreshToken,omitempty"`
+	ExpiresAt             int64  `json:"expiresAt,omitempty"`
+}
+
 // InstanceConfig overrides base server configuration for a specific named instance.
 type InstanceConfig struct {
 	Name           string            `json:"name"`
@@ -50,6 +64,7 @@ type InstanceConfig struct {
 	Env            map[string]string `json:"env,omitempty"`
 	URL            string            `json:"url,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
+	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
 	Lifecycle      LifecycleMode     `json:"lifecycle,omitempty"`
 	IdleTimeoutSec int               `json:"idleTimeoutSec,omitempty"`
@@ -67,6 +82,7 @@ type ServerConfig struct {
 	Env            map[string]string `json:"env,omitempty"`
 	URL            string            `json:"url,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
+	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
 	Lifecycle      LifecycleMode     `json:"lifecycle,omitempty"`
 	IdleTimeoutSec int               `json:"idleTimeoutSec,omitempty"`
@@ -86,6 +102,7 @@ type EffectiveInstance struct {
 	Env            map[string]string `json:"env,omitempty"`
 	URL            string            `json:"url,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
+	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled"`
 	Lifecycle      LifecycleMode     `json:"lifecycle"`
 	IdleTimeoutSec int               `json:"idleTimeoutSec"`
@@ -123,6 +140,7 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 			Env:            cloneMap(s.Env),
 			URL:            s.URL,
 			Headers:        cloneMap(s.Headers),
+			OAuth:          s.OAuth,
 			Disabled:       s.Disabled,
 			Lifecycle:      baseLifecycle,
 			IdleTimeoutSec: baseIdle,
@@ -165,6 +183,10 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 		if idle <= 0 {
 			idle = baseIdle
 		}
+		oauthCfg := s.OAuth
+		if inst.OAuth != nil {
+			oauthCfg = inst.OAuth
+		}
 		out = append(out, EffectiveInstance{
 			ServerName:     s.Name,
 			InstanceName:   inst.Name,
@@ -177,6 +199,7 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 			Env:            mergedEnv,
 			URL:            url,
 			Headers:        mergedHeaders,
+			OAuth:          oauthCfg,
 			Disabled:       s.Disabled || inst.Disabled,
 			Lifecycle:      lc,
 			IdleTimeoutSec: idle,

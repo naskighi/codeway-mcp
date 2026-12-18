@@ -159,6 +159,15 @@ export const api = {
   getActivityMetrics: (range: 'hour' | 'day' | 'week' | 'month') =>
     request<import('./types').ActivityMetrics>(`/api/metrics/activity?range=${encodeURIComponent(range)}`),
 
+  startServerOAuth: (name: string, instance?: string) =>
+    request<{ authUrl: string; server: string; instance: string }>(
+      `/api/servers/${encodeURIComponent(name)}/oauth/start`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ instance: instance || 'default' }),
+      },
+    ),
+
   getSettings: () => request<AppSettings>('/api/settings'),
   saveSettings: (cfg: AppSettings) =>
     request<AppSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(cfg) }),

@@ -123,6 +123,23 @@ func (s *Store) SaveServers(servers []domain.ServerConfig) error {
 	return nil
 }
 
+// UpsertServer inserts or replaces a ServerConfig by name and persists servers.json.
+func (s *Store) UpsertServer(srv domain.ServerConfig) error {
+	servers := s.GetServers()
+	replaced := false
+	for i := range servers {
+		if servers[i].Name == srv.Name {
+			servers[i] = srv
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		servers = append(servers, srv)
+	}
+	return s.SaveServers(servers)
+}
+
 func (s *Store) GetProfiles() []domain.Profile {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

@@ -212,7 +212,9 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 		return map[string]any{
 			"protocolVersion": "2025-03-26",
 			"capabilities": map[string]any{
-				"tools": map[string]any{"listChanged": false},
+				"tools":     map[string]any{"listChanged": false},
+				"resources": map[string]any{"subscribe": false, "listChanged": false},
+				"prompts":   map[string]any{"listChanged": false},
 			},
 			"serverInfo": map[string]any{
 				"name":    "codeway-mcp",
@@ -311,6 +313,49 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 			}, nil
 		}
 
+	case "resources/list":
+		return map[string]any{"resources": s.listAuthorizedResources(profile)}, nil
+
+	case "resources/read":
+		rawBytes, _ := json.Marshal(req.Params)
+		var params struct {
+			URI string `json:"uri"`
+		}
+		if err := json.Unmarshal(rawBytes, &params); err != nil || strings.TrimSpace(params.URI) == "" {
+			return nil, &mcpproto.RPCError{Code: -32602, Message: "Invalid resources/read params: uri required"}
+		}
+		srv, inst, rawURI, ok := s.resolveAuthorizedResource(profile, params.URI)
+		if !ok {
+			return nil, &mcpproto.RPCError{Code: -32602, Message: fmt.Sprintf("Resource %q not found or not authorized for profile %q", params.URI, profile.Name)}
+		}
+		res, err := s.sup.ReadResource(ctx, srv, inst, rawURI)
+		if err != nil {
+			return nil, &mcpproto.RPCError{Code: -32000, Message: err.Error()}
+		}
+		return res, nil
+
+	case "prompts/list":
+		return map[string]any{"prompts": s.listAuthorizedPrompts(profile)}, nil
+
+	case "prompts/get":
+		rawBytes, _ := json.Marshal(req.Params)
+		var params struct {
+			Name      string            `json:"name"`
+			Arguments map[string]string `json:"arguments"`
+		}
+		if err := json.Unmarshal(rawBytes, &params); err != nil || strings.TrimSpace(params.Name) == "" {
+			return nil, &mcpproto.RPCError{Code: -32602, Message: "Invalid prompts/get params: name required"}
+		}
+		srv, inst, promptName, ok := s.resolveAuthorizedPrompt(profile, params.Name)
+		if !ok {
+			return nil, &mcpproto.RPCError{Code: -32602, Message: fmt.Sprintf("Prompt %q not found or not authorized for profile %q", params.Name, profile.Name)}
+		}
+		res, err := s.sup.GetPrompt(ctx, srv, inst, promptName, params.Arguments)
+		if err != nil {
+			return nil, &mcpproto.RPCError{Code: -32000, Message: err.Error()}
+		}
+		return res, nil
+
 	default:
 		return nil, &mcpproto.RPCError{Code: -32601, Message: fmt.Sprintf("Method %q not found", req.Method)}
 	}
@@ -345,4 +390,133 @@ func writeRPCError(w http.ResponseWriter, id any, code int, msg string) {
 		"id":      id,
 		"error":   map[string]any{"code": code, "message": msg},
 	})
+}
+
+func (s *Server) listAuthorizedResources(profile domain.Profile) []domain.ResourceInfo {
+	defaultIdle := s.store.GetSettings().DefaultIdleMinutes * 60
+	var out []domain.ResourceInfo
+	seen := make(map[string]bool)
+
+	for _, srv := range s.store.GetServers() {
+		if srv.Disabled {
+			continue
+		}
+		for _, eff := range srv.ResolveInstances(defaultIdle) {
+			if eff.Disabled || !profile.AllowsInstance(srv.Name, eff.InstanceName) {
+				continue
+			}
+			cat, ok := s.sup.GetCatalog(srv.Name, eff.InstanceName)
+			if !ok {
+				continue
+			}
+			for _, r := range cat.Resources {
+				if seen[r.URI] {
+					continue
+				}
+				seen[r.URI] = true
+				cp := r
+				if cp.Name != "" {
+					cp.Name = fmt.Sprintf("[%s] %s", srv.Name, cp.Name)
+				} else {
+					cp.Name = fmt.Sprintf("[%s] %s", srv.Name, r.URI)
+				}
+				out = append(out, cp)
+			}
+		}
+	}
+	if out == nil {
+		return []domain.ResourceInfo{}
+	}
+	return out
+}
+
+func (s *Server) resolveAuthorizedResource(profile domain.Profile, uri string) (string, string, string, bool) {
+	defaultIdle := s.store.GetSettings().DefaultIdleMinutes * 60
+	for _, srv := range s.store.GetServers() {
+		if srv.Disabled {
+			continue
+		}
+		for _, eff := range srv.ResolveInstances(defaultIdle) {
+			if eff.Disabled || !profile.AllowsInstance(srv.Name, eff.InstanceName) {
+				continue
+			}
+			cat, ok := s.sup.GetCatalog(srv.Name, eff.InstanceName)
+			if !ok {
+				continue
+			}
+			for _, r := range cat.Resources {
+				if r.URI == uri {
+					return srv.Name, eff.InstanceName, r.URI, true
+				}
+			}
+		}
+	}
+	return "", "", "", false
+}
+
+func (s *Server) listAuthorizedPrompts(profile domain.Profile) []domain.PromptInfo {
+	defaultIdle := s.store.GetSettings().DefaultIdleMinutes * 60
+	var out []domain.PromptInfo
+	seen := make(map[string]bool)
+
+	for _, srv := range s.store.GetServers() {
+		if srv.Disabled {
+			continue
+		}
+		for _, eff := range srv.ResolveInstances(defaultIdle) {
+			if eff.Disabled || !profile.AllowsInstance(srv.Name, eff.InstanceName) {
+				continue
+			}
+			cat, ok := s.sup.GetCatalog(srv.Name, eff.InstanceName)
+			if !ok {
+				continue
+			}
+			for _, p := range cat.Prompts {
+				namespaced := srv.Name + "/" + p.Name
+				if seen[namespaced] {
+					continue
+				}
+				seen[namespaced] = true
+				cp := p
+				cp.Name = namespaced
+				out = append(out, cp)
+			}
+		}
+	}
+	if out == nil {
+		return []domain.PromptInfo{}
+	}
+	return out
+}
+
+func (s *Server) resolveAuthorizedPrompt(profile domain.Profile, name string) (string, string, string, bool) {
+	defaultIdle := s.store.GetSettings().DefaultIdleMinutes * 60
+	var wantSrv, wantPrompt string
+	if idx := strings.Index(name, "/"); idx > 0 {
+		wantSrv = name[:idx]
+		wantPrompt = name[idx+1:]
+	} else {
+		wantPrompt = name
+	}
+
+	for _, srv := range s.store.GetServers() {
+		if srv.Disabled || (wantSrv != "" && srv.Name != wantSrv) {
+			continue
+		}
+		for _, eff := range srv.ResolveInstances(defaultIdle) {
+			if eff.Disabled || !profile.AllowsInstance(srv.Name, eff.InstanceName) {
+				continue
+			}
+			cat, ok := s.sup.GetCatalog(srv.Name, eff.InstanceName)
+			if !ok {
+				continue
+			}
+			for _, p := range cat.Prompts {
+				if p.Name == wantPrompt {
+					return srv.Name, eff.InstanceName, p.Name, true
+				}
+			}
+		}
+	}
+	return "", "", "", false
 }

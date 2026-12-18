@@ -15,6 +15,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/mcpproto"
+	"github.com/naskighi/codeway-mcp/internal/oauth"
 )
 
 const (
@@ -463,7 +464,23 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 
 	var client *mcpproto.Client
 	if mi.cfg.Transport == domain.TransportSSE || mi.cfg.Transport == domain.TransportStreamableHTTP {
-		tr := mcpproto.NewHTTPTransport(mi.cfg.URL, mi.cfg.Headers)
+		headers := make(map[string]string, len(mi.cfg.Headers)+1)
+		for k, v := range mi.cfg.Headers {
+			headers[k] = v
+		}
+		if mi.cfg.OAuth != nil && mi.cfg.OAuth.Enabled {
+			tok, refreshed, err := oauth.EnsureValidToken(ctx, mi.cfg.OAuth)
+			if err != nil {
+				mi.status.State = domain.StateOffline
+				mi.status.LastError = err.Error()
+				return err
+			}
+			headers["Authorization"] = "Bearer " + tok
+			if refreshed {
+				s.persistOAuth(mi.cfg.ServerName, mi.cfg.InstanceName, mi.cfg.OAuth)
+			}
+		}
+		tr := mcpproto.NewHTTPTransport(mi.cfg.URL, headers)
 		client = mcpproto.NewClient(tr)
 	} else {
 		cmd := prepareCommand(mi.cfg.Command, mi.cfg.Args)
@@ -717,4 +734,22 @@ func (s *Supervisor) emit(server, instance, event string) {
 		}
 	}
 	s.subsMu.RUnlock()
+}
+
+func (s *Supervisor) persistOAuth(serverName, instanceName string, oa *domain.OAuthConfig) {
+	srv, ok := s.store.GetServer(serverName)
+	if !ok {
+		return
+	}
+	if len(srv.Instances) == 0 || instanceName == "default" {
+		srv.OAuth = oa
+	} else {
+		for i := range srv.Instances {
+			if srv.Instances[i].Name == instanceName {
+				srv.Instances[i].OAuth = oa
+				break
+			}
+		}
+	}
+	_ = s.store.UpsertServer(srv)
 }

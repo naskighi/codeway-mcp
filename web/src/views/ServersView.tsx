@@ -217,6 +217,16 @@ export const ServersView: React.FC<ServersViewProps> = ({
     }
   };
 
+  const handleStartOAuth = async () => {
+    try {
+      const res = await api.startServerOAuth(srv.name, inst.name);
+      window.open(res.authUrl, '_blank', 'noopener,noreferrer');
+      onToast(`Fluxo OAuth 2.1 aberto para ${srv.name}/${inst.name}. Conclua no navegador.`);
+    } catch (err: any) {
+      onToast(`Erro OAuth: ${err?.message || 'falha ao iniciar'}`);
+    }
+  };
+
   const handleRefreshCatalog = async () => {
     try {
       setLoadingCatalog(true);
@@ -568,6 +578,16 @@ export const ServersView: React.FC<ServersViewProps> = ({
                 <RefreshCw size={13} />
                 <span>Catálogo</span>
               </button>
+              {(srv.type === 'streamable-http' || srv.type === 'sse') && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleStartOAuth}
+                  title="Autenticar servidor remoto via OAuth 2.1 (PKCE)"
+                >
+                  <span>OAuth 2.1</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-sm"

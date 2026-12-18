@@ -139,6 +139,65 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	_ = consoleObj.Set("error", captureLog("error"))
 	_ = vm.Set("console", consoleObj)
 
+	// Helper to settle an async MCP operation as a goja.Promise on the VM goroutine
+	dispatchPromise := func(serverName, instanceName, traceName string, fn func(tCtx context.Context) (any, error)) *goja.Promise {
+		p, resolve, reject := vm.NewPromise()
+		n := callCount.Add(1)
+		if int(n) > limits.MaxToolCalls {
+			_ = reject(vm.NewTypeError("Maximum MCP tool call limit (%d) exceeded", limits.MaxToolCalls))
+			return p
+		}
+		go func() {
+			tStart := time.Now()
+			toolTimeout := time.Duration(limits.ToolTimeoutMs) * time.Millisecond
+			if toolTimeout <= 0 {
+				toolTimeout = 30 * time.Second
+			}
+			tCtx, tCancel := context.WithTimeout(execCtx, toolTimeout)
+			defer tCancel()
+
+			var outVal any
+			var callErr error
+			if serverName != "codeway_mcp" && !profile.AllowsInstance(serverName, instanceName) {
+				callErr = fmt.Errorf("ACCESS_DENIED: instance %s/%s is not allowed for profile %q", serverName, instanceName, profile.Name)
+			} else {
+				outVal, callErr = fn(tCtx)
+			}
+			dur := time.Since(tStart).Milliseconds()
+			tasks <- func() {
+				trEntry := SubCallTrace{
+					Server:     serverName,
+					Instance:   instanceName,
+					Tool:       traceName,
+					DurationMs: dur,
+					Success:    callErr == nil,
+				}
+				if callErr != nil {
+					trEntry.Error = callErr.Error()
+				}
+				traces = append(traces, trEntry)
+				if callErr != nil {
+					_ = reject(vm.NewGoError(callErr))
+				} else {
+					_ = resolve(outVal)
+				}
+			}
+		}()
+		return p
+	}
+
+	dispatchResourceRead := func(serverName, instanceName, uri string) *goja.Promise {
+		return dispatchPromise(serverName, instanceName, "$readResource:"+uri, func(tCtx context.Context) (any, error) {
+			return sb.sup.ReadResource(tCtx, serverName, instanceName, uri)
+		})
+	}
+
+	dispatchPromptGet := func(serverName, instanceName, name string, args map[string]string) *goja.Promise {
+		return dispatchPromise(serverName, instanceName, "$getPrompt:"+name, func(tCtx context.Context) (any, error) {
+			return sb.sup.GetPrompt(tCtx, serverName, instanceName, name, args)
+		})
+	}
+
 	// Helper to invoke a tool asynchronously via goroutine and settle goja.Promise on the VM goroutine
 	dispatchMCPCall := func(serverName, instanceName, toolName string, args map[string]any) *goja.Promise {
 		p, resolve, reject := vm.NewPromise()
@@ -263,6 +322,28 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 					return vm.ToValue(dispatchMCPCall(srvName, instName, toolName, args))
 				})
 			}
+			if srvName != "codeway_mcp" {
+				_ = obj.Set("$readResource", func(call goja.FunctionCall) goja.Value {
+					if len(call.Arguments) == 0 {
+						panic(vm.NewTypeError("$readResource(uri) requires a URI"))
+					}
+					return vm.ToValue(dispatchResourceRead(srvName, instName, call.Arguments[0].String()))
+				})
+				_ = obj.Set("$getPrompt", func(call goja.FunctionCall) goja.Value {
+					if len(call.Arguments) == 0 {
+						panic(vm.NewTypeError("$getPrompt(name, args?) requires a prompt name"))
+					}
+					pArgs := map[string]string{}
+					if len(call.Arguments) > 1 && !goja.IsUndefined(call.Arguments[1]) && !goja.IsNull(call.Arguments[1]) {
+						if m, ok := call.Arguments[1].Export().(map[string]any); ok {
+							for k, v := range m {
+								pArgs[k] = fmt.Sprintf("%v", v)
+							}
+						}
+					}
+					return vm.ToValue(dispatchPromptGet(srvName, instName, call.Arguments[0].String(), pArgs))
+				})
+			}
 			return obj
 		}
 
@@ -327,6 +408,38 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 			inst = call.Arguments[3].String()
 		}
 		return vm.ToValue(dispatchMCPCall(srv, inst, tool, args))
+	})
+	_ = mcpHelper.Set("readResource", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 2 {
+			panic(vm.NewTypeError("mcp.readResource(server, uri, instance?) requires server and uri"))
+		}
+		srv := call.Arguments[0].String()
+		uri := call.Arguments[1].String()
+		inst := "default"
+		if len(call.Arguments) > 2 && !goja.IsUndefined(call.Arguments[2]) && !goja.IsNull(call.Arguments[2]) {
+			inst = call.Arguments[2].String()
+		}
+		return vm.ToValue(dispatchResourceRead(srv, inst, uri))
+	})
+	_ = mcpHelper.Set("getPrompt", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 2 {
+			panic(vm.NewTypeError("mcp.getPrompt(server, name, args?, instance?) requires server and name"))
+		}
+		srv := call.Arguments[0].String()
+		name := call.Arguments[1].String()
+		pArgs := map[string]string{}
+		if len(call.Arguments) > 2 && !goja.IsUndefined(call.Arguments[2]) && !goja.IsNull(call.Arguments[2]) {
+			if m, ok := call.Arguments[2].Export().(map[string]any); ok {
+				for k, v := range m {
+					pArgs[k] = fmt.Sprintf("%v", v)
+				}
+			}
+		}
+		inst := "default"
+		if len(call.Arguments) > 3 && !goja.IsUndefined(call.Arguments[3]) && !goja.IsNull(call.Arguments[3]) {
+			inst = call.Arguments[3].String()
+		}
+		return vm.ToValue(dispatchPromptGet(srv, inst, name, pArgs))
 	})
 	_ = vm.Set("mcp", mcpHelper)
 
