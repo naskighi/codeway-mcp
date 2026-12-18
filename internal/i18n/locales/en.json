@@ -206,6 +206,8 @@
   "srv.catalog_updated": "Catalog for {server}/{instance} updated ({count} tools)",
   "srv.catalog_error": "Failed to update catalog: {error}",
   "srv.base_saved": "Base configuration for \"{name}\" saved!",
+  "srv.confirm_delete": "Are you sure you want to delete server \"{name}\" and all its instances?",
+  "srv.deleted_toast": "Server \"{name}\" removed",
   "srv.instance_removed": "Instance \"{name}\" removed",
   "srv.instance_added": "Instance \"{name}\" added to {server}!",
   "srv.default_inst_desc": "Default instance",

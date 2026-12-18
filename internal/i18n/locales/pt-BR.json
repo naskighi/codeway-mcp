@@ -206,6 +206,8 @@
   "srv.catalog_updated": "Catálogo de {server}/{instance} atualizado ({count} tools)",
   "srv.catalog_error": "Erro ao atualizar catálogo: {error}",
   "srv.base_saved": "Configuração base de \"{name}\" salva!",
+  "srv.confirm_delete": "Tem certeza que deseja excluir o servidor \"{name}\" e todas as suas instâncias?",
+  "srv.deleted_toast": "Servidor \"{name}\" removido",
   "srv.instance_removed": "Instância \"{name}\" removida",
   "srv.instance_added": "Instância \"{name}\" adicionada em {server}!",
   "srv.default_inst_desc": "Instância padrão",

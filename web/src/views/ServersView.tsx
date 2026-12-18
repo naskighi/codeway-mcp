@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCw,
   Square,
+  Trash2,
   X,
 } from 'lucide-react';
 import type {
@@ -340,13 +341,16 @@ export const ServersView: React.FC<ServersViewProps> = ({
   };
 
   const handleDeleteServer = async () => {
+    if (!window.confirm(t('srv.confirm_delete', { name: srv.name }))) {
+      return;
+    }
     try {
       const deletedName = srv.name;
       await api.deleteServer(deletedName);
-      onToast(`Servidor "${deletedName}" removido`);
+      onToast(t('srv.deleted_toast', { name: deletedName }));
       await onRefreshAll();
     } catch (err: any) {
-      onToast(`Erro ao excluir: ${err?.message}`);
+      onToast(`Erro: ${err?.message}`);
     }
   };
 
@@ -602,6 +606,14 @@ export const ServersView: React.FC<ServersViewProps> = ({
               >
                 <Plus size={13} />
                 <span>{t('srv.new_instance')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={handleDeleteServer}
+                title={t('common.delete')}
+              >
+                <Trash2 size={13} />
               </button>
             </div>
           </div>
