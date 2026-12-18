@@ -12,12 +12,12 @@ type processHandle struct {
 	pgid int
 }
 
-func prepareCommand(command string, args []string) *exec.Cmd {
+func prepareCommand(command string, args []string) (*exec.Cmd, error) {
 	cmd := exec.Command(command, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setpgid: true,
 	}
-	return cmd
+	return cmd, nil
 }
 
 func attachProcessGroup(cmd *exec.Cmd) (*processHandle, error) {

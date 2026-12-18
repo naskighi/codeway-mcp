@@ -129,3 +129,22 @@ func TestStartPKCEFlow_CallbackExchange(t *testing.T) {
 		t.Fatalf("unexpected saved OAuth config: %+v", saved)
 	}
 }
+
+func TestOAuth_RejectsUnsafeEndpointSchemes(t *testing.T) {
+	badAuthEndpoints := []string{
+		"javascript:alert(1)",
+		"file:///etc/passwd",
+		"http://evil.example/authorize",
+	}
+	for _, ep := range badAuthEndpoints {
+		_, _, err := StartPKCEFlow(context.Background(), "https://mcp.example.com", &domain.OAuthConfig{
+			Enabled:               true,
+			ClientID:              "cid",
+			AuthorizationEndpoint: ep,
+			TokenEndpoint:         "https://mcp.example.com/token",
+		}, nil)
+		if err == nil {
+			t.Fatalf("expected error for unsafe authorizationEndpoint %q", ep)
+		}
+	}
+}

@@ -49,7 +49,10 @@ func DiscoverMetadata(ctx context.Context, mcpURL string) (Metadata, error) {
 	authServerBase := origin
 	// 1. Try RFC 9728 Protected Resource Metadata
 	if pr, ok := fetchJSON[protectedResourceMeta](ctx, client, origin+"/.well-known/oauth-protected-resource"); ok && len(pr.AuthorizationServers) > 0 {
-		authServerBase = strings.TrimRight(pr.AuthorizationServers[0], "/")
+		candidate := strings.TrimRight(pr.AuthorizationServers[0], "/")
+		if validateOAuthEndpointURL(candidate) == nil {
+			authServerBase = candidate
+		}
 	}
 
 	// 2. Try RFC 8414 Authorization Server Metadata (then OIDC fallback)
@@ -58,6 +61,9 @@ func DiscoverMetadata(ctx context.Context, mcpURL string) (Metadata, error) {
 		authServerBase + "/.well-known/openid-configuration",
 	} {
 		if md, ok := fetchJSON[Metadata](ctx, client, wellKnown); ok && md.AuthorizationEndpoint != "" && md.TokenEndpoint != "" {
+			if err := validateOAuthMetadata(md); err != nil {
+				return Metadata{}, err
+			}
 			return md, nil
 		}
 	}
@@ -161,6 +167,18 @@ func StartPKCEFlow(
 		}
 		if cfg.RegistrationEndpoint == "" {
 			cfg.RegistrationEndpoint = md.RegistrationEndpoint
+		}
+	}
+
+	if err := validateOAuthEndpointURL(cfg.AuthorizationEndpoint); err != nil {
+		return "", nil, fmt.Errorf("invalid authorization endpoint: %w", err)
+	}
+	if err := validateOAuthEndpointURL(cfg.TokenEndpoint); err != nil {
+		return "", nil, fmt.Errorf("invalid token endpoint: %w", err)
+	}
+	if cfg.RegistrationEndpoint != "" {
+		if err := validateOAuthEndpointURL(cfg.RegistrationEndpoint); err != nil {
+			return "", nil, fmt.Errorf("invalid registration endpoint: %w", err)
 		}
 	}
 
@@ -346,6 +364,41 @@ func fetchJSON[T any](ctx context.Context, client *http.Client, targetURL string
 		return zero, false
 	}
 	return out, true
+}
+
+func validateOAuthMetadata(md Metadata) error {
+	if err := validateOAuthEndpointURL(md.AuthorizationEndpoint); err != nil {
+		return fmt.Errorf("invalid authorization_endpoint: %w", err)
+	}
+	if err := validateOAuthEndpointURL(md.TokenEndpoint); err != nil {
+		return fmt.Errorf("invalid token_endpoint: %w", err)
+	}
+	if md.RegistrationEndpoint != "" {
+		if err := validateOAuthEndpointURL(md.RegistrationEndpoint); err != nil {
+			return fmt.Errorf("invalid registration_endpoint: %w", err)
+		}
+	}
+	return nil
+}
+
+// validateOAuthEndpointURL requires https:// (or http:// only on loopback for local dev).
+func validateOAuthEndpointURL(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("malformed URL %q", raw)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return nil
+	case "http":
+		h := strings.ToLower(u.Hostname())
+		if h == "127.0.0.1" || h == "::1" || h == "localhost" {
+			return nil
+		}
+		return fmt.Errorf("non-loopback http scheme is not allowed for OAuth endpoint %q", raw)
+	default:
+		return fmt.Errorf("unsupported URL scheme %q in OAuth endpoint", u.Scheme)
+	}
 }
 
 func randomBase64URL(n int) string {

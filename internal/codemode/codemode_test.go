@@ -321,3 +321,50 @@ func TestSelfAdmin_ListServersMasksSecrets(t *testing.T) {
 		t.Fatalf("expected masked secrets in list_servers, got: %+v", srvs[0])
 	}
 }
+
+func TestSandbox_HighParallelCallsNoDeadlock(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	sb := NewSandbox(store, sup, logs)
+	prof := domain.Profile{
+		Name:           "bulk",
+		SelfManagement: domain.SelfMgmtReadOnly,
+		SandboxLimits: &domain.SandboxLimits{
+			ScriptTimeoutMs: 10000,
+			ToolTimeoutMs:   5000,
+			MaxToolCalls:    80,
+			MaxOutputBytes:  262144,
+		},
+	}
+
+	res, err := sb.Execute(context.Background(), prof, ExecRequest{
+		Code: `
+			const ps = [];
+			for (let i = 0; i < 75; i++) {
+				ps.push(codeway_mcp.list_profiles());
+			}
+			const all = await Promise.all(ps);
+			return all.length;
+		`,
+	})
+	if err != nil {
+		t.Fatalf("expected 75 parallel calls to succeed without deadlock, got: %v", err)
+	}
+	if res.Calls != 75 {
+		t.Fatalf("expected 75 calls, got %d", res.Calls)
+	}
+}

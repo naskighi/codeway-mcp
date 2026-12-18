@@ -3,6 +3,7 @@
 package supervisor
 
 import (
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -62,10 +63,25 @@ var windowsShellCmds = map[string]bool{
 	"pip": true, "pip3": true, "uvx": true, "uv": true,
 }
 
-func prepareCommand(command string, args []string) *exec.Cmd {
+func prepareCommand(command string, args []string) (*exec.Cmd, error) {
 	base := strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(filepath.Base(command), ".cmd"), ".exe"))
 	var cmd *exec.Cmd
-	if windowsShellCmds[base] {
+	useShell := windowsShellCmds[base]
+	if useShell {
+		// Prefer native .exe directly when available (e.g. uv.exe, uvx.exe, pip.exe) to avoid cmd.exe.
+		if resolved, err := exec.LookPath(command); err == nil && strings.EqualFold(filepath.Ext(resolved), ".exe") {
+			useShell = false
+		}
+	}
+	if useShell {
+		if err := validateWindowsShellToken(command); err != nil {
+			return nil, fmt.Errorf("unsafe command for cmd.exe wrapper: %w", err)
+		}
+		for i, a := range args {
+			if err := validateWindowsShellToken(a); err != nil {
+				return nil, fmt.Errorf("unsafe argument[%d] for cmd.exe wrapper: %w", i, err)
+			}
+		}
 		fullArgs := append([]string{"/c", command}, args...)
 		cmd = exec.Command("cmd.exe", fullArgs...)
 	} else {
@@ -75,7 +91,14 @@ func prepareCommand(command string, args []string) *exec.Cmd {
 		HideWindow:    true,
 		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
 	}
-	return cmd
+	return cmd, nil
+}
+
+func validateWindowsShellToken(s string) error {
+	if strings.ContainsAny(s, "&|><^%\r\n\x00") {
+		return fmt.Errorf("contains disallowed shell metacharacter")
+	}
+	return nil
 }
 
 func attachProcessGroup(cmd *exec.Cmd) (*processHandle, error) {
