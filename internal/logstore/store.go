@@ -252,6 +252,122 @@ func (s *Store) Prune(retentionDays int) (int64, error) {
 	return res.RowsAffected()
 }
 
+// ActivityBucket aggregates One-Shot (code_exec) vs Tool Call counts in a time slice.
+type ActivityBucket struct {
+	Label     string `json:"label"`
+	OneShot   int    `json:"oneShot"`
+	ToolCalls int    `json:"toolCalls"`
+}
+
+// ActivityMetrics summarizes One-Shot vs Tool Call comparison over a requested window.
+type ActivityMetrics struct {
+	Range          string           `json:"range"`
+	TotalOneShot   int              `json:"totalOneShot"`
+	TotalToolCalls int              `json:"totalToolCalls"`
+	Ratio          float64          `json:"ratio"`
+	Buckets        []ActivityBucket `json:"buckets"`
+}
+
+// QueryActivityMetrics aggregates code_exec vs tool_call counts across hour, day, week, or month.
+func (s *Store) QueryActivityMetrics(rangeName string) (ActivityMetrics, error) {
+	now := time.Now()
+	var (
+		numBuckets int
+		step       time.Duration
+		labelFmt   string
+		normRange  string
+	)
+	switch strings.ToLower(strings.TrimSpace(rangeName)) {
+	case "hour":
+		normRange = "hour"
+		numBuckets = 12
+		step = 5 * time.Minute
+		labelFmt = "15:04"
+	case "week":
+		normRange = "week"
+		numBuckets = 7
+		step = 24 * time.Hour
+		labelFmt = "02/01"
+	case "month":
+		normRange = "month"
+		numBuckets = 10
+		step = 3 * 24 * time.Hour
+		labelFmt = "02/01"
+	default:
+		normRange = "day"
+		numBuckets = 12
+		step = 2 * time.Hour
+		labelFmt = "15h"
+	}
+
+	window := time.Duration(numBuckets) * step
+	start := now.Add(-window)
+	buckets := make([]ActivityBucket, numBuckets)
+	for i := 0; i < numBuckets; i++ {
+		bucketEnd := start.Add(time.Duration(i+1) * step)
+		buckets[i].Label = bucketEnd.Local().Format(labelFmt)
+	}
+
+	cutoff := start.UTC().Format(time.RFC3339Nano)
+	rows, err := s.db.Query(`
+		SELECT timestamp, type
+		FROM logs
+		WHERE timestamp >= ? AND type IN ('code_exec', 'tool_call')
+	`, cutoff)
+	if err != nil {
+		return ActivityMetrics{}, err
+	}
+	defer rows.Close()
+
+	var totalOneShot, totalToolCalls int
+	for rows.Next() {
+		var tsStr, typ string
+		if err := rows.Scan(&tsStr, &typ); err != nil {
+			return ActivityMetrics{}, err
+		}
+		t, err := time.Parse(time.RFC3339Nano, tsStr)
+		if err != nil {
+			t, err = time.Parse(time.RFC3339, tsStr)
+			if err != nil {
+				continue
+			}
+		}
+		if t.Before(start) {
+			continue
+		}
+		idx := int(t.Sub(start) / step)
+		if idx < 0 {
+			idx = 0
+		}
+		if idx >= numBuckets {
+			idx = numBuckets - 1
+		}
+		if typ == "code_exec" {
+			buckets[idx].OneShot++
+			totalOneShot++
+		} else if typ == "tool_call" {
+			buckets[idx].ToolCalls++
+			totalToolCalls++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return ActivityMetrics{}, err
+	}
+
+	ratio := 0.0
+	if totalOneShot > 0 {
+		ratio = float64(int(float64(totalToolCalls)/float64(totalOneShot)*10+0.5)) / 10.0
+	}
+
+	return ActivityMetrics{
+		Range:          normRange,
+		TotalOneShot:   totalOneShot,
+		TotalToolCalls: totalToolCalls,
+		Ratio:          ratio,
+		Buckets:        buckets,
+	}, nil
+}
+
 // Close closes the database and subscriber channels.
 func (s *Store) Close() error {
 	s.mu.Lock()

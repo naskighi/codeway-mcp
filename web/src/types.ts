@@ -214,3 +214,19 @@ export interface ToolRunResponse {
   result: unknown;
   durationMs: number;
 }
+
+export type ActivityRange = 'hour' | 'day' | 'week' | 'month';
+
+export interface ActivityBucket {
+  label: string;
+  oneShot: number;
+  toolCalls: number;
+}
+
+export interface ActivityMetrics {
+  range: ActivityRange;
+  totalOneShot: number;
+  totalToolCalls: number;
+  ratio: number;
+  buckets: ActivityBucket[];
+}

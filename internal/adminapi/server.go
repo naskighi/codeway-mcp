@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/logs", s.handleLogs)
 	mux.HandleFunc("/api/logs/stream", s.handleLogStream)
 	mux.HandleFunc("/api/logs/", s.handleLogByID)
+	mux.HandleFunc("/api/metrics/activity", s.handleActivityMetrics)
 	mux.HandleFunc("/api/events", s.handleServerEvents)
 
 	mux.HandleFunc("/api/settings", s.handleSettings)
@@ -803,6 +804,19 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		entries = []domain.LogEntry{}
 	}
 	writeJSON(w, http.StatusOK, entries)
+}
+
+func (s *Server) handleActivityMetrics(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
+	metrics, err := s.logs.QueryActivityMetrics(r.URL.Query().Get("range"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "METRICS_QUERY_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, metrics)
 }
 
 func (s *Server) handleLogByID(w http.ResponseWriter, r *http.Request) {

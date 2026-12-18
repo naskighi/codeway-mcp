@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, Layers, Plus, Terminal, Users, Wrench } from 'lucide-react';
 import type {
+  ActivityMetrics,
+  ActivityRange,
   AppSettings,
   LogEntry,
   Profile,
@@ -8,6 +10,7 @@ import type {
   ServerConfig,
   SessionInfo,
 } from '../types';
+import { api } from '../api';
 
 interface DashboardViewProps {
   servers: ServerConfig[];
@@ -33,9 +36,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenAddServer,
 }) => {
   const [bottomMode, setBottomMode] = useState<'bars' | 'table'>('bars');
+  const [range, setRange] = useState<ActivityRange>('day');
+  const [metrics, setMetrics] = useState<ActivityMetrics | null>(null);
   const [hoverTip, setHoverTip] = useState<{ xPct: number; yPct: number; text: string } | null>(
     null,
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getActivityMetrics(range)
+      .then((res) => {
+        if (!cancelled) setMetrics(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [range, logs.length]);
 
   const stats = useMemo(() => {
     let totalInst = 0;
@@ -58,34 +76,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [servers, logs]);
 
   const lineSeries = useMemo(() => {
-    const buckets = new Map<string, number>();
-    const now = new Date();
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 3600 * 1000);
-      const label = `${String(d.getHours()).padStart(2, '0')}h`;
-      buckets.set(label, 0);
-    }
-    for (const l of logs) {
-      if (!l.timestamp) continue;
-      const dt = new Date(l.timestamp);
-      if (!Number.isNaN(dt.getTime())) {
-        const lbl = `${String(dt.getHours()).padStart(2, '0')}h`;
-        if (buckets.has(lbl)) {
-          buckets.set(lbl, (buckets.get(lbl) || 0) + 1);
-        }
-      }
-    }
-    const entries = Array.from(buckets.entries()).map(([l, v]) => ({ l, v }));
-    const maxVal = Math.max(4, ...entries.map((d) => d.v)) * 1.18;
-    const pts = entries.map((d, idx) => ({
+    const raw =
+      metrics?.buckets && metrics.buckets.length > 0
+        ? metrics.buckets
+        : [{ label: 'agora', oneShot: 0, toolCalls: 0 }];
+    const maxVal = Math.max(4, ...raw.map((d) => Math.max(d.oneShot, d.toolCalls))) * 1.18;
+    const pts = raw.map((d, idx) => ({
       ...d,
-      x: 36 + idx * (520 / Math.max(1, entries.length - 1)),
-      y: 155 - (d.v / maxVal) * 122,
+      x: 36 + idx * (520 / Math.max(1, raw.length - 1)),
+      yOneShot: 155 - (d.oneShot / maxVal) * 122,
+      yTool: 155 - (d.toolCalls / maxVal) * 122,
     }));
-    const poly = pts.map((p) => `${p.x},${p.y}`).join(' ');
-    const area = `${pts[0].x},160 ${poly} ${pts[pts.length - 1].x},160`;
-    return { pts, poly, area };
-  }, [logs]);
+    const polyOneShot = pts.map((p) => `${p.x},${p.yOneShot}`).join(' ');
+    const areaOneShot = `${pts[0].x},160 ${polyOneShot} ${pts[pts.length - 1].x},160`;
+    const polyTool = pts.map((p) => `${p.x},${p.yTool}`).join(' ');
+    const areaTool = `${pts[0].x},160 ${polyTool} ${pts[pts.length - 1].x},160`;
+    return { pts, polyOneShot, areaOneShot, polyTool, areaTool, maxVal: Math.round(maxVal) };
+  }, [metrics]);
 
   const latencyBars = useMemo(() => {
     const byTarget = new Map<string, { sum: number; count: number }>();
@@ -172,10 +179,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Calls & Executions Chart */}
         <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-            <strong style={{ fontSize: '15px' }}>Atividade & Execuções (Últimas Horas)</strong>
-            <span className="badge badge-blue">One-Shot Pipeline Ativo</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '10px', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '15px' }}>Atividade & Execuções — One-Shot vs Tool Calls</strong>
+            <div className="tabs-bar" style={{ marginBottom: 0, padding: '2px', borderRadius: '8px' }}>
+              {(
+                [
+                  { id: 'hour', label: 'Hora' },
+                  { id: 'day', label: 'Dia' },
+                  { id: 'week', label: 'Semana' },
+                  { id: 'month', label: 'Mês' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`tab-btn ${range === opt.id ? 'active' : ''}`}
+                  style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                  onClick={() => setRange(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '12px', flexWrap: 'wrap', fontSize: '12px' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
+              <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#2E64F6', display: 'inline-block' }} />
+              One-Shot (<code className="mono">code_exec</code>): <strong style={{ color: 'var(--text-primary)' }}>{metrics?.totalOneShot ?? 0}</strong>
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
+              <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
+              Tool Calls (<code className="mono">tool_call</code>): <strong style={{ color: 'var(--text-primary)' }}>{metrics?.totalToolCalls ?? 0}</strong>
+            </span>
+            {(metrics?.totalOneShot ?? 0) > 0 && (
+              <span className="badge badge-blue" style={{ marginLeft: 'auto' }}>
+                {metrics?.ratio.toFixed(1)}x tool_call / One-Shot
+              </span>
+            )}
+          </div>
+
           <div style={{ position: 'relative', width: '100%' }}>
             {hoverTip && (
               <div
@@ -200,40 +243,69 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
             <svg viewBox="0 0 600 185" style={{ width: '100%', height: 'auto', display: 'block' }}>
               <defs>
-                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2E64F6" stopOpacity="0.24" />
+                <linearGradient id="areaOneShot" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#2E64F6" stopOpacity="0.20" />
                   <stop offset="100%" stopColor="#2E64F6" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="areaToolCalls" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10B981" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
                 </linearGradient>
               </defs>
               <line x1="36" y1="40" x2="560" y2="40" stroke="var(--border)" strokeDasharray="3 3" />
               <line x1="36" y1="100" x2="560" y2="100" stroke="var(--border)" strokeDasharray="3 3" />
               <line x1="36" y1="160" x2="560" y2="160" stroke="var(--border)" />
-              <polygon points={lineSeries.area} fill="url(#areaGrad)" />
+              <polygon points={lineSeries.areaTool} fill="url(#areaToolCalls)" />
+              <polygon points={lineSeries.areaOneShot} fill="url(#areaOneShot)" />
               <polyline
-                points={lineSeries.poly}
+                points={lineSeries.polyTool}
+                fill="none"
+                stroke="#10B981"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+              <polyline
+                points={lineSeries.polyOneShot}
                 fill="none"
                 stroke="#2E64F6"
                 strokeWidth="2.5"
                 strokeLinejoin="round"
               />
-              {lineSeries.pts.map((p) => (
-                <g key={p.l}>
-                  <text x={p.x} y="178" textAnchor="middle" fill="var(--text-secondary)" fontSize="11">
-                    {p.l}
+              {lineSeries.pts.map((p, idx) => (
+                <g key={`${p.label}-${idx}`}>
+                  <text x={p.x} y="178" textAnchor="middle" fill="var(--text-secondary)" fontSize="10.5">
+                    {p.label}
                   </text>
                   <circle
                     cx={p.x}
-                    cy={p.y}
-                    r="5"
+                    cy={p.yTool}
+                    r="4.5"
                     fill="#FFFFFF"
-                    stroke="#2E64F6"
-                    strokeWidth="2.5"
+                    stroke="#10B981"
+                    strokeWidth="2.2"
                     style={{ cursor: 'pointer' }}
                     onMouseEnter={() =>
                       setHoverTip({
                         xPct: (p.x / 600) * 100,
-                        yPct: (p.y / 185) * 100,
-                        text: `${p.l}: ${p.v} evento(s)`,
+                        yPct: (Math.min(p.yTool, p.yOneShot) / 185) * 100,
+                        text: `${p.label} · ${p.oneShot} One-Shot · ${p.toolCalls} Tool Calls`,
+                      })
+                    }
+                    onMouseLeave={() => setHoverTip(null)}
+                  />
+                  <circle
+                    cx={p.x}
+                    cy={p.yOneShot}
+                    r="4.5"
+                    fill="#FFFFFF"
+                    stroke="#2E64F6"
+                    strokeWidth="2.2"
+                    style={{ cursor: 'pointer' }}
+                    onMouseEnter={() =>
+                      setHoverTip({
+                        xPct: (p.x / 600) * 100,
+                        yPct: (Math.min(p.yTool, p.yOneShot) / 185) * 100,
+                        text: `${p.label} · ${p.oneShot} One-Shot · ${p.toolCalls} Tool Calls`,
                       })
                     }
                     onMouseLeave={() => setHoverTip(null)}

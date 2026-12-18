@@ -156,6 +156,9 @@ export const api = {
     return request<LogEntry[]>(`/api/logs?${qs.toString()}`);
   },
 
+  getActivityMetrics: (range: 'hour' | 'day' | 'week' | 'month') =>
+    request<import('./types').ActivityMetrics>(`/api/metrics/activity?range=${encodeURIComponent(range)}`),
+
   getSettings: () => request<AppSettings>('/api/settings'),
   saveSettings: (cfg: AppSettings) =>
     request<AppSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(cfg) }),
