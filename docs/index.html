@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261219-5" />
+  <link rel="stylesheet" href="styles.css?v=20261219-6" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -58,7 +58,9 @@
         </p>
         <div class="hero-ctas">
           <a href="#simulator" class="btn btn-primary" data-i18n="hero.ctaSim">Ver Simulador Interativo</a>
-          <a href="#quickstart" class="btn btn-ghost" data-i18n="hero.ctaInstall">Instalar no Windows, Linux ou Docker</a>
+          <a id="hero-dl-setup" href="https://github.com/naskighi/codeway-mcp/releases/download/v0.4.1/codeway-mcp-0.4.1-setup.exe" class="btn btn-ghost" target="_blank" rel="noopener" data-i18n="hero.ctaWin">⬇ Windows (.exe)</a>
+          <a id="hero-dl-linux" href="https://github.com/naskighi/codeway-mcp/releases/download/v0.4.1/codeway-mcp-linux-amd64" class="btn btn-ghost" target="_blank" rel="noopener" data-i18n="hero.ctaLinux">⬇ Linux (amd64)</a>
+          <a id="hero-cli-btn" href="#quickstart" class="btn btn-ghost" data-i18n="hero.ctaCli">&gt;_ Linha de Comando / Docker</a>
         </div>
         <div class="compat-strip">
           <span data-i18n="hero.compat">Compatível com:</span>
@@ -386,6 +388,6 @@
     </div>
   </footer>
 
-  <script src="app.js?v=20261219-5"></script>
+  <script src="app.js?v=20261219-6"></script>
 </body>
 </html>

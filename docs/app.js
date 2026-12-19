@@ -24,7 +24,9 @@ const I18N = {
       sub:
         "<strong>CodewayMCP</strong> é um gateway e gerenciador de servidores MCP. Em vez de entupir o contexto da LLM com dezenas de schemas JSON, ele executa em <strong>Code Mode</strong> com TypeScript dentro de uma sandbox local.",
       ctaSim: "Ver Simulador Interativo",
-      ctaInstall: "Instalar no Windows, Linux ou Docker",
+      ctaWin: "⬇ Windows (.exe)",
+      ctaLinux: "⬇ Linux (amd64)",
+      ctaCli: ">_ Linha de Comando / Docker",
       compat: "Compatível com:"
     },
     sim: {
@@ -248,7 +250,9 @@ docker exec <container> codeway-mcp profile token default`
       sub:
         "<strong>CodewayMCP</strong> is an MCP gateway and server manager. Instead of flooding your LLM context with dozens of JSON schemas, it runs in <strong>Code Mode</strong> with TypeScript inside a local sandbox.",
       ctaSim: "Try Interactive Simulator",
-      ctaInstall: "Install on Windows, Linux or Docker",
+      ctaWin: "⬇ Windows (.exe)",
+      ctaLinux: "⬇ Linux (amd64)",
+      ctaCli: ">_ Command Line / Docker",
       compat: "Compatible with:"
     },
     sim: {
@@ -772,6 +776,10 @@ document.addEventListener("DOMContentLoaded", () => {
     copyText(text.trim(), e.currentTarget);
   });
 
+  document.getElementById("hero-cli-btn")?.addEventListener("click", () => {
+    document.querySelector('[data-qs="cli"]')?.click();
+  });
+
   syncLatestRelease();
 });
 
@@ -791,19 +799,21 @@ async function syncLatestRelease() {
     if (allLink && release.html_url) allLink.href = release.html_url;
 
     const matchers = [
-      { id: "dl-setup", test: (n) => /setup\.exe$/i.test(n) },
-      { id: "dl-desktop", test: (n) => /desktop-windows-amd64\.exe$/i.test(n) },
-      { id: "dl-win-cli", test: (n) => /^codeway-mcp-windows-amd64\.exe$/i.test(n) },
-      { id: "dl-linux", test: (n) => /linux-amd64$/i.test(n) }
+      { ids: ["dl-setup", "hero-dl-setup"], test: (n) => /setup\.exe$/i.test(n) },
+      { ids: ["dl-desktop"], test: (n) => /desktop-windows-amd64\.exe$/i.test(n) },
+      { ids: ["dl-win-cli"], test: (n) => /^codeway-mcp-windows-amd64\.exe$/i.test(n) },
+      { ids: ["dl-linux", "hero-dl-linux"], test: (n) => /linux-amd64$/i.test(n) }
     ];
 
     for (const m of matchers) {
       const asset = release.assets.find((a) => m.test(a.name));
       if (!asset) continue;
-      const card = document.getElementById(m.id);
-      const fileEl = document.getElementById(`${m.id}-file`);
-      if (card) card.href = asset.browser_download_url;
-      if (fileEl) fileEl.textContent = asset.name;
+      for (const id of m.ids) {
+        const el = document.getElementById(id);
+        const fileEl = document.getElementById(`${id}-file`);
+        if (el) el.href = asset.browser_download_url;
+        if (fileEl) fileEl.textContent = asset.name;
+      }
     }
   } catch {
     // Fallback to static latest links already in HTML
