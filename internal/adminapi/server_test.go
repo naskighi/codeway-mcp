@@ -310,3 +310,57 @@ func TestAdminAPI_EncryptedBackupExportAndImport(t *testing.T) {
 		t.Fatalf("expected AI.APIKey restored, got %q", srv2.store.GetSettings().AI.APIKey)
 	}
 }
+
+func TestAdminAPI_AllowedProfilesValidationAndCleanup(t *testing.T) {
+	srv := newTestAdminServer(t)
+	h := srv.Handler()
+
+	_ = srv.store.SaveProfiles([]domain.Profile{
+		{Name: "pessoal", Access: map[string]domain.ProfileServerAccess{}, SelfManagement: domain.SelfMgmtDisabled},
+		{Name: "admin-prof", Access: map[string]domain.ProfileServerAccess{}, SelfManagement: domain.SelfMgmtAdmin},
+	})
+
+	// 1. Privilege escalation (disabled -> admin) must be rejected
+	badReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/profiles", strings.NewReader(`{
+		"name": "router",
+		"selfManagement": "disabled",
+		"allowedProfiles": ["admin-prof"]
+	}`))
+	badReq.RemoteAddr = "127.0.0.1:50000"
+	badReq.Host = "127.0.0.1:3848"
+	badReq.Header.Set("Content-Type", "application/json")
+	badRec := httptest.NewRecorder()
+	h.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest || !strings.Contains(badRec.Body.String(), "PRIVILEGE_ESCALATION") {
+		t.Fatalf("expected 400 PRIVILEGE_ESCALATION, got %d: %s", badRec.Code, badRec.Body.String())
+	}
+
+	// 2. Valid delegation (disabled -> pessoal) succeeds
+	goodReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:3848/api/profiles", strings.NewReader(`{
+		"name": "router",
+		"selfManagement": "disabled",
+		"allowedProfiles": ["pessoal"]
+	}`))
+	goodReq.RemoteAddr = "127.0.0.1:50000"
+	goodReq.Host = "127.0.0.1:3848"
+	goodReq.Header.Set("Content-Type", "application/json")
+	goodRec := httptest.NewRecorder()
+	h.ServeHTTP(goodRec, goodReq)
+	if goodRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for valid router profile, got %d: %s", goodRec.Code, goodRec.Body.String())
+	}
+
+	// 3. Deleting 'pessoal' cleans it from router.AllowedProfiles
+	delReq := httptest.NewRequest(http.MethodDelete, "http://127.0.0.1:3848/api/profiles/pessoal", nil)
+	delReq.RemoteAddr = "127.0.0.1:50000"
+	delReq.Host = "127.0.0.1:3848"
+	delRec := httptest.NewRecorder()
+	h.ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 on delete, got %d", delRec.Code)
+	}
+	rProf, ok := srv.store.GetProfile("router")
+	if !ok || len(rProf.AllowedProfiles) != 0 {
+		t.Fatalf("expected allowedProfiles cleaned after delete, got: %+v", rProf)
+	}
+}

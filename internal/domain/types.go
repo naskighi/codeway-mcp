@@ -216,11 +216,37 @@ type ProfileServerAccess struct {
 
 // Profile defines access control and One-Shot Pipeline governance for connected clients.
 type Profile struct {
-	Name           string                         `json:"name"`
-	Description    string                         `json:"description,omitempty"`
-	Access         map[string]ProfileServerAccess `json:"access"`
-	SelfManagement SelfManagementLevel            `json:"selfManagement,omitempty"`
-	SandboxLimits  *SandboxLimits                 `json:"sandboxLimits,omitempty"`
+	Name            string                         `json:"name"`
+	Description     string                         `json:"description,omitempty"`
+	Access          map[string]ProfileServerAccess `json:"access"`
+	SelfManagement  SelfManagementLevel            `json:"selfManagement,omitempty"`
+	SandboxLimits   *SandboxLimits                 `json:"sandboxLimits,omitempty"`
+	AllowedProfiles []string                       `json:"allowedProfiles,omitempty"`
+}
+
+// SelfMgmtRank returns an ordered privilege rank for anti-escalation checks.
+func SelfMgmtRank(level SelfManagementLevel) int {
+	switch level {
+	case SelfMgmtAdmin:
+		return 2
+	case SelfMgmtReadOnly:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// CanDelegateTo reports whether p is authorized to execute in targetProfileName.
+func (p Profile) CanDelegateTo(targetProfileName string) bool {
+	if targetProfileName == "" || targetProfileName == p.Name {
+		return true
+	}
+	for _, allowed := range p.AllowedProfiles {
+		if allowed == targetProfileName {
+			return true
+		}
+	}
+	return false
 }
 
 // AllowsInstance checks whether a specific (server, instance) is accessible in the profile.

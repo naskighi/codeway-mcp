@@ -533,3 +533,41 @@ func DetectSourceURL(cfg domain.ServerConfig) string {
 	}
 	return ""
 }
+
+// ValidateAllowedProfiles normalizes and validates AllowedProfiles on p against existing profiles,
+// preventing unknown targets, self-references, duplicates, and selfManagement privilege escalation.
+func ValidateAllowedProfiles(p *domain.Profile, all []domain.Profile) error {
+	if len(p.AllowedProfiles) == 0 {
+		return nil
+	}
+	byName := make(map[string]domain.Profile, len(all))
+	for _, item := range all {
+		byName[item.Name] = item
+	}
+	callerRank := domain.SelfMgmtRank(p.SelfManagement)
+	seen := make(map[string]bool, len(p.AllowedProfiles))
+	cleaned := make([]string, 0, len(p.AllowedProfiles))
+	for _, targetName := range p.AllowedProfiles {
+		targetName = strings.TrimSpace(targetName)
+		if targetName == "" || targetName == p.Name {
+			continue
+		}
+		if err := domain.ValidateSlug(targetName); err != nil {
+			return fmt.Errorf("invalid allowedProfile %q: %w", targetName, err)
+		}
+		if seen[targetName] {
+			continue
+		}
+		targetProf, ok := byName[targetName]
+		if !ok {
+			return fmt.Errorf("allowedProfile %q does not exist", targetName)
+		}
+		if domain.SelfMgmtRank(targetProf.SelfManagement) > callerRank {
+			return fmt.Errorf("PRIVILEGE_ESCALATION: profile %q (%s) cannot delegate to %q (%s)", p.Name, p.SelfManagement, targetName, targetProf.SelfManagement)
+		}
+		seen[targetName] = true
+		cleaned = append(cleaned, targetName)
+	}
+	p.AllowedProfiles = cleaned
+	return nil
+}
