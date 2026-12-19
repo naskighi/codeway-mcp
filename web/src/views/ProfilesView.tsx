@@ -232,13 +232,35 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         </div>
       ) : viewMode === 'matrix' ? (
         <div className="card" style={{ overflowX: 'auto' }}>
-          <table className="data-table">
+          <table
+            className="data-table"
+            style={{
+              tableLayout: 'fixed',
+              minWidth: `${260 + profiles.length * 140}px`,
+            }}
+          >
+            <colgroup>
+              <col style={{ width: 'auto' }} />
+              {profiles.map((pr) => (
+                <col key={pr.name} style={{ width: '140px' }} />
+              ))}
+            </colgroup>
             <thead>
               <tr>
                 <th>{t('prof.col_server_inst')}</th>
                 {profiles.map((pr) => (
-                  <th key={pr.name}>
-                    <div className="mono" style={{ color: 'var(--accent)', fontSize: '13px' }}>
+                  <th key={pr.name} style={{ textAlign: 'center' }}>
+                    <div
+                      className="mono"
+                      style={{
+                        color: 'var(--accent)',
+                        fontSize: '13px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={pr.name}
+                    >
                       {pr.name}
                     </div>
                     <div style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>
@@ -252,13 +274,21 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               {servers.flatMap((s) =>
                 getInstanceNames(s).map((instName) => (
                   <tr key={`${s.name}/${instName}`}>
-                    <td className="mono">
+                    <td
+                      className="mono"
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={`${s.name} / ${instName}`}
+                    >
                       <strong>{s.name}</strong> / {instName}
                     </td>
                     {profiles.map((pr) => {
                       const on = profileAllowsInstance(pr, s.name, instName);
                       return (
-                        <td key={pr.name}>
+                        <td key={pr.name} style={{ textAlign: 'center' }}>
                           <button
                             type="button"
                             className={`switch ${on ? 'on' : ''}`}
