@@ -21,15 +21,19 @@
         <span>CodewayMCP</span>
         <span class="brand-badge">Gateway MCP</span>
       </a>
-      <nav class="nav-links" aria-label="Navegação principal">
-        <a href="#simulator">Code Mode</a>
-        <a href="#profiles">Instâncias &amp; Perfis</a>
-        <a href="#lifecycle">Lazy Start &amp; IA</a>
-        <a href="#quickstart">Download</a>
+      <nav class="nav-links" aria-label="Navegação principal" data-i18n-aria="nav.aria">
+        <a href="#simulator" data-i18n="nav.codemode">Code Mode</a>
+        <a href="#profiles" data-i18n="nav.profiles">Instâncias &amp; Perfis</a>
+        <a href="#lifecycle" data-i18n="nav.lifecycle">Lazy Start &amp; IA</a>
+        <a href="#quickstart" data-i18n="nav.download">Download</a>
       </nav>
       <div class="nav-actions">
+        <div class="lang-switch" role="group" aria-label="Idioma / Language">
+          <button class="lang-btn active" data-lang="pt-BR" type="button" aria-pressed="true">PT-BR</button>
+          <button class="lang-btn" data-lang="en" type="button" aria-pressed="false">EN</button>
+        </div>
         <a class="btn btn-ghost btn-sm" href="https://github.com/naskighi/codeway-mcp" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/naskighi/codeway-mcp/releases" target="_blank" rel="noopener">Baixar</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/naskighi/codeway-mcp/releases" target="_blank" rel="noopener" data-i18n="nav.cta">Baixar</a>
       </div>
     </div>
   </header>
@@ -38,21 +42,21 @@
     <!-- Hero -->
     <section class="hero">
       <div class="container">
-        <div class="hero-pill">Binário Único Go (~24 MB) · 100% Local-First · Licença MIT</div>
+        <div class="hero-pill" data-i18n="hero.pill">Binário Único Go (~24 MB) · 100% Local-First · Licença MIT</div>
         <img class="hero-logo" src="assets/logo.png" alt="Ícone CodewayMCP" />
-        <h1>
+        <h1 data-i18n-html="hero.title">
           Conecte dezenas de servidores MCP.<br />
           <span class="gradient-text">Gaste uma fração dos tokens.</span>
         </h1>
-        <p class="hero-sub">
+        <p class="hero-sub" data-i18n-html="hero.sub">
           <strong>CodewayMCP</strong> é um gateway e gerenciador de servidores MCP. Em vez de entupir o contexto da LLM com dezenas de schemas JSON, ele executa em <strong>Code Mode</strong> com TypeScript dentro de uma sandbox local.
         </p>
         <div class="hero-ctas">
-          <a href="#simulator" class="btn btn-primary">Ver Simulador Interativo</a>
-          <a href="#quickstart" class="btn btn-ghost">Instalar no Windows ou Linux</a>
+          <a href="#simulator" class="btn btn-primary" data-i18n="hero.ctaSim">Ver Simulador Interativo</a>
+          <a href="#quickstart" class="btn btn-ghost" data-i18n="hero.ctaInstall">Instalar no Windows ou Linux</a>
         </div>
         <div class="compat-strip">
-          <span>Compatível com:</span>
+          <span data-i18n="hero.compat">Compatível com:</span>
           <span class="compat-chip">Claude Desktop</span>
           <span class="compat-chip">Cursor</span>
           <span class="compat-chip">Windsurf</span>
@@ -66,38 +70,38 @@
     <section id="simulator" class="section">
       <div class="container">
         <div class="section-header">
-          <div class="section-eyebrow">Simulador Pedagógico</div>
-          <h2>Por que o Code Mode muda tudo?</h2>
-          <p>Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP.</p>
+          <div class="section-eyebrow" data-i18n="sim.eyebrow">Simulador Pedagógico</div>
+          <h2 data-i18n="sim.title">Por que o Code Mode muda tudo?</h2>
+          <p data-i18n="sim.subtitle">Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP.</p>
         </div>
 
         <div class="sim-shell">
           <div class="sim-toolbar">
-            <div class="segmented" role="tablist" aria-label="Cenários de simulação">
-              <button class="seg-btn active" data-scenario="sql" type="button">Comparar SQL Prod vs Staging</button>
-              <button class="seg-btn" data-scenario="issues" type="button">Cruzar Issues GitHub + Logs</button>
+            <div class="segmented" role="tablist" aria-label="Cenários de simulação" data-i18n-aria="sim.tablistAria">
+              <button class="seg-btn active" data-scenario="sql" type="button" data-i18n="sim.scenarioSql">Comparar SQL Prod vs Staging</button>
+              <button class="seg-btn" data-scenario="issues" type="button" data-i18n="sim.scenarioIssues">Cruzar Issues GitHub + Logs</button>
             </div>
-            <button id="replay-sim" class="btn btn-ghost btn-sm" type="button">↻ Repetir Animação</button>
+            <button id="replay-sim" class="btn btn-ghost btn-sm" type="button" data-i18n="sim.replay">↻ Repetir Animação</button>
           </div>
 
           <div class="sim-grid">
             <!-- Traditional -->
             <div class="sim-col">
               <div class="sim-col-head">
-                <h3>Gateway Tradicional (Schema-Dump)</h3>
-                <span class="tag tag-rose">Alto Custo</span>
+                <h3 data-i18n="sim.tradTitle">Gateway Tradicional (Schema-Dump)</h3>
+                <span class="tag tag-rose" data-i18n="sim.tradTag">Alto Custo</span>
               </div>
               <div class="metrics-row">
                 <div class="metric-box">
-                  <span class="metric-label">Tokens gastos</span>
+                  <span class="metric-label" data-i18n="sim.metricTokens">Tokens gastos</span>
                   <span id="trad-tokens" class="metric-val">~24.100</span>
                 </div>
                 <div class="metric-box">
-                  <span class="metric-label">Idas à LLM</span>
+                  <span class="metric-label" data-i18n="sim.metricTrips">Idas à LLM</span>
                   <span id="trad-trips" class="metric-val">5 idas</span>
                 </div>
                 <div class="metric-box">
-                  <span class="metric-label">Latência</span>
+                  <span class="metric-label" data-i18n="sim.metricLatency">Latência</span>
                   <span id="trad-time" class="metric-val">~11,4s</span>
                 </div>
               </div>
@@ -108,19 +112,19 @@
             <div class="sim-col highlight">
               <div class="sim-col-head">
                 <h3>CodewayMCP (Code Mode)</h3>
-                <span class="tag tag-cyan">-96% Tokens</span>
+                <span class="tag tag-cyan" data-i18n="sim.oneTag">-96% Tokens</span>
               </div>
               <div class="metrics-row">
                 <div class="metric-box">
-                  <span class="metric-label">Tokens gastos</span>
+                  <span class="metric-label" data-i18n="sim.metricTokens">Tokens gastos</span>
                   <span id="one-tokens" class="metric-val">~920</span>
                 </div>
                 <div class="metric-box">
-                  <span class="metric-label">Idas à LLM</span>
+                  <span class="metric-label" data-i18n="sim.metricTrips">Idas à LLM</span>
                   <span id="one-trips" class="metric-val">1 ida</span>
                 </div>
                 <div class="metric-box">
-                  <span class="metric-label">Latência</span>
+                  <span class="metric-label" data-i18n="sim.metricLatency">Latência</span>
                   <span id="one-time" class="metric-val">~1,8s</span>
                 </div>
               </div>
@@ -136,14 +140,14 @@
     <section id="profiles" class="section">
       <div class="container">
         <div class="section-header">
-          <div class="section-eyebrow">Instâncias &amp; Perfis</div>
-          <h2>Cadastre 1 vez. Derive N instâncias e perfis.</h2>
-          <p>Alterne entre os perfis abaixo para ver como o CodewayMCP isola instâncias, define permissões de auto-gerenciamento e gera o snippet do cliente.</p>
+          <div class="section-eyebrow" data-i18n="prof.eyebrow">Instâncias &amp; Perfis</div>
+          <h2 data-i18n="prof.title">Cadastre 1 vez. Derive N instâncias e perfis.</h2>
+          <p data-i18n="prof.subtitle">Alterne entre os perfis abaixo para ver como o CodewayMCP isola instâncias, define permissões de auto-gerenciamento e gera o snippet do cliente.</p>
         </div>
 
         <div class="lab-grid">
           <div class="card">
-            <div class="segmented" role="tablist" aria-label="Perfis de acesso">
+            <div class="segmented" role="tablist" aria-label="Perfis de acesso" data-i18n-aria="prof.tablistAria">
               <button class="seg-btn active" data-profile="dev-local" type="button">dev-local</button>
               <button class="seg-btn" data-profile="ops-prod" type="button">ops-prod</button>
               <button class="seg-btn" data-profile="agente-autonomo" type="button">agente-autonomo</button>
@@ -170,7 +174,7 @@
 
             <div class="self-mgmt-box">
               <div>
-                <strong>Auto-Gerenciamento (manager_mcp)</strong>
+                <strong data-i18n="prof.selfMgmtTitle">Auto-Gerenciamento (manager_mcp)</strong>
                 <div id="self-mgmt-desc" class="inst-meta">Agente pode consultar status e logs, mas não altera configs.</div>
               </div>
               <span id="self-mgmt-tag" class="tag tag-amber">selfManagement: readonly</span>
@@ -179,10 +183,10 @@
 
           <div class="card">
             <div class="snippet-header">
-              <strong>Snippet gerado em 1 clique</strong>
-              <button id="copy-snippet" class="btn btn-ghost btn-sm" type="button">Copiar JSON</button>
+              <strong data-i18n="prof.snippetTitle">Snippet gerado em 1 clique</strong>
+              <button id="copy-snippet" class="btn btn-ghost btn-sm" type="button" data-i18n="prof.copyJson">Copiar JSON</button>
             </div>
-            <p class="inst-meta" style="margin-top: 0;">Cole no Claude Desktop, Cursor ou qualquer cliente Streamable-HTTP (ou use <code>codeway-mcp connect</code> para ponte stdio):</p>
+            <p class="inst-meta" style="margin-top: 0;" data-i18n-html="prof.snippetDesc">Cole no Claude Desktop, Cursor ou qualquer cliente Streamable-HTTP (ou use <code>codeway-mcp connect</code> para ponte stdio):</p>
             <pre class="code-block"><code id="profile-snippet"></code></pre>
           </div>
         </div>
@@ -193,37 +197,37 @@
     <section id="lifecycle" class="section">
       <div class="container">
         <div class="section-header">
-          <div class="section-eyebrow">Operação Inteligente</div>
-          <h2>RAM próxima de zero + Cadastro via URL</h2>
-          <p>Teste o ciclo de vida sob demanda dos processos filhos e a extração automática de servidores via IA.</p>
+          <div class="section-eyebrow" data-i18n="life.eyebrow">Operação Inteligente</div>
+          <h2 data-i18n="life.title">RAM próxima de zero + Cadastro via URL</h2>
+          <p data-i18n="life.subtitle">Teste o ciclo de vida sob demanda dos processos filhos e a extração automática de servidores via IA.</p>
         </div>
 
         <div class="dual-grid">
           <div class="card">
-            <h3 style="margin-top: 0;">Lazy Start &amp; Hibernação Automática</h3>
-            <p class="inst-meta">Cadastre 30 servidores sem pesar na memória. Cada instância só sobe na primeira chamada e hiberna após ociosidade configurável.</p>
+            <h3 style="margin-top: 0;" data-i18n="life.lazyTitle">Lazy Start &amp; Hibernação Automática</h3>
+            <p class="inst-meta" data-i18n="life.lazyDesc">Cadastre 30 servidores sem pesar na memória. Cada instância só sobe na primeira chamada e hiberna após ociosidade configurável.</p>
             <div class="lifecycle-track">
-              <div class="life-step"><strong>1. Idle</strong>0 MB RAM</div>
-              <div class="life-step"><strong>2. Lazy Start</strong>~180ms</div>
-              <div class="life-step"><strong>3. Ativo</strong>Executando</div>
-              <div class="life-step"><strong>4. Hibernate</strong>Libera RAM</div>
+              <div class="life-step" data-i18n-html="life.step1"><strong>1. Idle</strong>0 MB RAM</div>
+              <div class="life-step" data-i18n-html="life.step2"><strong>2. Lazy Start</strong>~180ms</div>
+              <div class="life-step" data-i18n-html="life.step3"><strong>3. Ativo</strong>Executando</div>
+              <div class="life-step" data-i18n-html="life.step4"><strong>4. Hibernate</strong>Libera RAM</div>
             </div>
             <p id="life-status" class="inst-meta" style="min-height: 22px; color: var(--cyan);"></p>
             <div style="display: flex; gap: 10px; margin-top: 12px;">
-              <button id="wake-btn" class="btn btn-primary btn-sm" type="button">Simular Chamada MCP</button>
-              <button id="sleep-btn" class="btn btn-ghost btn-sm" type="button">Simular Ociosidade</button>
+              <button id="wake-btn" class="btn btn-primary btn-sm" type="button" data-i18n="life.wakeBtn">Simular Chamada MCP</button>
+              <button id="sleep-btn" class="btn btn-ghost btn-sm" type="button" data-i18n="life.sleepBtn">Simular Ociosidade</button>
             </div>
           </div>
 
           <div class="card">
-            <h3 style="margin-top: 0;">Extrator de Servidor via URL (IA)</h3>
-            <p class="inst-meta">Cole um README do GitHub ou página de documentação. Qualquer API compatível com OpenAI gera a configuração pronta.</p>
+            <h3 style="margin-top: 0;" data-i18n="life.aiTitle">Extrator de Servidor via URL (IA)</h3>
+            <p class="inst-meta" data-i18n="life.aiDesc">Cole um README do GitHub ou página de documentação. Qualquer API compatível com OpenAI gera a configuração pronta.</p>
             <div class="url-bar">
-              <select id="ai-url-select" class="url-select" aria-label="Selecionar URL de exemplo">
+              <select id="ai-url-select" class="url-select" aria-label="Selecionar URL de exemplo" data-i18n-aria="life.aiSelectAria">
                 <option value="postgres">github.com/modelcontextprotocol/.../postgres</option>
                 <option value="filesystem">github.com/modelcontextprotocol/.../filesystem</option>
               </select>
-              <button id="ai-extract-btn" class="btn btn-primary btn-sm" type="button">Extrair Config</button>
+              <button id="ai-extract-btn" class="btn btn-primary btn-sm" type="button" data-i18n="life.aiBtn">Extrair Config</button>
             </div>
             <pre class="code-block"><code id="ai-extract-output"></code></pre>
           </div>
@@ -237,23 +241,23 @@
         <div class="pillars-grid">
           <div class="pillar-card">
             <div class="pillar-icon">🔒</div>
-            <h3>Localhost Only</h3>
-            <p>Gateway e Admin API fazem bind exclusivo em <code>127.0.0.1</code> — seus tokens e bancos nunca saem da máquina.</p>
+            <h3 data-i18n="pillars.p1Title">Localhost Only</h3>
+            <p data-i18n-html="pillars.p1Desc">Gateway e Admin API fazem bind exclusivo em <code>127.0.0.1</code> — seus tokens e bancos nunca saem da máquina.</p>
           </div>
           <div class="pillar-card">
             <div class="pillar-icon">🛡️</div>
-            <h3>Sandbox Isolada</h3>
-            <p>Scripts TypeScript são transpilados com <code>esbuild</code> e rodam na VM <code>goja</code> com timeout e limite de chamadas.</p>
+            <h3 data-i18n="pillars.p2Title">Sandbox Isolada</h3>
+            <p data-i18n-html="pillars.p2Desc">Scripts TypeScript são transpilados com <code>esbuild</code> e rodam na VM <code>goja</code> com timeout e limite de chamadas.</p>
           </div>
           <div class="pillar-card">
             <div class="pillar-icon">📊</div>
-            <h3>Auditoria SQLite + SSE</h3>
-            <p>Cada chamada e sub-chamada do pipeline gera trace estruturado com streaming em tempo real.</p>
+            <h3 data-i18n="pillars.p3Title">Auditoria SQLite + SSE</h3>
+            <p data-i18n="pillars.p3Desc">Cada chamada e sub-chamada do pipeline gera trace estruturado com streaming em tempo real.</p>
           </div>
           <div class="pillar-card">
             <div class="pillar-icon">🖥️</div>
-            <h3>System Tray + CLI</h3>
-            <p>Executável Windows sem console com bandeja nativa ou daemon headless para automação e Linux.</p>
+            <h3 data-i18n="pillars.p4Title">System Tray + CLI</h3>
+            <p data-i18n="pillars.p4Desc">Executável Windows sem console com bandeja nativa ou daemon headless para automação e Linux.</p>
           </div>
         </div>
       </div>
@@ -265,32 +269,32 @@
         <div class="cta-box">
           <div class="cta-grid">
             <div>
-              <div class="section-eyebrow">Comece em 30 segundos</div>
-              <h2 style="margin: 0 0 12px;">Binário único, zero dependências</h2>
-              <p class="inst-meta" style="font-size: 0.96rem; margin-bottom: 20px;">
+              <div class="section-eyebrow" data-i18n="qs.eyebrow">Comece em 30 segundos</div>
+              <h2 style="margin: 0 0 12px;" data-i18n="qs.title">Binário único, zero dependências</h2>
+              <p class="inst-meta" style="font-size: 0.96rem; margin-bottom: 20px;" data-i18n="qs.desc">
                 Baixe o executável pronto para Windows (com Desktop UI e System Tray) ou rode o daemon headless via CLI.
               </p>
               <div style="display: flex; flex-wrap: wrap; gap: 12px;">
-                <a class="btn btn-primary" href="https://github.com/naskighi/codeway-mcp/releases" target="_blank" rel="noopener">Baixar Release (GitHub)</a>
-                <a class="btn btn-ghost" href="https://github.com/naskighi/codeway-mcp#readme" target="_blank" rel="noopener">Ler Documentação</a>
+                <a class="btn btn-primary" href="https://github.com/naskighi/codeway-mcp/releases" target="_blank" rel="noopener" data-i18n="qs.btnRelease">Baixar Release (GitHub)</a>
+                <a class="btn btn-ghost" href="https://github.com/naskighi/codeway-mcp#readme" target="_blank" rel="noopener" data-i18n="qs.btnDocs">Ler Documentação</a>
               </div>
             </div>
 
             <div>
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <div class="segmented" role="tablist" aria-label="Modo de instalação">
+                <div class="segmented" role="tablist" aria-label="Modo de instalação" data-i18n-aria="qs.tablistAria">
                   <button class="seg-btn active" data-qs="windows" type="button">Windows Desktop</button>
                   <button class="seg-btn" data-qs="cli" type="button">CLI / Headless</button>
                 </div>
-                <button id="copy-qs" class="btn btn-ghost btn-sm" type="button">Copiar</button>
+                <button id="copy-qs" class="btn btn-ghost btn-sm" type="button" data-i18n="qs.copy">Copiar</button>
               </div>
-              <pre id="qs-windows" class="code-block"><code># 1. Baixe codeway-mcp-desktop.exe e dê duplo clique
+              <pre id="qs-windows" class="code-block"><code id="qs-windows-code"># 1. Baixe codeway-mcp-desktop.exe e dê duplo clique
 # 2. Ou inicie pelo terminal com System Tray:
 codeway-mcp.exe desktop
 
 # Gateway: http://127.0.0.1:3847/mcp/default
 # Painel:  http://127.0.0.1:3848/</code></pre>
-              <pre id="qs-cli" class="code-block" style="display: none;"><code># Inicia o daemon headless
+              <pre id="qs-cli" class="code-block" style="display: none;"><code id="qs-cli-code"># Inicia o daemon headless
 ./codeway-mcp serve
 
 # Extrai um servidor direto de um README com IA
@@ -311,7 +315,7 @@ codeway-mcp.exe desktop
         <img src="assets/logo.png" alt="Logo CodewayMCP" style="width: 26px; height: 26px;" />
         <span>CodewayMCP</span>
       </div>
-      <div>Open-source sob licença MIT · Repositório <code>naskighi/codeway-mcp</code></div>
+      <div data-i18n-html="footer.text">Open-source sob licença MIT · Repositório <code>naskighi/codeway-mcp</code></div>
     </div>
   </footer>
 
