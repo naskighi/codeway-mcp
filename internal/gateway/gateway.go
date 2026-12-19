@@ -267,6 +267,32 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mcpproto.RPCRequest) (any, *mcpproto.RPCError) {
 	switch req.Method {
 	case "initialize":
+		instructions := "This MCP gateway operates exclusively in One-Shot Pipeline. " +
+			"1) Call search_tools to discover available servers, instances, and compact TypeScript tool signatures. " +
+			"2) Call execute with a TypeScript/JavaScript script that orchestrates multiple tool calls, loops, filters, and transformations in a single inference."
+		if len(profile.AllowedProfiles) > 0 {
+			var lines []string
+			for _, pName := range s.delegableProfileEnum(profile) {
+				if pName == profile.Name {
+					desc := strings.TrimSpace(profile.Description)
+					if desc == "" {
+						desc = "default connected profile"
+					}
+					lines = append(lines, fmt.Sprintf("- %s: %s", pName, desc))
+					continue
+				}
+				if target, ok := s.store.GetProfile(pName); ok {
+					desc := strings.TrimSpace(target.Description)
+					if desc == "" {
+						desc = "delegable profile"
+					}
+					lines = append(lines, fmt.Sprintf("- %s: %s", pName, desc))
+				}
+			}
+			if len(lines) > 0 {
+				instructions += "\n\nDynamic profile routing is enabled on this endpoint. Pass the \"profile\" argument to search_tools and execute based on user context:\n" + strings.Join(lines, "\n")
+			}
+		}
 		return map[string]any{
 			"protocolVersion": "2025-03-26",
 			"capabilities": map[string]any{
@@ -278,40 +304,53 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 				"name":    "codeway-mcp",
 				"version": "0.1.0",
 			},
-			"instructions": "This MCP gateway operates exclusively in One-Shot Pipeline. " +
-				"1) Call search_tools to discover available servers, instances, and compact TypeScript tool signatures. " +
-				"2) Call execute with a TypeScript/JavaScript script that orchestrates multiple tool calls, loops, filters, and transformations in a single inference.",
+			"instructions": instructions,
 		}, nil
 
 	case "ping":
 		return map[string]any{}, nil
 
 	case "tools/list":
+		searchProps := map[string]any{
+			"query":  map[string]any{"type": "string", "description": "Search keywords or '*' to list all"},
+			"server": map[string]any{"type": "string", "description": "Optional server name filter"},
+			"limit":  map[string]any{"type": "integer", "description": "Max tools to return (default 30)"},
+			"detail": map[string]any{"type": "string", "enum": []string{"signatures", "servers"}, "description": "Use 'servers' to list only available servers/instances without tool signatures, or 'signatures' (default) for TypeScript tool signatures"},
+		}
+		execProps := map[string]any{
+			"code":      map[string]any{"type": "string", "description": "TypeScript or JavaScript async script body. Use return to output final result."},
+			"timeoutMs": map[string]any{"type": "integer", "description": "Optional timeout override in milliseconds"},
+		}
+		execReq := []string{"code"}
+
+		if len(profile.AllowedProfiles) > 0 {
+			enum := s.delegableProfileEnum(profile)
+			profileProp := map[string]any{
+				"type":        "string",
+				"enum":        enum,
+				"description": "Target profile to use based on task context",
+			}
+			searchProps["profile"] = profileProp
+			execProps["profile"] = profileProp
+		}
+
 		return map[string]any{
 			"tools": []map[string]any{
 				{
 					"name":        "search_tools",
 					"description": "Search available MCP servers, instances, and tools for this profile. Returns compact TypeScript signatures.",
 					"inputSchema": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"query":  map[string]any{"type": "string", "description": "Search keywords or '*' to list all"},
-							"server": map[string]any{"type": "string", "description": "Optional server name filter"},
-							"limit":  map[string]any{"type": "integer", "description": "Max tools to return (default 30)"},
-							"detail": map[string]any{"type": "string", "enum": []string{"signatures", "servers"}, "description": "Use 'servers' to list only available servers/instances without tool signatures, or 'signatures' (default) for TypeScript tool signatures"},
-						},
+						"type":       "object",
+						"properties": searchProps,
 					},
 				},
 				{
 					"name":        "execute",
 					"description": "Execute a TypeScript/JavaScript script in an isolated sandbox to orchestrate MCP tools across authorized servers and instances in one inference.",
 					"inputSchema": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"code":      map[string]any{"type": "string", "description": "TypeScript or JavaScript async script body. Use return to output final result."},
-							"timeoutMs": map[string]any{"type": "integer", "description": "Optional timeout override in milliseconds"},
-						},
-						"required": []string{"code"},
+						"type":       "object",
+						"properties": execProps,
+						"required":   execReq,
 					},
 				},
 			},
@@ -329,6 +368,14 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 
 		switch params.Name {
 		case "search_tools":
+			requestedProf, _ := params.Arguments["profile"].(string)
+			targetProf, errMsg := s.resolveTargetProfile(profile, requestedProf)
+			if errMsg != "" {
+				return map[string]any{
+					"content": []map[string]any{{"type": "text", "text": errMsg}},
+					"isError": true,
+				}, nil
+			}
 			query, _ := params.Arguments["query"].(string)
 			srvFilter, _ := params.Arguments["server"].(string)
 			detail, _ := params.Arguments["detail"].(string)
@@ -336,7 +383,7 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 			if l, ok := params.Arguments["limit"].(float64); ok && l > 0 {
 				limit = int(l)
 			}
-			res := codemode.SearchToolsDetailed(s.store, s.sup, profile, query, srvFilter, limit, detail)
+			res := codemode.SearchToolsDetailed(s.store, s.sup, targetProf, query, srvFilter, limit, detail)
 			return map[string]any{
 				"content": []map[string]any{
 					{"type": "text", "text": res.Signatures},
@@ -344,12 +391,20 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 			}, nil
 
 		case "execute":
+			requestedProf, _ := params.Arguments["profile"].(string)
+			targetProf, errMsg := s.resolveTargetProfile(profile, requestedProf)
+			if errMsg != "" {
+				return map[string]any{
+					"content": []map[string]any{{"type": "text", "text": errMsg}},
+					"isError": true,
+				}, nil
+			}
 			code, _ := params.Arguments["code"].(string)
 			timeoutMs := 0
 			if tm, ok := params.Arguments["timeoutMs"].(float64); ok && tm > 0 {
 				timeoutMs = int(tm)
 			}
-			res, err := s.sandbox.Execute(ctx, profile, codemode.ExecRequest{
+			res, err := s.sandbox.Execute(ctx, targetProf, codemode.ExecRequest{
 				Code:      code,
 				TimeoutMs: timeoutMs,
 			})
@@ -417,6 +472,52 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 	default:
 		return nil, &mcpproto.RPCError{Code: -32601, Message: fmt.Sprintf("Method %q not found", req.Method)}
 	}
+}
+
+func (s *Server) delegableProfileEnum(connected domain.Profile) []string {
+	var out []string
+	if len(connected.Access) > 0 || domain.SelfMgmtRank(connected.SelfManagement) > 0 {
+		out = append(out, connected.Name)
+	}
+	callerRank := domain.SelfMgmtRank(connected.SelfManagement)
+	for _, pName := range connected.AllowedProfiles {
+		if pName == connected.Name {
+			continue
+		}
+		if target, ok := s.store.GetProfile(pName); ok {
+			if domain.SelfMgmtRank(target.SelfManagement) <= callerRank {
+				out = append(out, pName)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []string{connected.Name}
+	}
+	return out
+}
+
+func (s *Server) resolveTargetProfile(connected domain.Profile, requested string) (domain.Profile, string) {
+	reqName := strings.TrimSpace(requested)
+	if reqName == "" {
+		if len(connected.Access) == 0 && domain.SelfMgmtRank(connected.SelfManagement) == 0 && len(connected.AllowedProfiles) > 0 {
+			return domain.Profile{}, fmt.Sprintf("PROFILE_REQUIRED: profile %q is a router profile; pass \"profile\" among: %s", connected.Name, strings.Join(s.delegableProfileEnum(connected), ", "))
+		}
+		return connected, ""
+	}
+	if reqName == connected.Name {
+		return connected, ""
+	}
+	if !connected.CanDelegateTo(reqName) {
+		return domain.Profile{}, fmt.Sprintf("ACCESS_DENIED: profile %q is not authorized to use profile %q", connected.Name, reqName)
+	}
+	target, ok := s.store.GetProfile(reqName)
+	if !ok {
+		return domain.Profile{}, fmt.Sprintf("NOT_FOUND: target profile %q does not exist", reqName)
+	}
+	if domain.SelfMgmtRank(target.SelfManagement) > domain.SelfMgmtRank(connected.SelfManagement) {
+		return domain.Profile{}, fmt.Sprintf("PRIVILEGE_ESCALATION: profile %q cannot delegate to higher selfManagement profile %q", connected.Name, reqName)
+	}
+	return target, ""
 }
 
 func (s *Server) touchSession(sid, profileName string) bool {

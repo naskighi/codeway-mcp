@@ -90,9 +90,30 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   };
 
   const handleSetGovernance = async (prof: Profile, level: SelfManagementLevel) => {
-    await api.updateProfile(prof.name, { ...prof, selfManagement: level });
-    onToast(`Governança de "${prof.name}" alterada para ${level}`);
-    await onRefreshAll();
+    try {
+      await api.updateProfile(prof.name, { ...prof, selfManagement: level });
+      onToast(`Governança de "${prof.name}" alterada para ${level}`);
+      await onRefreshAll();
+    } catch (err: any) {
+      onToast(`Erro: ${err?.message}`);
+    }
+  };
+
+  const selfMgmtRank = (level?: SelfManagementLevel) =>
+    level === 'admin' ? 2 : level === 'readonly' ? 1 : 0;
+
+  const handleToggleAllowedProfile = async (prof: Profile, targetName: string) => {
+    const cur = prof.allowedProfiles || [];
+    const next = cur.includes(targetName)
+      ? cur.filter((x) => x !== targetName)
+      : [...cur, targetName];
+    try {
+      await api.updateProfile(prof.name, { ...prof, allowedProfiles: next });
+      onToast(`Perfis delegáveis de "${prof.name}" atualizados`);
+      await onRefreshAll();
+    } catch (err: any) {
+      onToast(`Erro: ${err?.message}`);
+    }
   };
 
   const handleToggleInstance = async (prof: Profile, srv: ServerConfig, instName: string) => {
@@ -359,6 +380,59 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   ⚠️ <strong>Trava de autoproteção ativa:</strong> o agente conectado neste perfil não pode apagar ou rebaixar o próprio perfil em uso.
                 </div>
               )}
+            </div>
+
+            {/* Delegable Profiles (Dynamic Context Routing) */}
+            <div className="card">
+              <strong style={{ fontSize: '14px', display: 'block', marginBottom: '4px' }}>
+                Perfis Delegáveis (Contexto Dinâmico)
+              </strong>
+              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                Opcional: permita que agentes conectados a este perfil escolham um dos perfis abaixo conforme o contexto (1 perfil por chamada). Deixe vazio para manter isolamento estrito.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {profiles.filter((other) => other.name !== p.name).length === 0 ? (
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    Crie outro perfil para habilitar delegação por contexto.
+                  </span>
+                ) : (
+                  profiles
+                    .filter((other) => other.name !== p.name)
+                    .map((other) => {
+                      const checked = (p.allowedProfiles || []).includes(other.name);
+                      const blockedByRank = selfMgmtRank(other.selfManagement) > selfMgmtRank(p.selfManagement);
+                      return (
+                        <label
+                          key={other.name}
+                          title={blockedByRank ? `Requer governança >= ${other.selfManagement}` : other.description || other.name}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '7px',
+                            padding: '7px 12px',
+                            borderRadius: '9px',
+                            border: `1.5px solid ${checked ? 'var(--accent)' : 'var(--border)'}`,
+                            background: checked ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                            opacity: blockedByRank && !checked ? 0.5 : 1,
+                            cursor: blockedByRank && !checked ? 'not-allowed' : 'pointer',
+                            fontSize: '12.5px',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={blockedByRank && !checked}
+                            onChange={() => handleToggleAllowedProfile(p, other.name)}
+                          />
+                          <span className="mono" style={{ fontWeight: 600 }}>{other.name}</span>
+                          {other.selfManagement && other.selfManagement !== 'disabled' && (
+                            <span className="badge badge-gray" style={{ fontSize: '10px' }}>{other.selfManagement}</span>
+                          )}
+                        </label>
+                      );
+                    })
+                )}
+              </div>
             </div>
 
             {/* Server & Instance Bindings */}

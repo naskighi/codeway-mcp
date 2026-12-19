@@ -283,6 +283,9 @@ func ExecuteSelfAdmin(
 				return nil, fmt.Errorf("profile %q already exists", prof.Name)
 			}
 		}
+		if err := config.ValidateAllowedProfiles(&prof, profiles); err != nil {
+			return nil, err
+		}
 		profiles = append(profiles, prof)
 		if err := store.SaveProfiles(profiles); err != nil {
 			return nil, err
@@ -320,6 +323,16 @@ func ExecuteSelfAdmin(
 			if err := json.Unmarshal(b, &acc); err == nil {
 				profiles[idx].Access = acc
 			}
+		}
+		if apRaw, ok := args["allowedProfiles"]; ok {
+			b, _ := json.Marshal(apRaw)
+			var ap []string
+			if err := json.Unmarshal(b, &ap); err == nil {
+				profiles[idx].AllowedProfiles = ap
+			}
+		}
+		if err := config.ValidateAllowedProfiles(&profiles[idx], profiles); err != nil {
+			return nil, err
 		}
 		if err := store.SaveProfiles(profiles); err != nil {
 			return nil, err

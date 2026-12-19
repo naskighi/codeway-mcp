@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -225,5 +226,152 @@ func TestGateway_SessionValidationAndTTL(t *testing.T) {
 	h.ServeHTTP(recExp, reqExp)
 	if recExp.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for expired session ID, got %d", recExp.Code)
+	}
+}
+
+func TestGateway_DelegableProfilesAndIsolation(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{Name: "srv-pessoal", Command: "mock"},
+		{Name: "srv-prof", Command: "mock"},
+	})
+	_ = store.SaveCatalog("srv-pessoal", "default", domain.ServerCatalog{
+		Tools: []domain.ToolInfo{{Name: "agenda_pessoal", Description: "Personal calendar"}},
+	})
+	_ = store.SaveCatalog("srv-prof", "default", domain.ServerCatalog{
+		Tools: []domain.ToolInfo{{Name: "jira_work", Description: "Work Jira"}},
+	})
+
+	pessoal := domain.Profile{
+		Name:        "pessoal",
+		Description: "MCPs pessoais",
+		Access:      map[string]domain.ProfileServerAccess{"srv-pessoal": {Enabled: true}},
+	}
+	profissional := domain.Profile{
+		Name:           "profissional",
+		Description:    "MCPs trabalho",
+		Access:         map[string]domain.ProfileServerAccess{"srv-prof": {Enabled: true}},
+		SelfManagement: domain.SelfMgmtReadOnly,
+	}
+	adminProf := domain.Profile{
+		Name:           "admin-prof",
+		Access:         map[string]domain.ProfileServerAccess{},
+		SelfManagement: domain.SelfMgmtAdmin,
+	}
+	router := domain.Profile{
+		Name:            "router",
+		Description:     "Roteador de contexto",
+		Access:          map[string]domain.ProfileServerAccess{},
+		AllowedProfiles: []string{"pessoal", "profissional"},
+	}
+	_ = store.SaveProfiles([]domain.Profile{pessoal, profissional, adminProf, router})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+	sup.SyncFromConfig()
+
+	gw := New(store, sup, logs)
+
+	// 1. Isolated profile does NOT expose 'profile' arg in tools/list
+	isoList, rpcErr := gw.dispatchRPC(context.Background(), pessoal, mcpproto.RPCRequest{Method: "tools/list"})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	isoBytes, _ := json.Marshal(isoList)
+	if strings.Contains(string(isoBytes), `"Target profile`) {
+		t.Fatalf("isolated profile should not expose profile routing parameter")
+	}
+
+	// 2. Isolated profile cannot switch to another profile
+	denyRes, rpcErr := gw.dispatchRPC(context.Background(), pessoal, mcpproto.RPCRequest{
+		Method: "tools/call",
+		Params: map[string]any{
+			"name":      "search_tools",
+			"arguments": map[string]any{"profile": "profissional", "query": "*"},
+		},
+	})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	denyBytes, _ := json.Marshal(denyRes)
+	if !strings.Contains(string(denyBytes), "ACCESS_DENIED") {
+		t.Fatalf("expected ACCESS_DENIED when isolated profile requests another profile, got: %s", string(denyBytes))
+	}
+
+	// 3. Router profile initialize includes dynamic routing instructions & tools/list includes profile enum
+	initRes, _ := gw.dispatchRPC(context.Background(), router, mcpproto.RPCRequest{Method: "initialize"})
+	initBytes, _ := json.Marshal(initRes)
+	if !strings.Contains(string(initBytes), "Dynamic profile routing") || !strings.Contains(string(initBytes), "pessoal") || strings.Contains(string(initBytes), "profissional") {
+		t.Fatalf("expected dynamic routing instructions with only pessoal on disabled router, got: %s", string(initBytes))
+	}
+
+	routerList, _ := gw.dispatchRPC(context.Background(), router, mcpproto.RPCRequest{Method: "tools/list"})
+	rlBytes, _ := json.Marshal(routerList)
+	if !strings.Contains(string(rlBytes), `"enum":["pessoal"]`) {
+		t.Fatalf("expected profile enum on router tools/list, got: %s", string(rlBytes))
+	}
+
+	// 4. Router with omitted profile requires explicit selection
+	omitRes, _ := gw.dispatchRPC(context.Background(), router, mcpproto.RPCRequest{
+		Method: "tools/call",
+		Params: map[string]any{
+			"name":      "search_tools",
+			"arguments": map[string]any{"query": "*"},
+		},
+	})
+	omitBytes, _ := json.Marshal(omitRes)
+	if !strings.Contains(string(omitBytes), "PROFILE_REQUIRED") {
+		t.Fatalf("expected PROFILE_REQUIRED when router has no own servers and omits profile, got: %s", string(omitBytes))
+	}
+
+	// 5. Router can query 'pessoal' without seeing 'srv-prof'
+	pRes, _ := gw.dispatchRPC(context.Background(), router, mcpproto.RPCRequest{
+		Method: "tools/call",
+		Params: map[string]any{
+			"name":      "search_tools",
+			"arguments": map[string]any{"profile": "pessoal", "query": "*"},
+		},
+	})
+	pBytes, _ := json.Marshal(pRes)
+	if !strings.Contains(string(pBytes), "agenda_pessoal") || strings.Contains(string(pBytes), "jira_work") {
+		t.Fatalf("expected only pessoal tools, got: %s", string(pBytes))
+	}
+
+	// 6. Router cannot escalate to 'profissional' (readonly) if router is 'disabled'
+	escRes, _ := gw.dispatchRPC(context.Background(), router, mcpproto.RPCRequest{
+		Method: "tools/call",
+		Params: map[string]any{
+			"name":      "search_tools",
+			"arguments": map[string]any{"profile": "profissional", "query": "*"},
+		},
+	})
+	escBytes, _ := json.Marshal(escRes)
+	if !strings.Contains(string(escBytes), "PRIVILEGE_ESCALATION") {
+		t.Fatalf("expected PRIVILEGE_ESCALATION when disabled router targets readonly profile, got: %s", string(escBytes))
+	}
+
+	// 7. Router cannot access unlisted profile 'admin-prof'
+	unlistedRes, _ := gw.dispatchRPC(context.Background(), router, mcpproto.RPCRequest{
+		Method: "tools/call",
+		Params: map[string]any{
+			"name":      "search_tools",
+			"arguments": map[string]any{"profile": "admin-prof", "query": "*"},
+		},
+	})
+	unlistedBytes, _ := json.Marshal(unlistedRes)
+	if !strings.Contains(string(unlistedBytes), "ACCESS_DENIED") {
+		t.Fatalf("expected ACCESS_DENIED for unlisted profile, got: %s", string(unlistedBytes))
 	}
 }

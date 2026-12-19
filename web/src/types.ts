@@ -64,6 +64,7 @@ export interface Profile {
   access: Record<string, ProfileServerAccess>;
   selfManagement?: SelfManagementLevel;
   sandboxLimits?: SandboxLimits;
+  allowedProfiles?: string[];
 }
 
 export interface AIProviderConfig {

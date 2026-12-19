@@ -673,6 +673,10 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 		if prof.SelfManagement == "" {
 			prof.SelfManagement = domain.SelfMgmtDisabled
 		}
+		if err := config.ValidateAllowedProfiles(&prof, profiles); err != nil {
+			writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
 		profiles = append(profiles, prof)
 		if err := s.store.SaveProfiles(profiles); err != nil {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
@@ -726,6 +730,10 @@ func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
 		if updated.SelfManagement == "" {
 			updated.SelfManagement = profiles[idx].SelfManagement
 		}
+		if err := config.ValidateAllowedProfiles(&updated, profiles); err != nil {
+			writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
 		profiles[idx] = updated
 		if err := s.store.SaveProfiles(profiles); err != nil {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
@@ -751,6 +759,19 @@ func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Profile not found")
 			return
+		}
+		// Remove deleted profile from other profiles' AllowedProfiles
+		for i := range next {
+			if len(next[i].AllowedProfiles) == 0 {
+				continue
+			}
+			var filtered []string
+			for _, ap := range next[i].AllowedProfiles {
+				if ap != name {
+					filtered = append(filtered, ap)
+				}
+			}
+			next[i].AllowedProfiles = filtered
 		}
 		if err := s.store.SaveProfiles(next); err != nil {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
