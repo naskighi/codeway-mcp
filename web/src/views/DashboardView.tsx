@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, Layers, Plus, Terminal, Users, Wrench } from 'lucide-react';
+import { Activity, Info, Layers, Plus, Sparkles, Terminal, Users, Wrench } from 'lucide-react';
 import type {
   ActivityMetrics,
   ActivityRange,
@@ -25,6 +25,12 @@ interface DashboardViewProps {
 }
 
 const DONUT_COLORS = ['#2E64F6', '#10B981', '#F59E0B', '#8B5CF6'];
+
+function formatTokensCompact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(n);
+}
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   servers,
@@ -214,6 +220,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
               Tool Calls (<code className="mono">tool_call</code>): <strong style={{ color: 'var(--text-primary)' }}>{metrics?.totalToolCalls ?? 0}</strong>
             </span>
+            {(metrics?.tokenSavings?.totalTokensSaved ?? 0) > 0 && (
+              <span
+                className="badge"
+                style={{
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  color: '#10B981',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+                title={t('dash.tokens_saved_tooltip')}
+              >
+                <Sparkles size={12} />
+                <strong>~{formatTokensCompact(metrics!.tokenSavings!.totalTokensSaved)}</strong>
+                <span>{t('dash.tokens_saved')}</span>
+                {metrics!.tokenSavings!.payloadReductionPct > 0 && (
+                  <span style={{ opacity: 0.85 }}>
+                    • {t('dash.payload_reduced').replace('{pct}', String(metrics!.tokenSavings!.payloadReductionPct))}
+                  </span>
+                )}
+                {metrics!.tokenSavings!.turnsSaved > 0 && (
+                  <span style={{ opacity: 0.85 }}>
+                    • {t('dash.turns_saved').replace('{n}', String(metrics!.tokenSavings!.turnsSaved))}
+                  </span>
+                )}
+                <Info size={11} style={{ opacity: 0.75 }} />
+              </span>
+            )}
             {(metrics?.totalOneShot ?? 0) > 0 && (
               <span className="badge badge-blue" style={{ marginLeft: 'auto' }}>
                 {metrics?.ratio.toFixed(1)}x tool_call / One-Shot

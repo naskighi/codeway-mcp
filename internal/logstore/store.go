@@ -259,6 +259,18 @@ type ActivityBucket struct {
 	ToolCalls int    `json:"toolCalls"`
 }
 
+// TokenSavings estimates tokens saved by Code Mode payload filtering and schema hiding.
+type TokenSavings struct {
+	TotalTokensSaved     int64 `json:"totalTokensSaved"`
+	PayloadTokensSaved   int64 `json:"payloadTokensSaved"`
+	SchemaTokensSaved    int64 `json:"schemaTokensSaved"`
+	RawPayloadBytes      int64 `json:"rawPayloadBytes"`
+	ReturnedPayloadBytes int64 `json:"returnedPayloadBytes"`
+	PayloadReductionPct  int   `json:"payloadReductionPct"`
+	TurnsSaved           int   `json:"turnsSaved"`
+	IndexedTools         int   `json:"indexedTools"`
+}
+
 // ActivityMetrics summarizes One-Shot vs Tool Call comparison over a requested window.
 type ActivityMetrics struct {
 	Range          string           `json:"range"`
@@ -266,6 +278,7 @@ type ActivityMetrics struct {
 	TotalToolCalls int              `json:"totalToolCalls"`
 	Ratio          float64          `json:"ratio"`
 	Buckets        []ActivityBucket `json:"buckets"`
+	TokenSavings   *TokenSavings    `json:"tokenSavings,omitempty"`
 }
 
 // QueryActivityMetrics aggregates code_exec vs tool_call counts across hour, day, week, or month.
@@ -310,7 +323,7 @@ func (s *Store) QueryActivityMetrics(rangeName string) (ActivityMetrics, error) 
 
 	cutoff := start.UTC().Format(time.RFC3339Nano)
 	rows, err := s.db.Query(`
-		SELECT timestamp, type
+		SELECT timestamp, type, COALESCE(LENGTH(response_payload), 0)
 		FROM logs
 		WHERE timestamp >= ? AND type IN ('code_exec', 'tool_call')
 	`, cutoff)
@@ -320,9 +333,11 @@ func (s *Store) QueryActivityMetrics(rangeName string) (ActivityMetrics, error) 
 	defer rows.Close()
 
 	var totalOneShot, totalToolCalls int
+	var rawToolBytes, oneShotRespBytes int64
 	for rows.Next() {
 		var tsStr, typ string
-		if err := rows.Scan(&tsStr, &typ); err != nil {
+		var respLen int64
+		if err := rows.Scan(&tsStr, &typ, &respLen); err != nil {
 			return ActivityMetrics{}, err
 		}
 		t, err := time.Parse(time.RFC3339Nano, tsStr)
@@ -345,9 +360,11 @@ func (s *Store) QueryActivityMetrics(rangeName string) (ActivityMetrics, error) 
 		if typ == "code_exec" {
 			buckets[idx].OneShot++
 			totalOneShot++
+			oneShotRespBytes += respLen
 		} else if typ == "tool_call" {
 			buckets[idx].ToolCalls++
 			totalToolCalls++
+			rawToolBytes += respLen
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -359,12 +376,32 @@ func (s *Store) QueryActivityMetrics(rangeName string) (ActivityMetrics, error) 
 		ratio = float64(int(float64(totalToolCalls)/float64(totalOneShot)*10+0.5)) / 10.0
 	}
 
+	turnsSaved := 0
+	if totalToolCalls > totalOneShot {
+		turnsSaved = totalToolCalls - totalOneShot
+	}
+	var payloadTokensSaved int64
+	payloadReductionPct := 0
+	if totalOneShot > 0 && rawToolBytes > oneShotRespBytes {
+		savedBytes := rawToolBytes - oneShotRespBytes
+		payloadTokensSaved = savedBytes / 4
+		payloadReductionPct = int((float64(savedBytes) / float64(rawToolBytes) * 100) + 0.5)
+	}
+
 	return ActivityMetrics{
 		Range:          normRange,
 		TotalOneShot:   totalOneShot,
 		TotalToolCalls: totalToolCalls,
 		Ratio:          ratio,
 		Buckets:        buckets,
+		TokenSavings: &TokenSavings{
+			TotalTokensSaved:     payloadTokensSaved,
+			PayloadTokensSaved:   payloadTokensSaved,
+			RawPayloadBytes:      rawToolBytes,
+			ReturnedPayloadBytes: oneShotRespBytes,
+			PayloadReductionPct:  payloadReductionPct,
+			TurnsSaved:           turnsSaved,
+		},
 	}, nil
 }
 
