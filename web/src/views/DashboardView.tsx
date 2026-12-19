@@ -214,7 +214,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '12px', flexWrap: 'wrap', fontSize: '12px' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
               <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#2E64F6', display: 'inline-block' }} />
-              One-Shot (<code className="mono">code_exec</code>): <strong style={{ color: 'var(--text-primary)' }}>{metrics?.totalOneShot ?? 0}</strong>
+              Code Mode (<code className="mono">code_exec</code>): <strong style={{ color: 'var(--text-primary)' }}>{metrics?.totalOneShot ?? 0}</strong>
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
               <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
@@ -250,7 +250,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
             {(metrics?.totalOneShot ?? 0) > 0 && (
               <span className="badge badge-blue" style={{ marginLeft: 'auto' }}>
-                {metrics?.ratio.toFixed(1)}x tool_call / One-Shot
+                {metrics?.ratio.toFixed(1)}x tool_call / Code Mode
               </span>
             )}
           </div>
@@ -324,7 +324,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       setHoverTip({
                         xPct: (p.x / 600) * 100,
                         yPct: (Math.min(p.yTool, p.yOneShot) / 185) * 100,
-                        text: `${p.label} · ${p.oneShot} One-Shot · ${p.toolCalls} Tool Calls`,
+                        text: `${p.label} · ${p.oneShot} Code Mode · ${p.toolCalls} Tool Calls`,
                       })
                     }
                     onMouseLeave={() => setHoverTip(null)}
@@ -341,7 +341,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       setHoverTip({
                         xPct: (p.x / 600) * 100,
                         yPct: (Math.min(p.yTool, p.yOneShot) / 185) * 100,
-                        text: `${p.label} · ${p.oneShot} One-Shot · ${p.toolCalls} Tool Calls`,
+                        text: `${p.label} · ${p.oneShot} Code Mode · ${p.toolCalls} Tool Calls`,
                       })
                     }
                     onMouseLeave={() => setHoverTip(null)}
@@ -559,7 +559,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Dark CTA Card */}
         <div className="card" style={{ background: '#1E2235', borderColor: 'transparent', color: '#FFFFFF' }}>
           <div style={{ fontSize: '15px', fontWeight: 700, marginBottom: '6px' }}>
-            One-Shot Pipeline Playground
+            Code Mode Playground
           </div>
           <p style={{ fontSize: '12px', color: '#9CA3AF', margin: '0 0 14px' }}>
             {t('dash.oneshot_card_desc')}

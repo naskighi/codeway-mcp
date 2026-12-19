@@ -216,7 +216,7 @@ func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 			if displayHost == "0.0.0.0" {
 				displayHost = "0.0.0.0"
 			}
-			fmt.Fprintf(os.Stderr, "[codeway-mcp] Gateway One-Shot Pipeline ativo em http://%s/mcp/<perfil> (allowRemote=%v)\n", net.JoinHostPort(displayHost, fmt.Sprintf("%d", settings.GatewayPort)), allowRemote)
+			fmt.Fprintf(os.Stderr, "[codeway-mcp] Gateway Code Mode ativo em http://%s/mcp/<perfil> (allowRemote=%v)\n", net.JoinHostPort(displayHost, fmt.Sprintf("%d", settings.GatewayPort)), allowRemote)
 			fmt.Fprintf(os.Stderr, "[codeway-mcp] Admin API ativa em http://%s/api\n", net.JoinHostPort(displayHost, fmt.Sprintf("%d", settings.AdminPort)))
 
 			<-ctx.Done()
@@ -953,7 +953,7 @@ func newSearchCmd(admPort *int) *cobra.Command {
 	var profile, srvFilter string
 	cmd := &cobra.Command{
 		Use:   "search [query]",
-		Short: "Executa search_tools do One-Shot Pipeline e imprime assinaturas TypeScript",
+		Short: "Executa search_tools do Code Mode e imprime assinaturas TypeScript",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			q := "*"
@@ -986,7 +986,7 @@ func newExecCmd(admPort *int) *cobra.Command {
 	var profile, code, filePath string
 	cmd := &cobra.Command{
 		Use:   "exec",
-		Short: "Executa um script JS/TS na sandbox One-Shot Pipeline pelo terminal",
+		Short: "Executa um script JS/TS na sandbox Code Mode pelo terminal",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if filePath != "" {
 				b, err := os.ReadFile(filePath)

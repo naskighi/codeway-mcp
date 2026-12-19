@@ -214,7 +214,7 @@ type ProfileServerAccess struct {
 	Instances []string `json:"instances,omitempty"` // empty = all instances when Enabled is true
 }
 
-// Profile defines access control and One-Shot Pipeline governance for connected clients.
+// Profile defines access control and Code Mode governance for connected clients.
 type Profile struct {
 	Name            string                         `json:"name"`
 	Description     string                         `json:"description,omitempty"`
@@ -268,7 +268,7 @@ func (p Profile) AllowsInstance(serverName, instanceName string) bool {
 	return false
 }
 
-// SandboxLimits governs One-Shot Pipeline script execution safety bounds.
+// SandboxLimits governs Code Mode script execution safety bounds.
 type SandboxLimits struct {
 	ScriptTimeoutMs int `json:"scriptTimeoutMs"`
 	ToolTimeoutMs   int `json:"toolTimeoutMs"`

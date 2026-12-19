@@ -27,7 +27,7 @@ type sessionEntry struct {
 	lastSeen time.Time
 }
 
-// Server exposes the One-Shot Pipeline MCP Gateway over Streamable HTTP.
+// Server exposes the Code Mode MCP Gateway over Streamable HTTP.
 type Server struct {
 	store        *config.Store
 	sup          *supervisor.Supervisor
@@ -42,7 +42,7 @@ type Server struct {
 	publicOrigin string
 }
 
-// New creates a new One-Shot Pipeline Gateway Server.
+// New creates a new Code Mode Gateway Server.
 func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store) *Server {
 	return &Server{
 		store:      store,
@@ -300,7 +300,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mcpproto.RPCRequest) (any, *mcpproto.RPCError) {
 	switch req.Method {
 	case "initialize":
-		instructions := "This MCP gateway operates exclusively in One-Shot Pipeline. " +
+		instructions := "This MCP gateway operates exclusively in Code Mode. " +
 			"1) Call search_tools to discover available servers, instances, and compact TypeScript tool signatures. " +
 			"2) Call execute with a TypeScript/JavaScript script that orchestrates multiple tool calls, loops, filters, and transformations in a single inference."
 		if len(profile.AllowedProfiles) > 0 {
@@ -454,7 +454,7 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 
 		default:
 			return map[string]any{
-				"content": []map[string]any{{"type": "text", "text": fmt.Sprintf("Unknown gateway tool %q. Only search_tools and execute are available in One-Shot Pipeline.", params.Name)}},
+				"content": []map[string]any{{"type": "text", "text": fmt.Sprintf("Unknown gateway tool %q. Only search_tools and execute are available in Code Mode.", params.Name)}},
 				"isError": true,
 			}, nil
 		}

@@ -10,7 +10,7 @@ interface PlaygroundViewProps {
   onToast: (msg: string) => void;
 }
 
-const DEFAULT_CODE = `// Orquestração One-Shot Pipeline: várias chamadas em uma única execução
+const DEFAULT_CODE = `// Orquestração Code Mode: várias chamadas em uma única execução
 // Use servidor.tool(args) ou servidor.with("instancia").tool(args)
 const status = { ok: true, at: new Date().toISOString() };
 console.log("Executando no perfil selecionado...");

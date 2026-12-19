@@ -1,13 +1,13 @@
 # codeway-mcp
 
-> Gerenciador e gateway de servidores MCP em binário único (Go), leve e resiliente, com operação exclusiva em **One-Shot Pipeline** e interface desktop moderna.
+> Gerenciador e gateway de servidores MCP em binário único (Go), leve e resiliente, com operação exclusiva em **Code Mode** e interface desktop moderna.
 
 ## ✨ Destaques
 
-- **One-Shot Pipeline Exclusivo:** Descoberta sob demanda via `search_tools` e orquestração multi-step em sandbox JS/TS isolada (`goja` + `esbuild`) — sem entupir o contexto da LLM com centenas de schemas
+- **Code Mode Exclusivo:** Descoberta sob demanda via `search_tools` e orquestração multi-step em sandbox JS/TS isolada (`goja` + `esbuild`) — sem entupir o contexto da LLM com centenas de schemas
 - **Múltiplas Instâncias:** Um servidor cadastrado uma vez pode derivar `N` instâncias independentes (ex.: `sqlserver/banco-a`, `sqlserver/banco-b`)
 - **Lazy Start & Always-On:** Instâncias sobem sob demanda e hibernam após ociosidade configurável
-- **CodewayMCP - Desktop:** SPA React embutida no binário com Dashboard, Playground One-Shot Pipeline, inspetor de Tools, matriz de Perfis e Logs em tempo real
+- **CodewayMCP - Desktop:** SPA React embutida no binário com Dashboard, Playground Code Mode, inspetor de Tools, matriz de Perfis e Logs em tempo real
 - **System Tray (Windows):** Ícone na bandeja com menu de contexto para abrir/reiniciar/encerrar
 - **CLI Completa:** Todos os comandos disponíveis via terminal para automação e scripting
 - **Extração via IA:** Interpreta READMEs do GitHub ou páginas de documentação usando API compatível com OpenAI e gera a configuração do servidor automaticamente
@@ -58,7 +58,7 @@ Como o executável não tem console, o diagnóstico fica em `%APPDATA%\codeway-m
 
 ```bash
 ./bin/codeway-mcp.exe serve
-# Gateway One-Shot Pipeline: http://127.0.0.1:3847/mcp/<perfil>
+# Gateway Code Mode: http://127.0.0.1:3847/mcp/<perfil>
 # Admin API / UI:    http://127.0.0.1:3848/
 ```
 
@@ -101,7 +101,7 @@ A interface CodewayMCP - Desktop inclui:
 - **Dashboard:** KPIs, gráficos de chamadas por servidor e atividade recente
 - **Servidores & Instâncias:** Lista mestre-detalhe, edição de config, múltiplas instâncias, Run Tool direto
 - **Perfis & Vínculos:** Matriz de checkboxes servidor×perfil, snippet de conexão em 1 clique
-- **One-Shot Pipeline Playground:** Busca de tools, editor JS/TS com CodeMirror 6, execução na sandbox com traces
+- **Code Mode Playground:** Busca de tools, editor JS/TS com CodeMirror 6, execução na sandbox com traces
 - **Logs & Sessões:** Stream SSE em tempo real, filtros por perfil/servidor/tipo
 - **Runtimes & Ajustes:** Diagnóstico de executáveis no PATH, configuração de IA, backup/restore
 
