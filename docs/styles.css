@@ -130,11 +130,12 @@ code, pre {
 .lang-switch {
   display: inline-flex;
   align-items: center;
-  background: var(--bg);
+  background: rgba(255, 255, 255, 0.04);
   padding: 3px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .lang-btn {
@@ -144,9 +145,10 @@ code, pre {
   padding: 5px 9px;
   border-radius: 6px;
   font-family: var(--font-sans);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
