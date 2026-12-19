@@ -65,6 +65,7 @@ export interface Profile {
   selfManagement?: SelfManagementLevel;
   sandboxLimits?: SandboxLimits;
   allowedProfiles?: string[];
+  hasToken?: boolean;
 }
 
 export interface AIProviderConfig {

@@ -2,6 +2,8 @@ package adminapi
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/naskighi/codeway-mcp/internal/aiextract"
@@ -29,31 +32,51 @@ import (
 // MaskedSecret is returned instead of plaintext API keys over HTTP.
 const MaskedSecret = domain.MaskedSecret
 
-// Server exposes the Admin REST API and SSE streams bound exclusively to localhost.
+type loginFailEntry struct {
+	count       int
+	lockedUntil time.Time
+}
+
+// Server exposes the Admin REST API and SSE streams.
 type Server struct {
-	store       *config.Store
-	sup         *supervisor.Supervisor
-	logs        *logstore.Store
-	gw          *gateway.Server
-	sandbox     *codemode.Sandbox
-	startedAt   time.Time
-	httpSrv     *http.Server
-	onStop      func()
-	gatewayPort int
-	adminPort   int
+	store         *config.Store
+	sup           *supervisor.Supervisor
+	logs          *logstore.Store
+	gw            *gateway.Server
+	sandbox       *codemode.Sandbox
+	startedAt     time.Time
+	httpSrv       *http.Server
+	onStop        func()
+	gatewayPort   int
+	adminPort     int
+	allowRemote   bool
+	publicOrigin  string
+	authMu        sync.Mutex
+	adminSessions map[string]time.Time
+	loginFails    map[string]loginFailEntry
 }
 
 // New creates a new Admin API Server.
 func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store, gw *gateway.Server, onStop func()) *Server {
 	return &Server{
-		store:     store,
-		sup:       sup,
-		logs:      logs,
-		gw:        gw,
-		sandbox:   codemode.NewSandbox(store, sup, logs),
-		startedAt: time.Now(),
-		onStop:    onStop,
+		store:         store,
+		sup:           sup,
+		logs:          logs,
+		gw:            gw,
+		sandbox:       codemode.NewSandbox(store, sup, logs),
+		startedAt:     time.Now(),
+		onStop:        onStop,
+		adminSessions: make(map[string]time.Time),
+		loginFails:    make(map[string]loginFailEntry),
 	}
+}
+
+// SetRemoteConfig configures remote exposure, public origin, and mandatory authentication.
+func (s *Server) SetRemoteConfig(allowRemote bool, publicOrigin string) {
+	s.authMu.Lock()
+	s.allowRemote = allowRemote
+	s.publicOrigin = publicOrigin
+	s.authMu.Unlock()
 }
 
 // SetPorts records the actual ports in use (called after Start).
@@ -66,6 +89,9 @@ func (s *Server) SetPorts(gatewayPort, adminPort int) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", webui.Handler())
+	mux.HandleFunc("/api/auth/status", s.handleAuthStatus)
+	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("/api/auth/logout", s.handleAuthLogout)
 	mux.HandleFunc("/api/system/status", s.handleSystemStatus)
 	mux.HandleFunc("/api/system/runtimes", s.handleSystemRuntimes)
 	mux.HandleFunc("/api/system/restart", s.handleSystemRestart)
@@ -96,12 +122,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/config/export", s.handleConfigExport)
 	mux.HandleFunc("/api/config/import", s.handleConfigImport)
 
-	return httpguard.LocalhostOnly(httpguard.Options{}, mux)
+	s.authMu.Lock()
+	opts := httpguard.Options{AllowRemote: s.allowRemote, PublicOrigin: s.publicOrigin}
+	s.authMu.Unlock()
+	return httpguard.LocalhostOnly(opts, s.requireAdminAuth(mux))
 }
 
 // Start binds and serves the Admin API on 127.0.0.1:port.
 func (s *Server) Start(port int) error {
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	return s.StartAt("127.0.0.1", port)
+}
+
+// StartAt binds and serves the Admin API on host:port.
+func (s *Server) StartAt(host string, port int) error {
+	if strings.TrimSpace(host) == "" {
+		host = "127.0.0.1"
+	}
+	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
@@ -648,7 +685,7 @@ func (s *Server) handleServerInstances(w http.ResponseWriter, r *http.Request, s
 func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, s.store.GetProfiles())
+		writeJSON(w, http.StatusOK, domain.MaskProfiles(s.store.GetProfiles()))
 
 	case http.MethodPost:
 		var prof domain.Profile
@@ -682,7 +719,7 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 			return
 		}
-		writeJSON(w, http.StatusCreated, prof)
+		writeJSON(w, http.StatusCreated, domain.MaskProfile(prof))
 
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET or POST required")
@@ -690,9 +727,19 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
-	name := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/profiles/"), "/")
-	if name == "" {
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/profiles/"), "/")
+	if rest == "" {
 		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Profile name required")
+		return
+	}
+	parts := strings.Split(rest, "/")
+	name := parts[0]
+	if len(parts) == 2 && parts[1] == "token" {
+		s.handleProfileToken(w, r, name)
+		return
+	}
+	if len(parts) > 1 {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Unknown profile sub-route")
 		return
 	}
 
@@ -703,7 +750,7 @@ func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusNotFound, "NOT_FOUND", "Profile not found")
 			return
 		}
-		writeJSON(w, http.StatusOK, prof)
+		writeJSON(w, http.StatusOK, domain.MaskProfile(prof))
 
 	case http.MethodPut:
 		var updated domain.Profile
@@ -724,6 +771,7 @@ func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		updated.Name = name
+		updated.TokenHash = profiles[idx].TokenHash
 		if updated.Access == nil {
 			updated.Access = profiles[idx].Access
 		}
@@ -739,7 +787,7 @@ func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, updated)
+		writeJSON(w, http.StatusOK, domain.MaskProfile(updated))
 
 	case http.MethodDelete:
 		if s.gw.HasActiveSessionsForProfile(name) {
@@ -1055,6 +1103,7 @@ func (s *Server) handleServerEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func maskSettings(cfg domain.AppSettings) domain.AppSettings {
+	cfg.AdminPasswordHash = ""
 	if cfg.AI.APIKey != "" {
 		cfg.AI.HasAPIKey = true
 		cfg.AI.APIKey = MaskedSecret
@@ -1187,6 +1236,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			cfg.AI.APIKey = prev.AI.APIKey
 		}
 		cfg.AI.HasAPIKey = false
+		cfg.AdminPasswordHash = prev.AdminPasswordHash
 		// Apply autostart setting to Windows registry
 		if cfg.AutoStart != prev.AutoStart {
 			_ = desktop.SetAutoStart(cfg.AutoStart)
@@ -1228,7 +1278,7 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{
 			"servers":  domain.MaskServers(s.store.GetServers()),
-			"profiles": s.store.GetProfiles(),
+			"profiles": domain.MaskProfiles(s.store.GetProfiles()),
 			"settings": maskSettings(s.store.GetSettings()),
 		})
 	case http.MethodPost:
@@ -1245,7 +1295,7 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 		if !body.IncludeSecrets {
 			writeJSON(w, http.StatusOK, map[string]any{
 				"servers":  domain.MaskServers(s.store.GetServers()),
-				"profiles": s.store.GetProfiles(),
+				"profiles": domain.MaskProfiles(s.store.GetProfiles()),
 				"settings": maskSettings(s.store.GetSettings()),
 			})
 			return
@@ -1548,4 +1598,222 @@ func writeErr(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, map[string]any{
 		"error": map[string]string{"code": code, "message": msg},
 	})
+}
+
+const adminSessionCookieName = "cw_admin_session"
+const adminSessionTTL = 24 * time.Hour
+
+func (s *Server) requireAdminAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.authMu.Lock()
+		remote := s.allowRemote
+		s.authMu.Unlock()
+		if !remote {
+			next.ServeHTTP(w, r)
+			return
+		}
+		p := r.URL.Path
+		if !strings.HasPrefix(p, "/api/") ||
+			p == "/api/auth/status" ||
+			p == "/api/auth/login" ||
+			p == "/api/auth/logout" ||
+			p == "/api/i18n" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if !s.isAuthenticated(r) {
+			writeErr(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) isAuthenticated(r *http.Request) bool {
+	s.authMu.Lock()
+	remote := s.allowRemote
+	s.authMu.Unlock()
+	if !remote {
+		return true
+	}
+
+	if c, err := r.Cookie(adminSessionCookieName); err == nil && c.Value != "" {
+		now := time.Now()
+		s.authMu.Lock()
+		exp, ok := s.adminSessions[c.Value]
+		if ok && now.After(exp) {
+			delete(s.adminSessions, c.Value)
+			ok = false
+		} else if ok {
+			s.adminSessions[c.Value] = now.Add(adminSessionTTL)
+		}
+		s.authMu.Unlock()
+		if ok {
+			return true
+		}
+	}
+
+	if auth := r.Header.Get("Authorization"); strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+		tok := strings.TrimSpace(auth[7:])
+		hash := s.store.GetSettings().AdminPasswordHash
+		if hash != "" && config.VerifyPassword(tok, hash) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+		return
+	}
+	s.authMu.Lock()
+	remote := s.allowRemote
+	s.authMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authRequired":  remote,
+		"authenticated": s.isAuthenticated(r),
+	})
+}
+
+func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+	now := time.Now()
+	s.authMu.Lock()
+	fail := s.loginFails[ip]
+	if now.Before(fail.lockedUntil) {
+		s.authMu.Unlock()
+		writeErr(w, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde antes de tentar novamente.")
+		return
+	}
+	s.authMu.Unlock()
+
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	hash := s.store.GetSettings().AdminPasswordHash
+	if hash == "" || !config.VerifyPassword(body.Password, hash) {
+		s.authMu.Lock()
+		fail = s.loginFails[ip]
+		fail.count++
+		if fail.count >= 5 {
+			fail.lockedUntil = now.Add(30 * time.Second)
+			fail.count = 0
+		}
+		s.loginFails[ip] = fail
+		s.authMu.Unlock()
+		writeErr(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Senha inválida")
+		return
+	}
+
+	buf := make([]byte, 24)
+	_, _ = rand.Read(buf)
+	sid := base64.RawURLEncoding.EncodeToString(buf)
+
+	s.authMu.Lock()
+	delete(s.loginFails, ip)
+	s.adminSessions[sid] = now.Add(adminSessionTTL)
+	s.authMu.Unlock()
+
+	isSecure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	http.SetCookie(w, &http.Cookie{
+		Name:     adminSessionCookieName,
+		Value:    sid,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   isSecure,
+		MaxAge:   int(adminSessionTTL.Seconds()),
+	})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	if c, err := r.Cookie(adminSessionCookieName); err == nil && c.Value != "" {
+		s.authMu.Lock()
+		delete(s.adminSessions, c.Value)
+		s.authMu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     adminSessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleProfileToken(w http.ResponseWriter, r *http.Request, profileName string) {
+	switch r.Method {
+	case http.MethodPost:
+		plain, hash, err := config.GenerateProfileToken()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "TOKEN_ERROR", err.Error())
+			return
+		}
+		found := false
+		if err := s.store.UpdateProfiles(func(profiles []domain.Profile) ([]domain.Profile, error) {
+			for i := range profiles {
+				if profiles[i].Name == profileName {
+					profiles[i].TokenHash = hash
+					found = true
+					return profiles, nil
+				}
+			}
+			return nil, fmt.Errorf("profile %q not found", profileName)
+		}); err != nil {
+			if !found {
+				writeErr(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"profile": profileName,
+			"token":   plain,
+		})
+
+	case http.MethodDelete:
+		found := false
+		if err := s.store.UpdateProfiles(func(profiles []domain.Profile) ([]domain.Profile, error) {
+			for i := range profiles {
+				if profiles[i].Name == profileName {
+					profiles[i].TokenHash = ""
+					found = true
+					return profiles, nil
+				}
+			}
+			return nil, fmt.Errorf("profile %q not found", profileName)
+		}); err != nil {
+			if !found {
+				writeErr(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST or DELETE required")
+	}
 }

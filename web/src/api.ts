@@ -43,6 +43,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getAuthStatus: () => request<{ authRequired: boolean; authenticated: boolean }>('/api/auth/status'),
+  login: (password: string) =>
+    request<{ ok: boolean }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
   getSystemStatus: () => request<SystemStatus>('/api/system/status'),
   getRuntimes: () => request<RuntimeDiagnostic[]>('/api/system/runtimes'),
   restartDaemon: () => request<{ ok: boolean }>('/api/system/restart', { method: 'POST' }),
@@ -126,6 +134,12 @@ export const api = {
     }),
   deleteProfile: (name: string) =>
     request<void>(`/api/profiles/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  generateProfileToken: (name: string) =>
+    request<{ profile: string; token: string }>(`/api/profiles/${encodeURIComponent(name)}/token`, {
+      method: 'POST',
+    }),
+  revokeProfileToken: (name: string) =>
+    request<void>(`/api/profiles/${encodeURIComponent(name)}/token`, { method: 'DELETE' }),
 
   getConnections: () => request<SessionInfo[]>('/api/connections'),
 

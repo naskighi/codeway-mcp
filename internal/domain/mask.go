@@ -133,3 +133,20 @@ func mergeMaskedOAuth(incoming, existing *OAuthConfig) *OAuthConfig {
 	}
 	return &cp
 }
+
+// MaskProfile returns a copy of p with TokenHash stripped and HasToken populated.
+func MaskProfile(p Profile) Profile {
+	cp := p
+	cp.HasToken = p.TokenHash != ""
+	cp.TokenHash = ""
+	return cp
+}
+
+// MaskProfiles returns a slice of profiles with TokenHash stripped and HasToken populated.
+func MaskProfiles(profiles []Profile) []Profile {
+	out := make([]Profile, len(profiles))
+	for i, p := range profiles {
+		out[i] = MaskProfile(p)
+	}
+	return out
+}

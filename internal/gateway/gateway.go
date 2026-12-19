@@ -27,17 +27,19 @@ type sessionEntry struct {
 	lastSeen time.Time
 }
 
-// Server exposes the One-Shot Pipeline MCP Gateway over Streamable HTTP bound exclusively to localhost.
+// Server exposes the One-Shot Pipeline MCP Gateway over Streamable HTTP.
 type Server struct {
-	store      *config.Store
-	sup        *supervisor.Supervisor
-	logs       *logstore.Store
-	sandbox    *codemode.Sandbox
-	httpSrv    *http.Server
-	mu         sync.RWMutex
-	sessions   map[string]sessionEntry
-	sessionTTL time.Duration
-	stopCh     chan struct{}
+	store        *config.Store
+	sup          *supervisor.Supervisor
+	logs         *logstore.Store
+	sandbox      *codemode.Sandbox
+	httpSrv      *http.Server
+	mu           sync.RWMutex
+	sessions     map[string]sessionEntry
+	sessionTTL   time.Duration
+	stopCh       chan struct{}
+	allowRemote  bool
+	publicOrigin string
 }
 
 // New creates a new One-Shot Pipeline Gateway Server.
@@ -53,16 +55,35 @@ func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store) 
 	}
 }
 
+// SetRemoteConfig configures remote exposure and CORS public origin for Cloud mode.
+func (s *Server) SetRemoteConfig(allowRemote bool, publicOrigin string) {
+	s.mu.Lock()
+	s.allowRemote = allowRemote
+	s.publicOrigin = publicOrigin
+	s.mu.Unlock()
+}
+
 // Handler returns the HTTP handler (useful for tests and HTTP server).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp/", s.handleMCP)
-	return httpguard.LocalhostOnly(httpguard.Options{}, mux)
+	s.mu.RLock()
+	opts := httpguard.Options{AllowRemote: s.allowRemote, PublicOrigin: s.publicOrigin}
+	s.mu.RUnlock()
+	return httpguard.LocalhostOnly(opts, mux)
 }
 
 // Start binds and serves the Gateway HTTP server on 127.0.0.1:port.
 func (s *Server) Start(port int) error {
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	return s.StartAt("127.0.0.1", port)
+}
+
+// StartAt binds and serves the Gateway HTTP server on host:port.
+func (s *Server) StartAt(host string, port int) error {
+	if strings.TrimSpace(host) == "" {
+		host = "127.0.0.1"
+	}
+	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
@@ -157,6 +178,18 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Profile %q does not exist", profileName))
 		return
+	}
+
+	s.mu.RLock()
+	requireAuth := s.allowRemote
+	s.mu.RUnlock()
+	if requireAuth {
+		tok := extractBearerToken(r.Header.Get("Authorization"))
+		if !config.VerifyTokenHash(tok, profile.TokenHash) {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			writeJSONError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Valid Bearer token required")
+			return
+		}
 	}
 
 	switch r.Method {
@@ -535,6 +568,14 @@ func (s *Server) touchSession(sid, profileName string) bool {
 	sess.lastSeen = now
 	s.sessions[sid] = sess
 	return true
+}
+
+func extractBearerToken(authHeader string) string {
+	const prefix = "Bearer "
+	if len(authHeader) > len(prefix) && strings.EqualFold(authHeader[:len(prefix)], prefix) {
+		return strings.TrimSpace(authHeader[len(prefix):])
+	}
+	return ""
 }
 
 func writeJSONError(w http.ResponseWriter, status int, code, msg string) {

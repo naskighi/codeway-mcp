@@ -364,3 +364,77 @@ func TestAdminAPI_AllowedProfilesValidationAndCleanup(t *testing.T) {
 		t.Fatalf("expected allowedProfiles cleaned after delete, got: %+v", rProf)
 	}
 }
+
+func TestAdminAPI_RemoteAuthLoginAndProfileTokens(t *testing.T) {
+	srv := newTestAdminServer(t)
+	hash, err := config.HashPassword("cloud-pass-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := srv.store.GetSettings()
+	st.AdminPasswordHash = hash
+	_ = srv.store.SaveSettings(st)
+	_ = srv.store.SaveProfiles([]domain.Profile{
+		{Name: "cloud", Access: map[string]domain.ProfileServerAccess{}},
+	})
+
+	srv.SetRemoteConfig(true, "https://mcp.example.com")
+	h := srv.Handler()
+
+	// 1. /api/auth/status is public and reports authRequired=true, authenticated=false
+	stReq := httptest.NewRequest(http.MethodGet, "https://mcp.example.com/api/auth/status", nil)
+	stReq.RemoteAddr = "203.0.113.10:50000"
+	stReq.Host = "mcp.example.com"
+	stRec := httptest.NewRecorder()
+	h.ServeHTTP(stRec, stReq)
+	if stRec.Code != http.StatusOK || !strings.Contains(stRec.Body.String(), `"authRequired":true`) {
+		t.Fatalf("unexpected auth/status response: %d %s", stRec.Code, stRec.Body.String())
+	}
+
+	// 2. Unauthenticated /api/servers returns 401
+	unauthReq := httptest.NewRequest(http.MethodGet, "https://mcp.example.com/api/servers", nil)
+	unauthReq.RemoteAddr = "203.0.113.10:50000"
+	unauthReq.Host = "mcp.example.com"
+	unauthRec := httptest.NewRecorder()
+	h.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated /api/servers, got %d", unauthRec.Code)
+	}
+
+	// 3. Login with valid password sets session cookie
+	loginReq := httptest.NewRequest(http.MethodPost, "https://mcp.example.com/api/auth/login", strings.NewReader(`{"password":"cloud-pass-123"}`))
+	loginReq.RemoteAddr = "203.0.113.10:50000"
+	loginReq.Host = "mcp.example.com"
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	h.ServeHTTP(loginRec, loginReq)
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on login, got %d: %s", loginRec.Code, loginRec.Body.String())
+	}
+	cookies := loginRec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("expected session cookie on login")
+	}
+
+	// 4. Generate profile token using session cookie
+	tokReq := httptest.NewRequest(http.MethodPost, "https://mcp.example.com/api/profiles/cloud/token", nil)
+	tokReq.RemoteAddr = "203.0.113.10:50000"
+	tokReq.Host = "mcp.example.com"
+	tokReq.AddCookie(cookies[0])
+	tokRec := httptest.NewRecorder()
+	h.ServeHTTP(tokRec, tokReq)
+	if tokRec.Code != http.StatusOK || !strings.Contains(tokRec.Body.String(), `"cw_`) {
+		t.Fatalf("expected generated cw_ token, got %d: %s", tokRec.Code, tokRec.Body.String())
+	}
+
+	// 5. GET /api/profiles masks tokenHash and exposes hasToken=true
+	profReq := httptest.NewRequest(http.MethodGet, "https://mcp.example.com/api/profiles", nil)
+	profReq.RemoteAddr = "203.0.113.10:50000"
+	profReq.Host = "mcp.example.com"
+	profReq.AddCookie(cookies[0])
+	profRec := httptest.NewRecorder()
+	h.ServeHTTP(profRec, profReq)
+	if profRec.Code != http.StatusOK || strings.Contains(profRec.Body.String(), "tokenHash") || !strings.Contains(profRec.Body.String(), `"hasToken":true`) {
+		t.Fatalf("expected masked tokenHash and hasToken=true, got %d: %s", profRec.Code, profRec.Body.String())
+	}
+}

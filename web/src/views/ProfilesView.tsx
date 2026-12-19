@@ -56,6 +56,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [revealedToken, setRevealedToken] = useState<{ profile: string; token: string } | null>(null);
 
   const p = profiles.find((x) => x.name === selectedProfile) || profiles[0];
 
@@ -113,6 +114,28 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
       await onRefreshAll();
     } catch (err: any) {
       onToast(`Erro: ${err?.message}`);
+    }
+  };
+
+  const handleGenerateToken = async (profName: string) => {
+    try {
+      const res = await api.generateProfileToken(profName);
+      setRevealedToken(res);
+      onToast(`Novo Bearer token gerado para "${profName}"`);
+      await onRefreshAll();
+    } catch (err: any) {
+      onToast(`Erro ao gerar token: ${err?.message}`);
+    }
+  };
+
+  const handleRevokeToken = async (profName: string) => {
+    try {
+      await api.revokeProfileToken(profName);
+      if (revealedToken?.profile === profName) setRevealedToken(null);
+      onToast(`Token revogado para "${profName}"`);
+      await onRefreshAll();
+    } catch (err: any) {
+      onToast(`Erro ao revogar token: ${err?.message}`);
     }
   };
 
@@ -378,6 +401,41 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   }}
                 >
                   ⚠️ <strong>Trava de autoproteção ativa:</strong> o agente conectado neste perfil não pode apagar ou rebaixar o próprio perfil em uso.
+                </div>
+              )}
+            </div>
+
+            {/* Bearer Token (Cloud Mode) */}
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <strong style={{ fontSize: '14px' }}>Bearer Token (Modo Cloud)</strong>
+                    <span className={`badge ${p.hasToken ? 'badge-green' : 'badge-gray'}`}>
+                      {p.hasToken ? 'Configurado' : 'Sem token'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                    Obrigatório no Gateway MCP quando iniciado com <code>--allow-remote</code>.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => handleGenerateToken(p.name)}>
+                    {p.hasToken ? 'Rotacionar Token' : 'Gerar Token'}
+                  </button>
+                  {p.hasToken && (
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => handleRevokeToken(p.name)}>
+                      Revogar
+                    </button>
+                  )}
+                </div>
+              </div>
+              {revealedToken?.profile === p.name && (
+                <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '9px', background: 'var(--bg-subtle)', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '11.5px', color: 'var(--amber)', marginBottom: '4px', fontWeight: 600 }}>
+                    Copie agora — este token não será exibido novamente:
+                  </div>
+                  <code className="mono" style={{ fontSize: '12.5px', wordBreak: 'break-all' }}>{revealedToken.token}</code>
                 </div>
               )}
             </div>

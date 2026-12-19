@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -93,15 +95,44 @@ func NewRootCmd() *cobra.Command {
 }
 
 func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
-	return &cobra.Command{
+	var host string
+	var allowRemote bool
+	var publicURL string
+	var adminPassword string
+
+	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: i18n.T("cli.serve_short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Single-instance probe
-			probeClient := &http.Client{Timeout: 800 * time.Millisecond}
-			if resp, err := probeClient.Get(fmt.Sprintf("http://127.0.0.1:%d/api/system/status", *admPort)); err == nil {
-				_ = resp.Body.Close()
-				return fmt.Errorf("outra instância do codeway-mcp já está rodando na porta %d", *admPort)
+			if !cmd.Flags().Changed("host") {
+				if v := strings.TrimSpace(os.Getenv("CODEWAY_HOST")); v != "" {
+					host = v
+				}
+			}
+			if !cmd.Flags().Changed("allow-remote") {
+				if v := strings.TrimSpace(os.Getenv("CODEWAY_ALLOW_REMOTE")); strings.EqualFold(v, "true") || v == "1" {
+					allowRemote = true
+				}
+			}
+			if !cmd.Flags().Changed("public-url") {
+				publicURL = strings.TrimSpace(os.Getenv("CODEWAY_PUBLIC_URL"))
+			}
+			if !cmd.Flags().Changed("admin-password") {
+				adminPassword = os.Getenv("CODEWAY_ADMIN_PASSWORD")
+			}
+
+			isNonLoopback := host != "" && host != "127.0.0.1" && host != "::1" && !strings.EqualFold(host, "localhost")
+			if isNonLoopback && !allowRemote {
+				return fmt.Errorf("bind em %q requer --allow-remote explícito para segurança", host)
+			}
+
+			// Single-instance probe (only on loopback)
+			if !allowRemote {
+				probeClient := &http.Client{Timeout: 800 * time.Millisecond}
+				if resp, err := probeClient.Get(fmt.Sprintf("http://127.0.0.1:%d/api/system/status", *admPort)); err == nil {
+					_ = resp.Body.Close()
+					return fmt.Errorf("outra instância do codeway-mcp já está rodando na porta %d", *admPort)
+				}
 			}
 
 			cfgDir := filepath.Join(*dataDir, "config")
@@ -126,6 +157,26 @@ func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 			if cmd.Flags().Changed("admin-port") {
 				settings.AdminPort = *admPort
 			}
+			if strings.TrimSpace(adminPassword) != "" {
+				hash, err := config.HashPassword(adminPassword)
+				if err != nil {
+					return err
+				}
+				settings.AdminPasswordHash = hash
+				if err := store.SaveSettings(settings); err != nil {
+					return err
+				}
+			}
+			if allowRemote && settings.AdminPasswordHash == "" {
+				return fmt.Errorf("modo remoto (--allow-remote) exige senha admin: defina --admin-password ou CODEWAY_ADMIN_PASSWORD")
+			}
+
+			var publicOrigin string
+			if publicURL != "" {
+				if u, err := url.Parse(publicURL); err == nil && u.Scheme != "" && u.Host != "" {
+					publicOrigin = u.Scheme + "://" + u.Host
+				}
+			}
 
 			_, _ = logs.Prune(settings.LogRetentionDays)
 
@@ -136,6 +187,10 @@ func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 			defer cancel()
 
 			adm := adminapi.New(store, sup, logs, gw, cancel)
+			if allowRemote {
+				gw.SetRemoteConfig(true, publicOrigin)
+				adm.SetRemoteConfig(true, publicOrigin)
+			}
 
 			store.OnExternalChange(func(file string) {
 				if file == "servers" {
@@ -143,18 +198,26 @@ func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 				}
 			})
 
-			if err := gw.Start(settings.GatewayPort); err != nil {
+			bindHost := host
+			if bindHost == "" {
+				bindHost = "127.0.0.1"
+			}
+			if err := gw.StartAt(bindHost, settings.GatewayPort); err != nil {
 				return fmt.Errorf("falha ao iniciar Gateway na porta %d: %w", settings.GatewayPort, err)
 			}
-			if err := adm.Start(settings.AdminPort); err != nil {
+			if err := adm.StartAt(bindHost, settings.AdminPort); err != nil {
 				_ = gw.Stop(context.Background())
 				return fmt.Errorf("falha ao iniciar Admin API na porta %d: %w", settings.AdminPort, err)
 			}
 			adm.SetPorts(settings.GatewayPort, settings.AdminPort)
 
 			sup.StartAlwaysOn(ctx)
-			fmt.Fprintf(os.Stderr, "[codeway-mcp] Gateway One-Shot Pipeline ativo em http://127.0.0.1:%d/mcp/<perfil>\n", settings.GatewayPort)
-			fmt.Fprintf(os.Stderr, "[codeway-mcp] Admin API ativa em http://127.0.0.1:%d/api\n", settings.AdminPort)
+			displayHost := bindHost
+			if displayHost == "0.0.0.0" {
+				displayHost = "0.0.0.0"
+			}
+			fmt.Fprintf(os.Stderr, "[codeway-mcp] Gateway One-Shot Pipeline ativo em http://%s/mcp/<perfil> (allowRemote=%v)\n", net.JoinHostPort(displayHost, fmt.Sprintf("%d", settings.GatewayPort)), allowRemote)
+			fmt.Fprintf(os.Stderr, "[codeway-mcp] Admin API ativa em http://%s/api\n", net.JoinHostPort(displayHost, fmt.Sprintf("%d", settings.AdminPort)))
 
 			<-ctx.Done()
 			fmt.Fprintln(os.Stderr, "[codeway-mcp] Encerrando graciosamente...")
@@ -167,6 +230,11 @@ func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&host, "host", "127.0.0.1", "Endereço de bind (ex: 127.0.0.1 ou 0.0.0.0)")
+	cmd.Flags().BoolVar(&allowRemote, "allow-remote", false, "Habilita modo Cloud (autenticação obrigatória na Admin API e Bearer Token por perfil no Gateway)")
+	cmd.Flags().StringVar(&publicURL, "public-url", "", "URL pública do proxy reverso (ex: https://mcp.seudominio.com)")
+	cmd.Flags().StringVar(&adminPassword, "admin-password", "", "Define/atualiza a senha do painel Admin para modo remoto")
+	return cmd
 }
 
 func newDesktopCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
@@ -277,12 +345,16 @@ func newDesktopCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 
 func newConnectCmd(gwPort *int) *cobra.Command {
 	var profile string
+	var token string
 	cmd := &cobra.Command{
 		Use:   "connect",
 		Short: "Ponte stdio <-> Gateway HTTP MCP para um perfil",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if profile == "" {
 				return fmt.Errorf("--profile é obrigatório")
+			}
+			if token == "" {
+				token = strings.TrimSpace(os.Getenv("CODEWAY_MCP_TOKEN"))
 			}
 			endpoint := fmt.Sprintf("http://127.0.0.1:%d/mcp/%s", *gwPort, profile)
 			httpClient := &http.Client{Timeout: 90 * time.Second}
@@ -296,6 +368,9 @@ func newConnectCmd(gwPort *int) *cobra.Command {
 					req, err := http.NewRequest(http.MethodDelete, endpoint, nil)
 					if err == nil {
 						req.Header.Set("Mcp-Session-Id", sessionID)
+						if token != "" {
+							req.Header.Set("Authorization", "Bearer "+token)
+						}
 						if resp, err := httpClient.Do(req); err == nil {
 							_ = resp.Body.Close()
 						}
@@ -314,6 +389,9 @@ func newConnectCmd(gwPort *int) *cobra.Command {
 				}
 				req.Header.Set("Content-Type", "application/json")
 				req.Header.Set("Accept", "application/json, text/event-stream")
+				if token != "" {
+					req.Header.Set("Authorization", "Bearer "+token)
+				}
 				if sessionID != "" {
 					req.Header.Set("Mcp-Session-Id", sessionID)
 				}
@@ -344,6 +422,7 @@ func newConnectCmd(gwPort *int) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&profile, "profile", "", "Nome do perfil MCP")
+	cmd.Flags().StringVar(&token, "token", "", "Bearer token do perfil (ou env CODEWAY_MCP_TOKEN)")
 	return cmd
 }
 
@@ -731,6 +810,34 @@ func newProfileCmd(admPort, gwPort *int) *cobra.Command {
 		},
 	})
 
+	profCmd.AddCommand(&cobra.Command{
+		Use:   "token <name>",
+		Short: "Gera/rotaciona Bearer token de autenticação para um perfil (modo Cloud)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			data, err := apiCall(*admPort, http.MethodPost, "/api/profiles/"+args[0]+"/token", nil)
+			if err != nil {
+				return err
+			}
+			printPrettyJSON(data)
+			return nil
+		},
+	})
+
+	profCmd.AddCommand(&cobra.Command{
+		Use:   "token-revoke <name>",
+		Short: "Revoga o Bearer token de um perfil",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, err := apiCall(*admPort, http.MethodDelete, "/api/profiles/"+args[0]+"/token", nil)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("Token do perfil %q revogado.\n", args[0])
+			return nil
+		},
+	})
+
 	return profCmd
 }
 
@@ -1028,6 +1135,9 @@ func apiCall(port int, method, path string, body any) ([]byte, error) {
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if admTok := strings.TrimSpace(os.Getenv("CODEWAY_ADMIN_TOKEN")); admTok != "" {
+		req.Header.Set("Authorization", "Bearer "+admTok)
 	}
 	client := &http.Client{Timeout: 65 * time.Second}
 	resp, err := client.Do(req)
