@@ -172,37 +172,6 @@ export default function App() {
     }
   };
 
-  if (!authChecked) {
-    return null;
-  }
-
-  if (authRequired && !authenticated) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'var(--bg-app)' }}>
-        <form onSubmit={handleLogin} className="card" style={{ width: '100%', maxWidth: '380px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <strong style={{ fontSize: '18px' }}>CodewayMCP Cloud</strong>
-            <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-              Informe a senha de administração para acessar o painel.
-            </div>
-          </div>
-          <input
-            type="password"
-            className="input-field"
-            placeholder="Senha de administração..."
-            value={loginPassword}
-            onChange={(e) => setLoginPassword(e.target.value)}
-            autoFocus
-          />
-          {loginError && <div style={{ fontSize: '12px', color: 'var(--red)' }}>{loginError}</div>}
-          <button type="submit" className="btn btn-primary" style={{ justifyContent: 'center' }}>
-            Entrar
-          </button>
-        </form>
-      </div>
-    );
-  }
-
   useEffect(() => {
     if (!selServer && servers[0]) {
       setSelServer(servers[0].name);
@@ -262,6 +231,37 @@ export default function App() {
   const errorInstances = servers.flatMap((s) => (s.instanceStatuses || []).filter((st) => st.lastError));
   const alertCount = missingRuntimes.length + errorInstances.length;
   const hasAi = Boolean(settings?.ai?.hasApiKey) || /localhost|127\.0\.0\.1/.test(settings?.ai?.baseUrl || '');
+
+  if (!authChecked) {
+    return null;
+  }
+
+  if (authRequired && !authenticated) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'var(--bg-app)' }}>
+        <form onSubmit={handleLogin} className="card" style={{ width: '100%', maxWidth: '380px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div>
+            <strong style={{ fontSize: '18px' }}>CodewayMCP Cloud</strong>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              Informe a senha de administração para acessar o painel.
+            </div>
+          </div>
+          <input
+            type="password"
+            className="input-field"
+            placeholder="Senha de administração..."
+            value={loginPassword}
+            onChange={(e) => setLoginPassword(e.target.value)}
+            autoFocus
+          />
+          {loginError && <div style={{ fontSize: '12px', color: 'var(--red)' }}>{loginError}</div>}
+          <button type="submit" className="btn btn-primary" style={{ justifyContent: 'center' }}>
+            Entrar
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell" onClick={() => { setAlertsOpen(false); setSearchOpen(false); }}>
