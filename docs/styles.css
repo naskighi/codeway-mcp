@@ -209,6 +209,11 @@ code, pre {
   border-radius: 8px;
 }
 
+.btn-icon {
+  padding: 7px 9px;
+  line-height: 1;
+}
+
 /* Hero */
 .hero {
   padding: 72px 0 48px;

@@ -110,9 +110,8 @@ const I18N = {
       p7Title: "Perfis Delegáveis",
       p7Desc:
         "Roteamento dinâmico baseado em allowlist opcional com proteção anti-escalation entre agentes.",
-      p8Title: "Auto-Update SHA-256",
-      p8Desc:
-        "Atualização direta pelo GitHub Releases via CLI (<code>update apply</code>) ou UI com validação de checksum SHA-256."
+      p8Title: "Auto-Update",
+      p8Desc: "Verificação e atualização automática direta pelas releases do GitHub."
     },
     qs: {
       eyebrow: "Comece em 30 segundos",
@@ -324,9 +323,8 @@ docker exec <container> codeway-mcp profile token default`
       p7Title: "Delegable Profiles",
       p7Desc:
         "Optional allowlist-based dynamic profile routing with anti-escalation protection across agents.",
-      p8Title: "SHA-256 Auto-Update",
-      p8Desc:
-        "Update straight from GitHub Releases via CLI (<code>update apply</code>) or UI with SHA-256 checksum verification."
+      p8Title: "Auto-Update",
+      p8Desc: "Built-in automatic updates straight from GitHub Releases."
     },
     qs: {
       eyebrow: "Get started in 30 seconds",
