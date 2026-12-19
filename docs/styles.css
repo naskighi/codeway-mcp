@@ -716,6 +716,94 @@ code, pre {
   align-items: center;
 }
 
+.download-section {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.download-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.download-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.download-title-group strong {
+  font-size: 0.96rem;
+}
+
+.download-meta-link {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+.download-meta-link:hover {
+  color: var(--cyan);
+}
+
+.download-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.download-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(11, 15, 25, 0.55);
+  border: 1px solid var(--border);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.download-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  background: rgba(11, 15, 25, 0.82);
+}
+
+.download-card.featured {
+  border-color: rgba(34, 211, 238, 0.32);
+  background: rgba(34, 211, 238, 0.05);
+}
+
+.download-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.download-card-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.download-card-file {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--cyan);
+  word-break: break-all;
+}
+
+.download-card-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 /* Footer */
 .footer {
   border-top: 1px solid var(--border);
@@ -742,7 +830,8 @@ code, pre {
     grid-template-columns: 1fr;
   }
 
-  .pillars-grid {
+  .pillars-grid,
+  .download-grid {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -761,6 +850,7 @@ code, pre {
   }
 
   .pillars-grid,
+  .download-grid,
   .instance-list,
   .lifecycle-track,
   .metrics-row {

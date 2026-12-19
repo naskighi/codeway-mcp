@@ -123,6 +123,17 @@ const I18N = {
       tablistAria: "Modo de instalação",
       copy: "Copiar",
       copied: "Copiado!",
+      downloadsTitle: "Downloads Diretos",
+      allReleases: "Ver todas as releases & checksums →",
+      dlSetupTitle: "Windows Installer",
+      dlRecommended: "Recomendado",
+      dlSetupSub: "Instalador completo · 10.4 MB",
+      dlDesktopTitle: "Windows Desktop",
+      dlDesktopSub: "Portátil GUI + Tray · 25.2 MB",
+      dlWinCliTitle: "Windows CLI",
+      dlWinCliSub: "Terminal / Automação · 25.2 MB",
+      dlLinuxTitle: "Linux (amd64)",
+      dlLinuxSub: "Binário estático · 24.0 MB",
       windowsCode: `# 1. Baixe codeway-mcp-desktop.exe e dê duplo clique
 # 2. Ou inicie pelo terminal com System Tray:
 codeway-mcp.exe desktop
@@ -336,6 +347,17 @@ docker exec <container> codeway-mcp profile token default`
       tablistAria: "Installation mode",
       copy: "Copy",
       copied: "Copied!",
+      downloadsTitle: "Direct Downloads",
+      allReleases: "All releases & checksums →",
+      dlSetupTitle: "Windows Installer",
+      dlRecommended: "Recommended",
+      dlSetupSub: "Full installer · 10.4 MB",
+      dlDesktopTitle: "Windows Desktop",
+      dlDesktopSub: "Portable GUI + Tray · 25.2 MB",
+      dlWinCliTitle: "Windows CLI",
+      dlWinCliSub: "Terminal / Automation · 25.2 MB",
+      dlLinuxTitle: "Linux (amd64)",
+      dlLinuxSub: "Static binary · 24.0 MB",
       windowsCode: `# 1. Download codeway-mcp-desktop.exe and double-click
 # 2. Or launch from terminal with System Tray:
 codeway-mcp.exe desktop
@@ -749,4 +771,41 @@ document.addEventListener("DOMContentLoaded", () => {
     const text = document.getElementById(`qs-${activeQs}`).textContent;
     copyText(text.trim(), e.currentTarget);
   });
+
+  syncLatestRelease();
 });
+
+async function syncLatestRelease() {
+  try {
+    const res = await fetch("https://api.github.com/repos/naskighi/codeway-mcp/releases/latest", {
+      headers: { Accept: "application/vnd.github+json" }
+    });
+    if (!res.ok) return;
+    const release = await res.json();
+    if (!release || !release.tag_name || !Array.isArray(release.assets)) return;
+
+    const badge = document.getElementById("release-version-badge");
+    if (badge) badge.textContent = release.tag_name;
+
+    const allLink = document.getElementById("release-all-link");
+    if (allLink && release.html_url) allLink.href = release.html_url;
+
+    const matchers = [
+      { id: "dl-setup", test: (n) => /setup\.exe$/i.test(n) },
+      { id: "dl-desktop", test: (n) => /desktop-windows-amd64\.exe$/i.test(n) },
+      { id: "dl-win-cli", test: (n) => /^codeway-mcp-windows-amd64\.exe$/i.test(n) },
+      { id: "dl-linux", test: (n) => /linux-amd64$/i.test(n) }
+    ];
+
+    for (const m of matchers) {
+      const asset = release.assets.find((a) => m.test(a.name));
+      if (!asset) continue;
+      const card = document.getElementById(m.id);
+      const fileEl = document.getElementById(`${m.id}-file`);
+      if (card) card.href = asset.browser_download_url;
+      if (fileEl) fileEl.textContent = asset.name;
+    }
+  } catch {
+    // Fallback to static latest links already in HTML
+  }
+}
