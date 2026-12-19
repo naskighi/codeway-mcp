@@ -222,6 +222,8 @@ type Profile struct {
 	SelfManagement  SelfManagementLevel            `json:"selfManagement,omitempty"`
 	SandboxLimits   *SandboxLimits                 `json:"sandboxLimits,omitempty"`
 	AllowedProfiles []string                       `json:"allowedProfiles,omitempty"`
+	TokenHash       string                         `json:"tokenHash,omitempty"`
+	HasToken        bool                           `json:"hasToken,omitempty"`
 }
 
 // SelfMgmtRank returns an ordered privilege rank for anti-escalation checks.
@@ -307,6 +309,7 @@ type AppSettings struct {
 	LogRetentionDays   int              `json:"logRetentionDays"`
 	Sandbox            SandboxLimits    `json:"sandbox"`
 	AI                 AIProviderConfig `json:"ai"`
+	AdminPasswordHash  string           `json:"adminPasswordHash,omitempty"`
 }
 
 // DefaultSettings returns default application settings.

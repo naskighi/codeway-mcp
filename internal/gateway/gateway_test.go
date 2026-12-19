@@ -375,3 +375,69 @@ func TestGateway_DelegableProfilesAndIsolation(t *testing.T) {
 		t.Fatalf("expected ACCESS_DENIED for unlisted profile, got: %s", string(unlistedBytes))
 	}
 }
+
+func TestGateway_RemoteBearerAuth(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	plainTok, tokHash, err := config.GenerateProfileToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = store.SaveProfiles([]domain.Profile{
+		{Name: "cloud", Access: map[string]domain.ProfileServerAccess{}, TokenHash: tokHash},
+	})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	gw := New(store, sup, logs)
+	gw.SetRemoteConfig(true, "https://mcp.example.com")
+	h := gw.Handler()
+
+	// 1. Missing Bearer token -> 401
+	req := httptest.NewRequest(http.MethodPost, "https://mcp.example.com/mcp/cloud", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req.RemoteAddr = "203.0.113.10:12345"
+	req.Host = "mcp.example.com"
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without Bearer token, got %d", rec.Code)
+	}
+
+	// 2. Invalid Bearer token -> 401
+	reqBad := httptest.NewRequest(http.MethodPost, "https://mcp.example.com/mcp/cloud", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	reqBad.RemoteAddr = "203.0.113.10:12345"
+	reqBad.Host = "mcp.example.com"
+	reqBad.Header.Set("Content-Type", "application/json")
+	reqBad.Header.Set("Authorization", "Bearer cw_wrong")
+	recBad := httptest.NewRecorder()
+	h.ServeHTTP(recBad, reqBad)
+	if recBad.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for wrong Bearer token, got %d", recBad.Code)
+	}
+
+	// 3. Valid Bearer token with matching PublicOrigin -> 200
+	reqOK := httptest.NewRequest(http.MethodPost, "https://mcp.example.com/mcp/cloud", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	reqOK.RemoteAddr = "203.0.113.10:12345"
+	reqOK.Host = "mcp.example.com"
+	reqOK.Header.Set("Origin", "https://mcp.example.com")
+	reqOK.Header.Set("Content-Type", "application/json")
+	reqOK.Header.Set("Authorization", "Bearer "+plainTok)
+	recOK := httptest.NewRecorder()
+	h.ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid remote Bearer request, got %d: %s", recOK.Code, recOK.Body.String())
+	}
+}

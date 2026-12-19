@@ -57,6 +57,11 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [systemStatus, setSystemStatus] = useState<{ gatewayPort: number; adminPort: number } | null>(null);
   const [online, setOnline] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
 
   const [selServer, setSelServer] = useState('');
   const [selInstance, setSelInstance] = useState('default');
@@ -107,15 +112,31 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    api
+      .getAuthStatus()
+      .then((st) => {
+        setAuthRequired(st.authRequired);
+        setAuthenticated(st.authenticated);
+      })
+      .catch(() => {
+        setAuthRequired(false);
+        setAuthenticated(true);
+      })
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  useEffect(() => {
+    if (!authChecked || !authenticated) return;
     refreshAll();
     const poll = setInterval(() => {
       api.getConnections().then(setSessions).catch(() => setOnline(false));
     }, 10000);
     return () => clearInterval(poll);
-  }, [refreshAll]);
+  }, [authChecked, authenticated, refreshAll]);
 
   // Real-time SSE: server lifecycle events + live logs
   useEffect(() => {
+    if (!authChecked || !authenticated) return;
     let debounce: ReturnType<typeof setTimeout> | null = null;
     const evSrc = new EventSource('/api/events');
     evSrc.onmessage = () => {
@@ -137,7 +158,50 @@ export default function App() {
       logSrc.close();
       if (debounce) clearTimeout(debounce);
     };
-  }, []);
+  }, [authChecked, authenticated]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    try {
+      await api.login(loginPassword);
+      setLoginPassword('');
+      setAuthenticated(true);
+    } catch (err: any) {
+      setLoginError(err?.message || 'Falha no login');
+    }
+  };
+
+  if (!authChecked) {
+    return null;
+  }
+
+  if (authRequired && !authenticated) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'var(--bg-app)' }}>
+        <form onSubmit={handleLogin} className="card" style={{ width: '100%', maxWidth: '380px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div>
+            <strong style={{ fontSize: '18px' }}>CodewayMCP Cloud</strong>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              Informe a senha de administração para acessar o painel.
+            </div>
+          </div>
+          <input
+            type="password"
+            className="input-field"
+            placeholder="Senha de administração..."
+            value={loginPassword}
+            onChange={(e) => setLoginPassword(e.target.value)}
+            autoFocus
+          />
+          {loginError && <div style={{ fontSize: '12px', color: 'var(--red)' }}>{loginError}</div>}
+          <button type="submit" className="btn btn-primary" style={{ justifyContent: 'center' }}>
+            Entrar
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   useEffect(() => {
     if (!selServer && servers[0]) {

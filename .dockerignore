@@ -1,0 +1,8 @@
+.git
+bin
+dist
+web/node_modules
+.data
+*.exe
+*.log
+logs.db*

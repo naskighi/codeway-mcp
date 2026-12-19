@@ -12,41 +12,52 @@ import (
 // DefaultMaxBodyBytes caps JSON request bodies at 4 MiB to prevent memory exhaustion.
 const DefaultMaxBodyBytes = 4 << 20
 
-// Options configures the localhost HTTP security middleware.
+// Options configures the HTTP security middleware.
 type Options struct {
 	MaxBodyBytes int64
+	AllowRemote  bool
+	PublicOrigin string
 }
 
-// LocalhostOnly wraps next with strict loopback, Host (DNS rebinding), Origin/Sec-Fetch-Site (CSRF),
-// Content-Type (simple CORS request blocking), and request body size enforcement.
+// LocalhostOnly wraps next with strict loopback (unless AllowRemote is set), Host (DNS rebinding),
+// Origin/Sec-Fetch-Site (CSRF), Content-Type (simple CORS request blocking), and request body size enforcement.
 func LocalhostOnly(opts Options, next http.Handler) http.Handler {
 	maxBytes := opts.MaxBodyBytes
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxBodyBytes
 	}
+	pubOrigin := strings.TrimRight(strings.TrimSpace(opts.PublicOrigin), "/")
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			remoteHost = r.RemoteAddr
-		}
-		if !isLoopbackHost(remoteHost) {
-			writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
-			return
-		}
+		if !opts.AllowRemote {
+			remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
+			if err != nil {
+				remoteHost = r.RemoteAddr
+			}
+			if !isLoopbackHost(remoteHost) {
+				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
+				return
+			}
 
-		if r.Host != "" && !isLoopbackHost(extractHost(r.Host)) {
-			writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Invalid Host header")
-			return
+			if r.Host != "" && !isLoopbackHost(extractHost(r.Host)) {
+				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Invalid Host header")
+				return
+			}
 		}
 
 		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
 			u, err := url.Parse(origin)
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !isLoopbackHost(u.Hostname()) {
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Cross-origin requests are not allowed")
 				return
 			}
-			if r.Host != "" && !strings.EqualFold(u.Host, r.Host) {
+			if !opts.AllowRemote && !isLoopbackHost(u.Hostname()) {
+				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Cross-origin requests are not allowed")
+				return
+			}
+			sameHost := r.Host != "" && strings.EqualFold(u.Host, r.Host)
+			samePublic := pubOrigin != "" && strings.EqualFold(strings.TrimRight(origin, "/"), pubOrigin)
+			if !sameHost && !samePublic {
 				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Cross-origin requests are not allowed")
 				return
 			}
