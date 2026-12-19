@@ -345,7 +345,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   </span>
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                  {p.description || 'One-Shot Pipeline'}
+                  {p.description || 'Code Mode'}
                 </div>
               </div>
               <button

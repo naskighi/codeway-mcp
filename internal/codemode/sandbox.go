@@ -18,7 +18,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
 )
 
-// ExecRequest is the input to One-Shot Pipeline execute.
+// ExecRequest is the input to Code Mode execute.
 type ExecRequest struct {
 	Code      string
 	TimeoutMs int
@@ -34,7 +34,7 @@ type SubCallTrace struct {
 	Error      string `json:"error,omitempty"`
 }
 
-// ExecResult is the structured output returned from One-Shot Pipeline execute.
+// ExecResult is the structured output returned from Code Mode execute.
 type ExecResult struct {
 	Value     any            `json:"value"`
 	Logs      []string       `json:"logs,omitempty"`
