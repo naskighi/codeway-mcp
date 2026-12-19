@@ -432,12 +432,13 @@ func TestSandbox_MemoryLimitInterruptsRunawayAllocation(t *testing.T) {
 
 	_, err = sb.Execute(context.Background(), prof, ExecRequest{
 		Code: `
-			const chunks: string[] = [];
-			const block = "x".repeat(512 * 1024);
-			for (let i = 0; i < 200; i++) {
-				chunks.push(block + i);
+			const chunks: Uint8Array[] = [];
+			while (true) {
+				const buf = new Uint8Array(128 * 1024);
+				buf[0] = chunks.length & 0xff;
+				chunks.push(buf);
+				for (let j = 0; j < 10000; j++) {}
 			}
-			return chunks.length;
 		`,
 	})
 	if err == nil || !strings.Contains(err.Error(), "memory limit exceeded") {
