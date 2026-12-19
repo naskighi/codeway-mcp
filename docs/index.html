@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261219-7" />
+  <link rel="stylesheet" href="styles.css?v=20261219-8" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -209,24 +209,20 @@
         <div class="section-header">
           <div class="section-eyebrow" data-i18n="life.eyebrow">Operação Inteligente</div>
           <h2 data-i18n="life.title">RAM próxima de zero + Cadastro via URL</h2>
-          <p data-i18n="life.subtitle">Teste o ciclo de vida sob demanda dos processos filhos e a extração automática de servidores via IA.</p>
+          <p data-i18n="life.subtitle">Veja como o ciclo de vida sob demanda economiza memória e como cadastrar novos servidores a partir de uma URL.</p>
         </div>
 
         <div class="dual-grid">
           <div class="card">
             <h3 style="margin-top: 0;" data-i18n="life.lazyTitle">Lazy Start &amp; Hibernação Automática</h3>
-            <p class="inst-meta" data-i18n="life.lazyDesc">Cadastre 30 servidores sem pesar na memória. Cada instância só sobe na primeira chamada e hiberna após ociosidade configurável.</p>
+            <p class="inst-meta" data-i18n="life.lazyDesc">Cadastre 30+ servidores sem pesar na memória. Instâncias em modo lazy só sobem na primeira chamada e hibernam após ociosidade configurável (ou ficam fixas em modo always-on).</p>
             <div class="lifecycle-track">
               <div class="life-step" data-i18n-html="life.step1"><strong>1. Idle</strong>0 MB RAM</div>
               <div class="life-step" data-i18n-html="life.step2"><strong>2. Lazy Start</strong>~180ms</div>
               <div class="life-step" data-i18n-html="life.step3"><strong>3. Ativo</strong>Executando</div>
               <div class="life-step" data-i18n-html="life.step4"><strong>4. Hibernate</strong>Libera RAM</div>
             </div>
-            <p id="life-status" class="inst-meta" style="min-height: 22px; color: var(--cyan);"></p>
-            <div style="display: flex; gap: 10px; margin-top: 12px;">
-              <button id="wake-btn" class="btn btn-primary btn-sm" type="button" data-i18n="life.wakeBtn">Simular Chamada MCP</button>
-              <button id="sleep-btn" class="btn btn-ghost btn-sm" type="button" data-i18n="life.sleepBtn">Simular Ociosidade</button>
-            </div>
+            <p class="inst-meta" style="margin-bottom: 0;" data-i18n-html="life.lazyNote"><strong>Isolamento de falhas:</strong> se um servidor filho travar ou cair, o supervisor isola o erro sem derrubar o gateway e reinicia sob demanda.</p>
           </div>
 
           <div class="card">
@@ -389,6 +385,6 @@
     </div>
   </footer>
 
-  <script src="app.js?v=20261219-7"></script>
+  <script src="app.js?v=20261219-8"></script>
 </body>
 </html>

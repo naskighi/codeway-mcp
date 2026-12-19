@@ -63,28 +63,22 @@ const I18N = {
       eyebrow: "Operação Inteligente",
       title: "RAM próxima de zero + Cadastro via URL",
       subtitle:
-        "Teste o ciclo de vida sob demanda dos processos filhos e a extração automática de servidores via IA.",
+        "Veja como o ciclo de vida sob demanda economiza memória e como cadastrar novos servidores a partir de uma URL.",
       lazyTitle: "Lazy Start & Hibernação Automática",
       lazyDesc:
-        "Cadastre 30 servidores sem pesar na memória. Cada instância só sobe na primeira chamada e hiberna após ociosidade configurável.",
+        "Cadastre 30+ servidores sem pesar na memória. Instâncias em modo lazy só sobem na primeira chamada e hibernam após ociosidade configurável (ou ficam fixas em modo always-on).",
       step1: "<strong>1. Idle</strong>0 MB RAM",
       step2: "<strong>2. Lazy Start</strong>~180ms",
       step3: "<strong>3. Ativo</strong>Executando",
       step4: "<strong>4. Hibernate</strong>Libera RAM",
-      wakeBtn: "Simular Chamada MCP",
-      sleepBtn: "Simular Ociosidade",
+      lazyNote:
+        "<strong>Isolamento de falhas:</strong> se um servidor filho travar ou cair, o supervisor isola o erro sem derrubar o gateway e reinicia sob demanda.",
       aiTitle: "Extrator de Servidor via URL (IA)",
       aiDesc:
         "Cole um README do GitHub ou página de documentação. Qualquer API compatível com OpenAI gera a configuração pronta.",
       aiSelectAria: "Selecionar URL de exemplo",
       aiBtn: "Extrair Config",
-      aiLoading: "// Lendo README e extraindo configuração via LLM...",
-      messages: [
-        "Estado atual: Hibernando · 0 MB de RAM consumidos.",
-        "Primeira chamada recebida → Lazy Start subindo processo em ~180ms...",
-        "Estado atual: Ativo · Processando chamadas MCP do Code Mode.",
-        "Ociosidade detectada → Auto-Hibernate liberou RAM com segurança."
-      ]
+      aiLoading: "// Lendo README e extraindo configuração via LLM..."
     },
     pillars: {
       eyebrow: "Arquitetura & Novos Recursos",
@@ -289,28 +283,22 @@ docker exec <container> codeway-mcp profile token default`
       eyebrow: "Smart Operations",
       title: "Near-zero RAM + Register via URL",
       subtitle:
-        "Test on-demand child process lifecycle and automatic AI-powered server extraction.",
+        "See how on-demand child lifecycle saves memory and how to register new servers from a URL.",
       lazyTitle: "Lazy Start & Auto-Hibernate",
       lazyDesc:
-        "Register 30 servers with zero memory overhead. Each instance boots only on the first call and hibernates after configurable idle time.",
+        "Register 30+ servers with zero memory overhead. Lazy instances boot only on the first call and hibernate after configurable idle time (or stay pinned in always-on mode).",
       step1: "<strong>1. Idle</strong>0 MB RAM",
       step2: "<strong>2. Lazy Start</strong>~180ms",
       step3: "<strong>3. Active</strong>Running",
       step4: "<strong>4. Hibernate</strong>Frees RAM",
-      wakeBtn: "Simulate MCP Call",
-      sleepBtn: "Simulate Idle",
+      lazyNote:
+        "<strong>Fault isolation:</strong> if a child server crashes, the supervisor isolates the failure without bringing down the gateway and restarts on demand.",
       aiTitle: "URL Server Extractor (AI)",
       aiDesc:
         "Paste a GitHub README or docs page. Any OpenAI-compatible API generates the ready-to-use configuration.",
       aiSelectAria: "Select example URL",
       aiBtn: "Extract Config",
-      aiLoading: "// Reading README and extracting config via LLM...",
-      messages: [
-        "Current state: Hibernating · 0 MB RAM consumed.",
-        "First call received → Lazy Start booting process in ~180ms...",
-        "Current state: Active · Processing Code Mode MCP calls.",
-        "Idle timeout reached → Auto-Hibernate safely released RAM."
-      ]
+      aiLoading: "// Reading README and extracting config via LLM..."
     },
     pillars: {
       eyebrow: "Architecture & New Features",
@@ -499,7 +487,6 @@ const AI_URLS = {
 let currentLang = "pt-BR";
 let currentScenario = "sql";
 let currentProfile = "dev-local";
-let currentLifeStep = 0;
 let simTimers = [];
 
 function getNestedValue(obj, path) {
@@ -569,7 +556,6 @@ function applyLanguage(lang, { persist = false, animateSim = false } = {}) {
 
   renderScenario(currentScenario, animateSim);
   renderProfile(currentProfile);
-  setLifecycleStep(currentLifeStep);
 
   if (persist) {
     try {
@@ -682,16 +668,6 @@ function renderProfile(profileKey) {
   document.getElementById("profile-snippet").textContent = snippet;
 }
 
-function setLifecycleStep(stepIndex) {
-  currentLifeStep = stepIndex;
-  const steps = document.querySelectorAll(".life-step");
-  steps.forEach((el, idx) => {
-    el.classList.toggle("active", idx === stepIndex);
-  });
-  const statusEl = document.getElementById("life-status");
-  statusEl.textContent = I18N[currentLang].life.messages[stepIndex];
-}
-
 function runAiExtractPreview() {
   const key = document.getElementById("ai-url-select").value;
   const out = document.getElementById("ai-extract-output");
@@ -744,16 +720,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("copy-snippet").addEventListener("click", (e) => {
     copyText(document.getElementById("profile-snippet").textContent, e.currentTarget);
-  });
-
-  document.getElementById("wake-btn").addEventListener("click", () => {
-    setLifecycleStep(1);
-    setTimeout(() => setLifecycleStep(2), 550);
-  });
-
-  document.getElementById("sleep-btn").addEventListener("click", () => {
-    setLifecycleStep(3);
-    setTimeout(() => setLifecycleStep(0), 700);
   });
 
   document.getElementById("ai-extract-btn").addEventListener("click", runAiExtractPreview);
