@@ -6,31 +6,32 @@ const I18N = {
     meta: {
       title: "CodewayMCP — Gateway MCP & Code Mode em Binário Único",
       description:
-        "Gateway MCP e gerenciador de servidores em binário único Go (~24 MB). Substitua o despejo de schemas JSON pelo Code Mode em sandbox local."
+        "Gateway MCP e gerenciador de servidores em binário único Go (~24 MB). Local-first ou Cloud-Ready com Code Mode em sandbox, perfis delegáveis e backup AES-256-GCM."
     },
     nav: {
       aria: "Navegação principal",
       codemode: "Code Mode",
       profiles: "Instâncias & Perfis",
       lifecycle: "Lazy Start & IA",
+      features: "Recursos",
       download: "Download",
       cta: "Baixar"
     },
     hero: {
-      pill: "Binário Único Go (~24 MB) · 100% Local-First · Licença MIT",
+      pill: "Binário Único Go (~24 MB) · Local-First & Cloud-Ready · Licença MIT",
       title:
         'Conecte dezenas de servidores MCP.<br /><span class="gradient-text">Gaste uma fração dos tokens.</span>',
       sub:
         "<strong>CodewayMCP</strong> é um gateway e gerenciador de servidores MCP. Em vez de entupir o contexto da LLM com dezenas de schemas JSON, ele executa em <strong>Code Mode</strong> com TypeScript dentro de uma sandbox local.",
       ctaSim: "Ver Simulador Interativo",
-      ctaInstall: "Instalar no Windows ou Linux",
+      ctaInstall: "Instalar no Windows, Linux ou Docker",
       compat: "Compatível com:"
     },
     sim: {
       eyebrow: "Simulador Pedagógico",
       title: "Por que o Code Mode muda tudo?",
       subtitle:
-        "Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP.",
+        "Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP — e acompanhe a economia de tokens em tempo real no Dashboard.",
       tablistAria: "Cenários de simulação",
       scenarioSql: "Comparar SQL Prod vs Staging",
       scenarioIssues: "Cruzar Issues GitHub + Logs",
@@ -46,11 +47,11 @@ const I18N = {
       eyebrow: "Instâncias & Perfis",
       title: "Cadastre 1 vez. Derive N instâncias e perfis.",
       subtitle:
-        "Alterne entre os perfis abaixo para ver como o CodewayMCP isola instâncias, define permissões de auto-gerenciamento e gera o snippet do cliente.",
+        "Alterne entre os perfis abaixo para ver como o CodewayMCP isola instâncias, define permissões (incluindo delegação anti-escalation e Bearer tokens) e gera o snippet do cliente.",
       tablistAria: "Perfis de acesso",
       allowed: "Conectado ao perfil",
       blocked: "Oculto neste perfil",
-      selfMgmtTitle: "Auto-Gerenciamento (manager_mcp)",
+      selfMgmtTitle: "Auto-Gerenciamento & Delegação",
       snippetTitle: "Snippet gerado em 1 clique",
       copyJson: "Copiar JSON",
       snippetDesc:
@@ -79,29 +80,45 @@ const I18N = {
       messages: [
         "Estado atual: Hibernando · 0 MB de RAM consumidos.",
         "Primeira chamada recebida → Lazy Start subindo processo em ~180ms...",
-        "Estado atual: Ativo · Processando chamadas MCP do One-Shot Pipeline.",
+        "Estado atual: Ativo · Processando chamadas MCP do Code Mode.",
         "Ociosidade detectada → Auto-Hibernate liberou RAM com segurança."
       ]
     },
     pillars: {
-      p1Title: "Localhost Only",
+      eyebrow: "Arquitetura & Novos Recursos",
+      title: "Pronto para desktop local ou nuvem",
+      subtitle:
+        "Segurança local-first por padrão, com suporte completo a deploy remoto, criptografia de segredos e observabilidade.",
+      p1Title: "Localhost ou Cloud",
       p1Desc:
-        "Gateway e Admin API fazem bind exclusivo em <code>127.0.0.1</code> — seus tokens e bancos nunca saem da máquina.",
-      p2Title: "Sandbox Isolada",
+        "Bind padrão em <code>127.0.0.1</code> ou modo remoto (<code>--allow-remote</code>) com login Admin e Bearer Token por perfil.",
+      p2Title: "Sandbox + Watchdog",
       p2Desc:
-        "Scripts TypeScript são transpilados com <code>esbuild</code> e rodam na VM <code>goja</code> com timeout e limite de chamadas.",
-      p3Title: "Auditoria SQLite + SSE",
+        "Scripts TypeScript transpilados com <code>esbuild</code> na VM <code>goja</code> com timeout, limite de chamadas e watchdog <code>MaxMemoryMB</code>.",
+      p3Title: "Economia de Tokens + SSE",
       p3Desc:
-        "Cada chamada e sub-chamada do pipeline gera trace estruturado com streaming em tempo real.",
-      p4Title: "System Tray + CLI",
+        "Dashboard calcula a economia estimada de tokens em tempo real, com auditoria SQLite e streaming SSE.",
+      p4Title: "Tray + CLI + HTTP+SSE",
       p4Desc:
-        "Executável Windows sem console com bandeja nativa ou daemon headless para automação e Linux."
+        "Executável Windows com bandeja nativa, daemon headless e suporte a <code>stdio</code>, Streamable-HTTP e legado HTTP+SSE.",
+      p5Title: "Docker & Deploy Remoto",
+      p5Desc:
+        "<code>Dockerfile</code> oficial multi-stage pronto para VPS ou Coolify, com volume persistente e rotação de tokens.",
+      p6Title: "Backup AES-256-GCM",
+      p6Desc:
+        "Exporte e restaure configs com segredos (<code>Env</code>, <code>Headers</code>, <code>OAuth</code>) criptografados por senha na UI, API e CLI.",
+      p7Title: "Perfis Delegáveis",
+      p7Desc:
+        "Roteamento dinâmico baseado em allowlist opcional com proteção anti-escalation entre agentes.",
+      p8Title: "Auto-Update SHA-256",
+      p8Desc:
+        "Atualização direta pelo GitHub Releases via CLI (<code>update apply</code>) ou UI com validação de checksum SHA-256."
     },
     qs: {
       eyebrow: "Comece em 30 segundos",
       title: "Binário único, zero dependências",
       desc:
-        "Baixe o executável pronto para Windows (com Desktop UI e System Tray) ou rode o daemon headless via CLI.",
+        "Baixe o executável pronto para Windows (com Desktop UI e System Tray), rode o daemon headless via CLI ou suba em Docker no modo Cloud.",
       btnRelease: "Baixar Release (GitHub)",
       btnDocs: "Ler Documentação",
       tablistAria: "Modo de instalação",
@@ -119,8 +136,16 @@ codeway-mcp.exe desktop
 # Extrai um servidor direto de um README com IA
 ./codeway-mcp server add-url https://github.com/modelcontextprotocol/servers/tree/main/src/postgres
 
-# Gera o snippet JSON para seu cliente MCP
-./codeway-mcp profile snippet default`
+# Exporta backup criptografado (AES-256-GCM) com segredos
+./codeway-mcp config export --include-secrets --password "sua-senha" > backup.json`,
+      dockerCode: `# Build e execução em modo Cloud (--allow-remote ativo)
+docker build -t codeway-mcp .
+docker run -d -p 3847:3847 -p 3848:3848 \\
+  -e CODEWAY_ADMIN_PASSWORD="troque-esta-senha" \\
+  -v codeway_data:/data codeway-mcp
+
+# Gere um Bearer token para o perfil remoto
+docker exec <container> codeway-mcp profile token default`
     },
     footer: {
       text: "Open-source sob licença MIT · Repositório <code>naskighi/codeway-mcp</code>"
@@ -185,9 +210,9 @@ codeway-mcp.exe desktop
       }
     },
     profileDescs: {
-      "dev-local": "Agente pode consultar status e logs, mas não altera configs.",
-      "ops-prod": "Funções internas do gateway ocultas por segurança.",
-      "agente-autonomo": "Agente autorizado a instalar MCPs, reiniciar instâncias e criar perfis."
+      "dev-local": "Agente consulta status e logs sem alterar configs.",
+      "ops-prod": "Funções internas ocultas + Bearer Token obrigatório no modo Cloud.",
+      "agente-autonomo": "Auto-gerenciamento ativo com roteamento delegável por allowlist (anti-escalation)."
     }
   },
 
@@ -195,31 +220,32 @@ codeway-mcp.exe desktop
     meta: {
       title: "CodewayMCP — Single-Binary MCP Gateway & Code Mode",
       description:
-        "Single-binary Go MCP gateway and server manager (~24 MB). Replace JSON schema dumps with Code Mode in a local sandbox."
+        "Single-binary Go MCP gateway and server manager (~24 MB). Local-first or Cloud-Ready with sandboxed Code Mode, delegable profiles, and AES-256-GCM backups."
     },
     nav: {
       aria: "Main navigation",
       codemode: "Code Mode",
       profiles: "Instances & Profiles",
       lifecycle: "Lazy Start & AI",
+      features: "Features",
       download: "Download",
       cta: "Download"
     },
     hero: {
-      pill: "Single Go Binary (~24 MB) · 100% Local-First · MIT License",
+      pill: "Single Go Binary (~24 MB) · Local-First & Cloud-Ready · MIT License",
       title:
         'Connect dozens of MCP servers.<br /><span class="gradient-text">Spend a fraction of the tokens.</span>',
       sub:
         "<strong>CodewayMCP</strong> is an MCP gateway and server manager. Instead of flooding your LLM context with dozens of JSON schemas, it runs in <strong>Code Mode</strong> with TypeScript inside a local sandbox.",
       ctaSim: "Try Interactive Simulator",
-      ctaInstall: "Install on Windows or Linux",
+      ctaInstall: "Install on Windows, Linux or Docker",
       compat: "Compatible with:"
     },
     sim: {
       eyebrow: "Interactive Simulator",
       title: "Why does Code Mode change everything?",
       subtitle:
-        "Pick a real-world scenario below and compare the traditional model (schema dump) against CodewayMCP's sandboxed execution.",
+        "Pick a real-world scenario below and compare the traditional model (schema dump) against CodewayMCP's sandboxed execution — and track estimated token savings live on the Dashboard.",
       tablistAria: "Simulation scenarios",
       scenarioSql: "Compare SQL Prod vs Staging",
       scenarioIssues: "Cross GitHub Issues + Logs",
@@ -235,11 +261,11 @@ codeway-mcp.exe desktop
       eyebrow: "Instances & Profiles",
       title: "Register once. Derive N instances and profiles.",
       subtitle:
-        "Switch between profiles below to see how CodewayMCP isolates instances, sets self-management permissions, and generates the client snippet.",
+        "Switch between profiles below to see how CodewayMCP isolates instances, enforces permissions (including anti-escalation delegation and Bearer tokens), and generates the client snippet.",
       tablistAria: "Access profiles",
       allowed: "Connected to profile",
       blocked: "Hidden in this profile",
-      selfMgmtTitle: "Self-Management (manager_mcp)",
+      selfMgmtTitle: "Self-Management & Delegation",
       snippetTitle: "1-click generated snippet",
       copyJson: "Copy JSON",
       snippetDesc:
@@ -268,29 +294,45 @@ codeway-mcp.exe desktop
       messages: [
         "Current state: Hibernating · 0 MB RAM consumed.",
         "First call received → Lazy Start booting process in ~180ms...",
-        "Current state: Active · Processing One-Shot Pipeline MCP calls.",
+        "Current state: Active · Processing Code Mode MCP calls.",
         "Idle timeout reached → Auto-Hibernate safely released RAM."
       ]
     },
     pillars: {
-      p1Title: "Localhost Only",
+      eyebrow: "Architecture & New Features",
+      title: "Built for local desktop or cloud",
+      subtitle:
+        "Local-first security by default, with full support for remote deployment, encrypted secrets, and observability.",
+      p1Title: "Localhost or Cloud",
       p1Desc:
-        "Gateway and Admin API bind exclusively to <code>127.0.0.1</code> — your tokens and databases never leave your machine.",
-      p2Title: "Isolated Sandbox",
+        "Default bind to <code>127.0.0.1</code> or remote mode (<code>--allow-remote</code>) with Admin login and per-profile Bearer Tokens.",
+      p2Title: "Sandbox + Watchdog",
       p2Desc:
-        "TypeScript scripts are transpiled with <code>esbuild</code> and executed inside the <code>goja</code> VM with timeouts and call limits.",
-      p3Title: "SQLite Audit + SSE",
+        "TypeScript scripts transpiled with <code>esbuild</code> in the <code>goja</code> VM with timeouts, call limits, and <code>MaxMemoryMB</code> watchdog.",
+      p3Title: "Token Savings + SSE",
       p3Desc:
-        "Every pipeline call and sub-call produces a structured trace with real-time streaming.",
-      p4Title: "System Tray + CLI",
+        "Dashboard calculates estimated token savings in real time, backed by SQLite auditing and SSE streaming.",
+      p4Title: "Tray + CLI + HTTP+SSE",
       p4Desc:
-        "Console-free Windows executable with native system tray or headless daemon for automation and Linux."
+        "Windows executable with native system tray, headless daemon, and <code>stdio</code>, Streamable-HTTP, and legacy HTTP+SSE support.",
+      p5Title: "Docker & Remote Deploy",
+      p5Desc:
+        "Official multi-stage <code>Dockerfile</code> ready for VPS or Coolify, with persistent storage and token rotation.",
+      p6Title: "AES-256-GCM Backups",
+      p6Desc:
+        "Export and restore configs with secrets (<code>Env</code>, <code>Headers</code>, <code>OAuth</code>) password-encrypted across UI, API, and CLI.",
+      p7Title: "Delegable Profiles",
+      p7Desc:
+        "Optional allowlist-based dynamic profile routing with anti-escalation protection across agents.",
+      p8Title: "SHA-256 Auto-Update",
+      p8Desc:
+        "Update straight from GitHub Releases via CLI (<code>update apply</code>) or UI with SHA-256 checksum verification."
     },
     qs: {
       eyebrow: "Get started in 30 seconds",
       title: "Single binary, zero dependencies",
       desc:
-        "Download the prebuilt Windows executable (with Desktop UI and System Tray) or run the headless daemon via CLI.",
+        "Download the prebuilt Windows executable (with Desktop UI and System Tray), run the headless daemon via CLI, or deploy via Docker in Cloud mode.",
       btnRelease: "Download Release (GitHub)",
       btnDocs: "Read Documentation",
       tablistAria: "Installation mode",
@@ -308,8 +350,16 @@ codeway-mcp.exe desktop
 # Extract a server directly from a README using AI
 ./codeway-mcp server add-url https://github.com/modelcontextprotocol/servers/tree/main/src/postgres
 
-# Generate the JSON snippet for your MCP client
-./codeway-mcp profile snippet default`
+# Export encrypted backup (AES-256-GCM) including secrets
+./codeway-mcp config export --include-secrets --password "your-password" > backup.json`,
+      dockerCode: `# Build and run in Cloud mode (--allow-remote enabled)
+docker build -t codeway-mcp .
+docker run -d -p 3847:3847 -p 3848:3848 \\
+  -e CODEWAY_ADMIN_PASSWORD="change-this-password" \\
+  -v codeway_data:/data codeway-mcp
+
+# Generate a Bearer token for the remote profile
+docker exec <container> codeway-mcp profile token default`
     },
     footer: {
       text: "Open-source under MIT license · Repository <code>naskighi/codeway-mcp</code>"
@@ -374,9 +424,9 @@ codeway-mcp.exe desktop
       }
     },
     profileDescs: {
-      "dev-local": "Agent can inspect status and logs, but cannot modify configs.",
-      "ops-prod": "Internal gateway functions hidden for security.",
-      "agente-autonomo": "Agent authorized to install MCPs, restart instances, and create profiles."
+      "dev-local": "Agent can inspect status and logs without changing configs.",
+      "ops-prod": "Internal tools hidden + Bearer Token required in Cloud mode.",
+      "agente-autonomo": "Self-management enabled with allowlist-based delegation (anti-escalation)."
     }
   }
 };
@@ -385,17 +435,17 @@ const PROFILES = {
   "dev-local": {
     allowed: ["sqlserver/staging", "github/work", "filesystem/repo"],
     selfMgmt: { level: "readonly", badge: "tag-amber" },
-    transport: "http"
+    bearerToken: false
   },
   "ops-prod": {
     allowed: ["sqlserver/prod", "sqlserver/staging"],
     selfMgmt: { level: "disabled", badge: "tag-rose" },
-    transport: "http"
+    bearerToken: true
   },
   "agente-autonomo": {
     allowed: ["sqlserver/staging", "github/work", "filesystem/repo", "manager_mcp/*"],
-    selfMgmt: { level: "admin", badge: "tag-emerald" },
-    transport: "http"
+    selfMgmt: { level: "admin + allowlist", badge: "tag-emerald" },
+    bearerToken: false
   }
 };
 
@@ -488,8 +538,10 @@ function applyLanguage(lang, { persist = false, animateSim = false } = {}) {
 
   const qsWin = document.getElementById("qs-windows-code");
   const qsCli = document.getElementById("qs-cli-code");
+  const qsDocker = document.getElementById("qs-docker-code");
   if (qsWin) qsWin.textContent = dict.qs.windowsCode;
   if (qsCli) qsCli.textContent = dict.qs.cliCode;
+  if (qsDocker) qsDocker.textContent = dict.qs.dockerCode;
 
   renderScenario(currentScenario, animateSim);
   renderProfile(currentProfile);
@@ -581,14 +633,28 @@ function renderProfile(profileKey) {
   smTag.textContent = `selfManagement: ${p.selfMgmt.level}`;
   document.getElementById("self-mgmt-desc").textContent = dict.profileDescs[profileKey];
 
-  const snippet = `{
-  "mcpServers": {
-    "codeway-${profileKey}": {
-      "type": "streamable-http",
-      "url": "http://127.0.0.1:3847/mcp/${profileKey}"
-    }
-  }
-}`;
+  const serverEntry = p.bearerToken
+    ? {
+        type: "streamable-http",
+        url: `https://mcp.example.com/mcp/${profileKey}`,
+        headers: {
+          Authorization: "Bearer cw_live_example_token"
+        }
+      }
+    : {
+        type: "streamable-http",
+        url: `http://127.0.0.1:3847/mcp/${profileKey}`
+      };
+
+  const snippet = JSON.stringify(
+    {
+      mcpServers: {
+        [`codeway-${profileKey}`]: serverEntry
+      }
+    },
+    null,
+    2
+  );
   document.getElementById("profile-snippet").textContent = snippet;
 }
 
@@ -676,14 +742,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const mode = btn.getAttribute("data-qs");
       document.getElementById("qs-windows").style.display = mode === "windows" ? "block" : "none";
       document.getElementById("qs-cli").style.display = mode === "cli" ? "block" : "none";
+      document.getElementById("qs-docker").style.display = mode === "docker" ? "block" : "none";
     });
   });
 
   document.getElementById("copy-qs").addEventListener("click", (e) => {
-    const isWin = document.getElementById("qs-windows").style.display !== "none";
-    const text = isWin
-      ? document.getElementById("qs-windows").textContent
-      : document.getElementById("qs-cli").textContent;
+    const activeQs = document.querySelector("[data-qs].active")?.getAttribute("data-qs") || "windows";
+    const text = document.getElementById(`qs-${activeQs}`).textContent;
     copyText(text.trim(), e.currentTarget);
   });
 });

@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CodewayMCP — Gateway MCP &amp; Code Mode em Binário Único</title>
-  <meta name="description" content="Gateway MCP e gerenciador de servidores em binário único Go (~24 MB). Substitua o despejo de schemas JSON pelo Code Mode em sandbox local." />
+  <meta name="description" content="Gateway MCP e gerenciador de servidores em binário único Go (~24 MB). Local-first ou Cloud-Ready com Code Mode em sandbox, perfis delegáveis e backup AES-256-GCM." />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261219-2" />
+  <link rel="stylesheet" href="styles.css?v=20261219-3" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -25,6 +25,7 @@
         <a href="#simulator" data-i18n="nav.codemode">Code Mode</a>
         <a href="#profiles" data-i18n="nav.profiles">Instâncias &amp; Perfis</a>
         <a href="#lifecycle" data-i18n="nav.lifecycle">Lazy Start &amp; IA</a>
+        <a href="#features" data-i18n="nav.features">Recursos</a>
         <a href="#quickstart" data-i18n="nav.download">Download</a>
       </nav>
       <div class="nav-actions">
@@ -42,7 +43,7 @@
     <!-- Hero -->
     <section class="hero">
       <div class="container">
-        <div class="hero-pill" data-i18n="hero.pill">Binário Único Go (~24 MB) · 100% Local-First · Licença MIT</div>
+        <div class="hero-pill" data-i18n="hero.pill">Binário Único Go (~24 MB) · Local-First &amp; Cloud-Ready · Licença MIT</div>
         <img class="hero-logo" src="assets/logo.png" alt="Ícone CodewayMCP" />
         <h1 data-i18n-html="hero.title">
           Conecte dezenas de servidores MCP.<br />
@@ -53,7 +54,7 @@
         </p>
         <div class="hero-ctas">
           <a href="#simulator" class="btn btn-primary" data-i18n="hero.ctaSim">Ver Simulador Interativo</a>
-          <a href="#quickstart" class="btn btn-ghost" data-i18n="hero.ctaInstall">Instalar no Windows ou Linux</a>
+          <a href="#quickstart" class="btn btn-ghost" data-i18n="hero.ctaInstall">Instalar no Windows, Linux ou Docker</a>
         </div>
         <div class="compat-strip">
           <span data-i18n="hero.compat">Compatível com:</span>
@@ -61,7 +62,9 @@
           <span class="compat-chip">Cursor</span>
           <span class="compat-chip">Windsurf</span>
           <span class="compat-chip">VS Code</span>
-          <span class="compat-chip">Streamable-HTTP &amp; stdio</span>
+          <span class="compat-chip">Streamable-HTTP</span>
+          <span class="compat-chip">HTTP+SSE &amp; stdio</span>
+          <span class="compat-chip">Docker / Cloud</span>
         </div>
       </div>
     </section>
@@ -72,7 +75,7 @@
         <div class="section-header">
           <div class="section-eyebrow" data-i18n="sim.eyebrow">Simulador Pedagógico</div>
           <h2 data-i18n="sim.title">Por que o Code Mode muda tudo?</h2>
-          <p data-i18n="sim.subtitle">Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP.</p>
+          <p data-i18n="sim.subtitle">Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP — e acompanhe a economia de tokens em tempo real no Dashboard.</p>
         </div>
 
         <div class="sim-shell">
@@ -142,7 +145,7 @@
         <div class="section-header">
           <div class="section-eyebrow" data-i18n="prof.eyebrow">Instâncias &amp; Perfis</div>
           <h2 data-i18n="prof.title">Cadastre 1 vez. Derive N instâncias e perfis.</h2>
-          <p data-i18n="prof.subtitle">Alterne entre os perfis abaixo para ver como o CodewayMCP isola instâncias, define permissões de auto-gerenciamento e gera o snippet do cliente.</p>
+          <p data-i18n="prof.subtitle">Alterne entre os perfis abaixo para ver como o CodewayMCP isola instâncias, define permissões (incluindo delegação anti-escalation e Bearer tokens) e gera o snippet do cliente.</p>
         </div>
 
         <div class="lab-grid">
@@ -174,7 +177,7 @@
 
             <div class="self-mgmt-box">
               <div>
-                <strong data-i18n="prof.selfMgmtTitle">Auto-Gerenciamento (manager_mcp)</strong>
+                <strong data-i18n="prof.selfMgmtTitle">Auto-Gerenciamento &amp; Delegação</strong>
                 <div id="self-mgmt-desc" class="inst-meta">Agente pode consultar status e logs, mas não altera configs.</div>
               </div>
               <span id="self-mgmt-tag" class="tag tag-amber">selfManagement: readonly</span>
@@ -235,29 +238,55 @@
       </div>
     </section>
 
-    <!-- Security & Architecture Pillars -->
-    <section class="section">
+    <!-- Security, Cloud & Architecture Pillars -->
+    <section id="features" class="section">
       <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow" data-i18n="pillars.eyebrow">Arquitetura &amp; Novos Recursos</div>
+          <h2 data-i18n="pillars.title">Pronto para desktop local ou nuvem</h2>
+          <p data-i18n="pillars.subtitle">Segurança local-first por padrão, com suporte completo a deploy remoto, criptografia de segredos e observabilidade.</p>
+        </div>
+
         <div class="pillars-grid">
           <div class="pillar-card">
             <div class="pillar-icon">🔒</div>
-            <h3 data-i18n="pillars.p1Title">Localhost Only</h3>
-            <p data-i18n-html="pillars.p1Desc">Gateway e Admin API fazem bind exclusivo em <code>127.0.0.1</code> — seus tokens e bancos nunca saem da máquina.</p>
+            <h3 data-i18n="pillars.p1Title">Localhost ou Cloud</h3>
+            <p data-i18n-html="pillars.p1Desc">Bind padrão em <code>127.0.0.1</code> ou modo remoto (<code>--allow-remote</code>) com login Admin e Bearer Token por perfil.</p>
           </div>
           <div class="pillar-card">
             <div class="pillar-icon">🛡️</div>
-            <h3 data-i18n="pillars.p2Title">Sandbox Isolada</h3>
-            <p data-i18n-html="pillars.p2Desc">Scripts TypeScript são transpilados com <code>esbuild</code> e rodam na VM <code>goja</code> com timeout e limite de chamadas.</p>
+            <h3 data-i18n="pillars.p2Title">Sandbox + Watchdog</h3>
+            <p data-i18n-html="pillars.p2Desc">Scripts TypeScript transpilados com <code>esbuild</code> na VM <code>goja</code> com timeout, limite de chamadas e watchdog <code>MaxMemoryMB</code>.</p>
           </div>
           <div class="pillar-card">
             <div class="pillar-icon">📊</div>
-            <h3 data-i18n="pillars.p3Title">Auditoria SQLite + SSE</h3>
-            <p data-i18n="pillars.p3Desc">Cada chamada e sub-chamada do pipeline gera trace estruturado com streaming em tempo real.</p>
+            <h3 data-i18n="pillars.p3Title">Economia de Tokens + SSE</h3>
+            <p data-i18n="pillars.p3Desc">Dashboard calcula a economia estimada de tokens em tempo real, com auditoria SQLite e streaming SSE.</p>
           </div>
           <div class="pillar-card">
             <div class="pillar-icon">🖥️</div>
-            <h3 data-i18n="pillars.p4Title">System Tray + CLI</h3>
-            <p data-i18n="pillars.p4Desc">Executável Windows sem console com bandeja nativa ou daemon headless para automação e Linux.</p>
+            <h3 data-i18n="pillars.p4Title">Tray + CLI + HTTP+SSE</h3>
+            <p data-i18n-html="pillars.p4Desc">Executável Windows com bandeja nativa, daemon headless e suporte a <code>stdio</code>, Streamable-HTTP e legado HTTP+SSE.</p>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-icon">🐳</div>
+            <h3 data-i18n="pillars.p5Title">Docker &amp; Deploy Remoto</h3>
+            <p data-i18n-html="pillars.p5Desc"><code>Dockerfile</code> oficial multi-stage pronto para VPS ou Coolify, com volume persistente e rotação de tokens.</p>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-icon">🔐</div>
+            <h3 data-i18n="pillars.p6Title">Backup AES-256-GCM</h3>
+            <p data-i18n-html="pillars.p6Desc">Exporte e restaure configs com segredos (<code>Env</code>, <code>Headers</code>, <code>OAuth</code>) criptografados por senha na UI, API e CLI.</p>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-icon">🧭</div>
+            <h3 data-i18n="pillars.p7Title">Perfis Delegáveis</h3>
+            <p data-i18n="pillars.p7Desc">Roteamento dinâmico baseado em allowlist opcional com proteção anti-escalation entre agentes.</p>
+          </div>
+          <div class="pillar-card">
+            <div class="pillar-icon">🔄</div>
+            <h3 data-i18n="pillars.p8Title">Auto-Update SHA-256</h3>
+            <p data-i18n-html="pillars.p8Desc">Atualização direta pelo GitHub Releases via CLI (<code>update apply</code>) ou UI com validação de checksum SHA-256.</p>
           </div>
         </div>
       </div>
@@ -272,7 +301,7 @@
               <div class="section-eyebrow" data-i18n="qs.eyebrow">Comece em 30 segundos</div>
               <h2 style="margin: 0 0 12px;" data-i18n="qs.title">Binário único, zero dependências</h2>
               <p class="inst-meta" style="font-size: 0.96rem; margin-bottom: 20px;" data-i18n="qs.desc">
-                Baixe o executável pronto para Windows (com Desktop UI e System Tray) ou rode o daemon headless via CLI.
+                Baixe o executável pronto para Windows (com Desktop UI e System Tray), rode o daemon headless via CLI ou suba em Docker no modo Cloud.
               </p>
               <div style="display: flex; flex-wrap: wrap; gap: 12px;">
                 <a class="btn btn-primary" href="https://github.com/naskighi/codeway-mcp/releases" target="_blank" rel="noopener" data-i18n="qs.btnRelease">Baixar Release (GitHub)</a>
@@ -281,27 +310,17 @@
             </div>
 
             <div>
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
                 <div class="segmented" role="tablist" aria-label="Modo de instalação" data-i18n-aria="qs.tablistAria">
                   <button class="seg-btn active" data-qs="windows" type="button">Windows Desktop</button>
                   <button class="seg-btn" data-qs="cli" type="button">CLI / Headless</button>
+                  <button class="seg-btn" data-qs="docker" type="button">Docker / Cloud</button>
                 </div>
                 <button id="copy-qs" class="btn btn-ghost btn-sm" type="button" data-i18n="qs.copy">Copiar</button>
               </div>
-              <pre id="qs-windows" class="code-block"><code id="qs-windows-code"># 1. Baixe codeway-mcp-desktop.exe e dê duplo clique
-# 2. Ou inicie pelo terminal com System Tray:
-codeway-mcp.exe desktop
-
-# Gateway: http://127.0.0.1:3847/mcp/default
-# Painel:  http://127.0.0.1:3848/</code></pre>
-              <pre id="qs-cli" class="code-block" style="display: none;"><code id="qs-cli-code"># Inicia o daemon headless
-./codeway-mcp serve
-
-# Extrai um servidor direto de um README com IA
-./codeway-mcp server add-url https://github.com/modelcontextprotocol/servers/tree/main/src/postgres
-
-# Gera o snippet JSON para seu cliente MCP
-./codeway-mcp profile snippet default</code></pre>
+              <pre id="qs-windows" class="code-block"><code id="qs-windows-code"></code></pre>
+              <pre id="qs-cli" class="code-block" style="display: none;"><code id="qs-cli-code"></code></pre>
+              <pre id="qs-docker" class="code-block" style="display: none;"><code id="qs-docker-code"></code></pre>
             </div>
           </div>
         </div>
@@ -319,6 +338,6 @@ codeway-mcp.exe desktop
     </div>
   </footer>
 
-  <script src="app.js?v=20261219-2"></script>
+  <script src="app.js?v=20261219-3"></script>
 </body>
 </html>
