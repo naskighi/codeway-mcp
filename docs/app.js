@@ -12,7 +12,8 @@ const I18N = {
       aria: "Navegação principal",
       codemode: "Code Mode",
       profiles: "Instâncias & Perfis",
-      lifecycle: "Lazy Start & IA",
+      lifecycle: "Lazy Start",
+      aiRegister: "Cadastro IA",
       features: "Recursos",
       download: "Download",
       cta: "Baixar"
@@ -72,10 +73,10 @@ const I18N = {
         "Cole no Claude Desktop, Cursor ou qualquer cliente Streamable-HTTP (ou use <code>codeway-mcp connect</code> para ponte stdio):"
     },
     life: {
-      eyebrow: "Operação Inteligente",
-      title: "RAM próxima de zero + Cadastro via URL",
+      eyebrow: "Eficiência de Memória",
+      title: "RAM próxima de zero com Lazy Start",
       subtitle:
-        "Veja como o ciclo de vida sob demanda economiza memória e como cadastrar novos servidores a partir de uma URL.",
+        "Cadastre dezenas de servidores sem pesar na máquina. Eles só sobem quando você precisa e hibernam sozinhos.",
       lazyTitle: "Lazy Start & Hibernação Automática",
       lazyDesc:
         "Cadastre 30+ servidores sem pesar na memória. Instâncias em modo lazy só sobem na primeira chamada e hibernam após ociosidade configurável (ou ficam fixas em modo always-on).",
@@ -85,12 +86,28 @@ const I18N = {
       step4: "<strong>4. Hibernate</strong>Libera RAM",
       lazyNote:
         "<strong>Isolamento de falhas:</strong> se um servidor filho travar ou cair, o supervisor isola o erro sem derrubar o gateway e reinicia sob demanda.",
-      aiTitle: "Extrator de Servidor via URL (IA)",
+      aiTitle: "Teste o extrator via URL",
       aiDesc:
-        "Cole um README do GitHub ou página de documentação. Qualquer API compatível com OpenAI gera a configuração pronta.",
+        "Escolha um exemplo abaixo para visualizar a configuração gerada automaticamente a partir do README.",
       aiSelectAria: "Selecionar URL de exemplo",
       aiBtn: "Extrair Config",
       aiLoading: "// Lendo README e extraindo configuração via LLM..."
+    },
+    aiReg: {
+      eyebrow: "Cadastro Inteligente",
+      title: "Cadastre servidores MCP sem editar JSON na mão",
+      subtitle:
+        "Cole o link do GitHub ou da documentação. A IA lê o README e monta a configuração pronta para rodar.",
+      howTitle: "Da URL ao servidor ativo em segundos",
+      howDesc:
+        "Compatível com qualquer API no padrão OpenAI (OpenAI, OpenRouter, Ollama local), direto pela interface ou via CLI.",
+      s1Title: "Cole a URL do repositório ou docs",
+      s1Desc: "Ex.: página oficial no GitHub, npm ou documentação do servidor MCP.",
+      s2Title: "Extração automática da estrutura",
+      s2Desc: "Identifica comando, argumentos, variáveis Env necessárias e transporte (stdio, HTTP ou SSE).",
+      s3Title: "Revise e ative em qualquer perfil",
+      s3Desc:
+        "Preencha apenas suas credenciais e pronto — ou rode <code>codeway-mcp server add-url &lt;url&gt;</code> no terminal."
     },
     pillars: {
       eyebrow: "Arquitetura & Novos Recursos",
@@ -256,7 +273,8 @@ docker exec <container> codeway-mcp profile token default`
       aria: "Main navigation",
       codemode: "Code Mode",
       profiles: "Instances & Profiles",
-      lifecycle: "Lazy Start & AI",
+      lifecycle: "Lazy Start",
+      aiRegister: "AI Setup",
       features: "Features",
       download: "Download",
       cta: "Download"
@@ -316,10 +334,10 @@ docker exec <container> codeway-mcp profile token default`
         "Paste into Claude Desktop, Cursor, or any Streamable-HTTP client (or use <code>codeway-mcp connect</code> for a stdio bridge):"
     },
     life: {
-      eyebrow: "Smart Operations",
-      title: "Near-zero RAM + Register via URL",
+      eyebrow: "Memory Efficiency",
+      title: "Near-zero RAM with Lazy Start",
       subtitle:
-        "See how on-demand child lifecycle saves memory and how to register new servers from a URL.",
+        "Register dozens of servers without slowing down your machine. They only boot when needed and hibernate automatically.",
       lazyTitle: "Lazy Start & Auto-Hibernate",
       lazyDesc:
         "Register 30+ servers with zero memory overhead. Lazy instances boot only on the first call and hibernate after configurable idle time (or stay pinned in always-on mode).",
@@ -329,12 +347,28 @@ docker exec <container> codeway-mcp profile token default`
       step4: "<strong>4. Hibernate</strong>Frees RAM",
       lazyNote:
         "<strong>Fault isolation:</strong> if a child server crashes, the supervisor isolates the failure without bringing down the gateway and restarts on demand.",
-      aiTitle: "URL Server Extractor (AI)",
+      aiTitle: "Try the URL extractor",
       aiDesc:
-        "Paste a GitHub README or docs page. Any OpenAI-compatible API generates the ready-to-use configuration.",
+        "Pick an example below to preview the configuration automatically generated from its README.",
       aiSelectAria: "Select example URL",
       aiBtn: "Extract Config",
       aiLoading: "// Reading README and extracting config via LLM..."
+    },
+    aiReg: {
+      eyebrow: "Smart Registration",
+      title: "Add MCP servers without hand-editing JSON",
+      subtitle:
+        "Paste a GitHub or docs link. AI reads the README and builds a ready-to-run configuration.",
+      howTitle: "From URL to running server in seconds",
+      howDesc:
+        "Works with any OpenAI-compatible API (OpenAI, OpenRouter, local Ollama), straight from the UI or CLI.",
+      s1Title: "Paste the repository or docs URL",
+      s1Desc: "E.g. official GitHub page, npm package, or MCP server documentation.",
+      s2Title: "Automatic structure extraction",
+      s2Desc: "Detects command, arguments, required Env variables, and transport (stdio, HTTP, or SSE).",
+      s3Title: "Review and enable in any profile",
+      s3Desc:
+        "Fill in only your credentials and go — or run <code>codeway-mcp server add-url &lt;url&gt;</code> in your terminal."
     },
     pillars: {
       eyebrow: "Architecture & New Features",

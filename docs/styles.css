@@ -808,6 +808,48 @@ code, pre {
   font-size: 0.8rem;
 }
 
+.magic-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.magic-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(11, 15, 25, 0.55);
+  border: 1px solid var(--border);
+}
+
+.magic-step-num {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(34, 211, 238, 0.16);
+  color: var(--cyan);
+}
+
+.magic-step strong {
+  display: block;
+  font-size: 0.88rem;
+  margin-bottom: 2px;
+}
+
+.magic-step span {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
 /* Pillars */
 .pillars-grid {
   display: grid;
