@@ -336,9 +336,15 @@ code, pre {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding-bottom: 20px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 22px;
+  margin-bottom: 12px;
+}
+
+.sim-premise {
+  margin: 0 0 18px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
 }
 
 .segmented {
@@ -466,6 +472,38 @@ code, pre {
   font-family: var(--font-mono);
 }
 
+.metric-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  color: var(--text-dim);
+}
+
+.token-bar {
+  margin-top: 6px;
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+
+.token-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.token-bar-fill.rose {
+  background: var(--rose);
+}
+
+.token-bar-fill.cyan {
+  background: var(--cyan);
+}
+
 .step-feed {
   display: flex;
   flex-direction: column;
@@ -513,6 +551,76 @@ code, pre {
 .sim-col.highlight .step-item.visible .step-num {
   background: rgba(34, 211, 238, 0.18);
   color: var(--cyan);
+}
+
+.avoided-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  color: #a7f3d0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.sandbox-code-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(11, 15, 25, 0.72);
+  overflow: hidden;
+}
+
+.sandbox-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.sandbox-code-head::-webkit-details-marker {
+  display: none;
+}
+
+.sandbox-code-toggle {
+  font-size: 0.72rem;
+  color: var(--cyan);
+  display: none;
+}
+
+.sandbox-code-wrap:not([open]) .sandbox-code-head {
+  border-bottom: none;
+}
+
+.sandbox-code-wrap .code-block {
+  border: none;
+  border-radius: 0;
+}
+
+.sandbox-code-foot {
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+@media (max-width: 768px) {
+  .sandbox-code-toggle {
+    display: inline;
+  }
 }
 
 .code-block {

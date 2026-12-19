@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261219-8" />
+  <link rel="stylesheet" href="styles.css?v=20261219-9" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -88,11 +88,12 @@
         <div class="sim-shell">
           <div class="sim-toolbar">
             <div class="segmented" role="tablist" aria-label="Cenários de simulação" data-i18n-aria="sim.tablistAria">
-              <button class="seg-btn active" data-scenario="sql" type="button" data-i18n="sim.scenarioSql">Comparar SQL Prod vs Staging</button>
-              <button class="seg-btn" data-scenario="issues" type="button" data-i18n="sim.scenarioIssues">Cruzar Issues GitHub + Logs</button>
+              <button class="seg-btn active" role="tab" aria-selected="true" data-scenario="sql" type="button" data-i18n="sim.scenarioSql">Comparar SQL Prod vs Staging</button>
+              <button class="seg-btn" role="tab" aria-selected="false" data-scenario="issues" type="button" data-i18n="sim.scenarioIssues">Cruzar Issues GitHub + Logs</button>
             </div>
             <button id="replay-sim" class="btn btn-ghost btn-sm" type="button" data-i18n="sim.replay">↻ Repetir Animação</button>
           </div>
+          <p id="sim-premise" class="sim-premise" data-i18n="sim.premiseSql">Cenário estimado: ~35 ferramentas MCP ativas (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens médios por schema.</p>
 
           <div class="sim-grid">
             <!-- Traditional -->
@@ -105,6 +106,7 @@
                 <div class="metric-box">
                   <span class="metric-label" data-i18n="sim.metricTokens">Tokens gastos</span>
                   <span id="trad-tokens" class="metric-val">~24.100</span>
+                  <div class="token-bar" aria-hidden="true"><span class="token-bar-fill rose" style="width: 100%"></span></div>
                 </div>
                 <div class="metric-box">
                   <span class="metric-label" data-i18n="sim.metricTrips">Idas à LLM</span>
@@ -122,16 +124,18 @@
             <div class="sim-col highlight">
               <div class="sim-col-head">
                 <h3>CodewayMCP (Code Mode)</h3>
-                <span class="tag tag-cyan" data-i18n="sim.oneTag">-96% Tokens</span>
+                <span id="one-savings-tag" class="tag tag-cyan" data-i18n="sim.oneTag">-96% Tokens</span>
               </div>
               <div class="metrics-row">
                 <div class="metric-box">
                   <span class="metric-label" data-i18n="sim.metricTokens">Tokens gastos</span>
                   <span id="one-tokens" class="metric-val">~920</span>
+                  <div class="token-bar" aria-hidden="true"><span id="one-token-bar" class="token-bar-fill cyan" style="width: 3.8%"></span></div>
                 </div>
                 <div class="metric-box">
                   <span class="metric-label" data-i18n="sim.metricTrips">Idas à LLM</span>
-                  <span id="one-trips" class="metric-val">1 ida</span>
+                  <span id="one-trips" class="metric-val" title="1 ida com stubs em cache; 2 se chamar search_tools antes">1–2 idas*</span>
+                  <span id="one-trips-note" class="metric-note" data-i18n="sim.tripsNote">*1 com cache · 2 c/ search_tools</span>
                 </div>
                 <div class="metric-box">
                   <span class="metric-label" data-i18n="sim.metricLatency">Latência</span>
@@ -139,7 +143,15 @@
                 </div>
               </div>
               <div id="one-steps" class="step-feed"></div>
-              <pre class="code-block"><code id="one-code"></code></pre>
+              <div id="one-avoided" class="avoided-banner"></div>
+              <details id="sandbox-code-details" class="sandbox-code-wrap" open>
+                <summary class="sandbox-code-head">
+                  <span data-i18n="sim.codeHeader">Script TypeScript executado na sandbox</span>
+                  <span id="sandbox-code-toggle" class="sandbox-code-toggle" data-i18n="sim.codeToggleOpen">Recolher ▴</span>
+                </summary>
+                <pre class="code-block"><code id="one-code"></code></pre>
+                <div class="sandbox-code-foot" data-i18n="sim.codeFooter">esbuild · VM goja · Timeout ativo · Watchdog MaxMemoryMB</div>
+              </details>
             </div>
           </div>
         </div>
@@ -158,9 +170,9 @@
         <div class="lab-grid">
           <div class="card">
             <div class="segmented" role="tablist" aria-label="Perfis de acesso" data-i18n-aria="prof.tablistAria">
-              <button class="seg-btn active" data-profile="dev-local" type="button">dev-local</button>
-              <button class="seg-btn" data-profile="ops-prod" type="button">ops-prod</button>
-              <button class="seg-btn" data-profile="agente-autonomo" type="button">agente-autonomo</button>
+              <button class="seg-btn active" role="tab" aria-selected="true" data-profile="dev-local" type="button">dev-local</button>
+              <button class="seg-btn" role="tab" aria-selected="false" data-profile="ops-prod" type="button">ops-prod</button>
+              <button class="seg-btn" role="tab" aria-selected="false" data-profile="agente-autonomo" type="button">agente-autonomo</button>
             </div>
 
             <div class="instance-list">
@@ -315,9 +327,9 @@
             <div>
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
                 <div class="segmented" role="tablist" aria-label="Modo de instalação" data-i18n-aria="qs.tablistAria">
-                  <button class="seg-btn active" data-qs="windows" type="button">Windows Desktop</button>
-                  <button class="seg-btn" data-qs="cli" type="button">CLI / Headless</button>
-                  <button class="seg-btn" data-qs="docker" type="button">Docker / Cloud</button>
+                  <button class="seg-btn active" role="tab" aria-selected="true" data-qs="windows" type="button">Windows Desktop</button>
+                  <button class="seg-btn" role="tab" aria-selected="false" data-qs="cli" type="button">CLI / Headless</button>
+                  <button class="seg-btn" role="tab" aria-selected="false" data-qs="docker" type="button">Docker / Cloud</button>
                 </div>
                 <button id="copy-qs" class="btn btn-ghost btn-sm" type="button" data-i18n="qs.copy">Copiar</button>
               </div>
@@ -385,6 +397,6 @@
     </div>
   </footer>
 
-  <script src="app.js?v=20261219-8"></script>
+  <script src="app.js?v=20261219-9"></script>
 </body>
 </html>

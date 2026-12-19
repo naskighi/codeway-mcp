@@ -38,12 +38,20 @@ const I18N = {
       scenarioSql: "Comparar SQL Prod vs Staging",
       scenarioIssues: "Cruzar Issues GitHub + Logs",
       replay: "↻ Repetir Animação",
+      premiseSql:
+        "Cenário estimado: ~35 ferramentas MCP ativas (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens médios por schema.",
       tradTitle: "Gateway Tradicional (Schema-Dump)",
       tradTag: "Alto Custo",
       oneTag: "-96% Tokens",
       metricTokens: "Tokens gastos",
       metricTrips: "Idas à LLM",
-      metricLatency: "Latência"
+      metricLatency: "Latência",
+      tripsNote: "*1 com stubs em cache · 2 c/ search_tools",
+      tripsTooltip: "1 ida quando as assinaturas TS já estão em cache; 2 idas se a LLM chamar search_tools antes de execute.",
+      codeHeader: "Script TypeScript executado na sandbox",
+      codeFooter: "esbuild · VM goja · Timeout ativo · Watchdog MaxMemoryMB",
+      codeToggleOpen: "Recolher ▴",
+      codeToggleClosed: "Ver código ▾"
     },
     prof: {
       eyebrow: "Instâncias & Perfis",
@@ -158,25 +166,31 @@ docker exec <container> codeway-mcp profile token default`
     },
     scenarios: {
       sql: {
+        premise:
+          "Cenário estimado: ~35 ferramentas MCP ativas (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens médios por schema.",
+        tradNum: 24100,
+        oneNum: 920,
+        avoided:
+          "<strong>Payload filtrado:</strong> retornado à LLM apenas o diff de colunas (~180 tokens) em vez de 420 linhas JSON brutas.",
         trad: {
           tokens: "~24.100",
           trips: "5 idas",
           time: "~11,4s",
           steps: [
-            "Injeta 80 schemas JSON de 4 servidores no prompt (~18.400 tokens).",
+            "Injeta 35 schemas JSON completos no prompt (~18.400 tokens).",
             "Turno 1: LLM chama sql_prod.list_tables() → aguarda resposta.",
             "Turno 2: LLM chama sql_staging.list_tables() → aguarda resposta.",
             "Turno 3: LLM chama sql_prod.describe_table('users') → aguarda.",
-            "Turno 4–5: LLM compara colunas e gera resumo final."
+            "Turno 4–5: LLM compara colunas manualmente e gera resumo final."
           ]
         },
         oneshot: {
           tokens: "~920",
-          trips: "1 ida",
+          trips: "1–2 idas*",
           time: "~1,8s",
           steps: [
-            "Prompt recebe apenas 2 tools: search_tools e execute (~380 tokens).",
-            "Turno 1: LLM escreve 1 script TS para a sandbox local (esbuild + goja).",
+            "Prompt recebe apenas 2 meta-tools (search_tools + execute, ~380 tokens); assinaturas TS vêm de stubs compactos ou busca sob demanda.",
+            "LLM gera 1 script TS para a sandbox local (esbuild + VM goja).",
             "Sandbox consulta sqlserver/prod e sqlserver/staging em paralelo, calcula o diff e devolve só o resultado."
           ],
           code: `<span class="code-cm">// Executado localmente na sandbox goja em 1 turno</span>
@@ -188,12 +202,18 @@ docker exec <container> codeway-mcp profile token default`
         }
       },
       issues: {
+        premise:
+          "Cenário estimado: ~32 ferramentas MCP ativas (GitHub, Filesystem, Logs) · ~620 tokens médios por schema.",
+        tradNum: 19800,
+        oneNum: 780,
+        avoided:
+          "<strong>Payload filtrado:</strong> retornadas à LLM apenas 3 issues com erro (~140 tokens) em vez de 850+ linhas de issues e logs.",
         trad: {
           tokens: "~19.800",
           trips: "4 idas",
           time: "~9,2s",
           steps: [
-            "Injeta 64 schemas JSON completos no contexto inicial.",
+            "Injeta 32 schemas JSON completos no contexto inicial.",
             "Turno 1: LLM lista issues abertas do GitHub (retorna JSON gigante).",
             "Turno 2: LLM busca arquivos de log locais.",
             "Turno 3–4: LLM cruza IDs manualmente e redige resposta."
@@ -201,11 +221,11 @@ docker exec <container> codeway-mcp profile token default`
         },
         oneshot: {
           tokens: "~780",
-          trips: "1 ida",
+          trips: "1–2 idas*",
           time: "~1,4s",
           steps: [
-            "Contexto enxuto: apenas search_tools + execute.",
-            "Turno 1: LLM envia pipeline TS que busca issues e filtra logs localmente.",
+            "Contexto enxuto (search_tools + execute); LLM descobre assinaturas de GitHub e Filesystem sob demanda via search_tools.",
+            "LLM envia pipeline TS que busca issues e lê logs locais na sandbox.",
             "Apenas as 3 issues com erro real nos logs chegam de volta ao modelo."
           ],
           code: `<span class="code-cm">// Filtra dados pesados antes de voltar para a LLM</span>
@@ -258,12 +278,20 @@ docker exec <container> codeway-mcp profile token default`
       scenarioSql: "Compare SQL Prod vs Staging",
       scenarioIssues: "Cross GitHub Issues + Logs",
       replay: "↻ Replay Animation",
+      premiseSql:
+        "Estimated scenario: ~35 active MCP tools (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 avg tokens per schema.",
       tradTitle: "Traditional Gateway (Schema-Dump)",
       tradTag: "High Cost",
       oneTag: "-96% Tokens",
       metricTokens: "Tokens spent",
       metricTrips: "LLM roundtrips",
-      metricLatency: "Latency"
+      metricLatency: "Latency",
+      tripsNote: "*1 with cached stubs · 2 w/ search_tools",
+      tripsTooltip: "1 trip when TS signatures are already cached; 2 trips if the LLM calls search_tools before execute.",
+      codeHeader: "TypeScript script executed in sandbox",
+      codeFooter: "esbuild · goja VM · Active timeout · MaxMemoryMB watchdog",
+      codeToggleOpen: "Collapse ▴",
+      codeToggleClosed: "Show code ▾"
     },
     prof: {
       eyebrow: "Instances & Profiles",
@@ -378,25 +406,31 @@ docker exec <container> codeway-mcp profile token default`
     },
     scenarios: {
       sql: {
+        premise:
+          "Estimated scenario: ~35 active MCP tools (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 avg tokens per schema.",
+        tradNum: 24100,
+        oneNum: 920,
+        avoided:
+          "<strong>Filtered payload:</strong> only the column diff (~180 tokens) returned to the LLM instead of 420 raw JSON lines.",
         trad: {
           tokens: "~24,100",
           trips: "5 trips",
           time: "~11.4s",
           steps: [
-            "Injects 80 JSON schemas from 4 servers into the prompt (~18,400 tokens).",
+            "Injects 35 full JSON schemas into the prompt (~18,400 tokens).",
             "Turn 1: LLM calls sql_prod.list_tables() → waits for response.",
             "Turn 2: LLM calls sql_staging.list_tables() → waits for response.",
             "Turn 3: LLM calls sql_prod.describe_table('users') → waits.",
-            "Turns 4–5: LLM compares columns and writes the final summary."
+            "Turns 4–5: LLM manually compares columns and writes the final summary."
           ]
         },
         oneshot: {
           tokens: "~920",
-          trips: "1 trip",
+          trips: "1–2 trips*",
           time: "~1.8s",
           steps: [
-            "Prompt receives only 2 tools: search_tools and execute (~380 tokens).",
-            "Turn 1: LLM writes 1 TS script for the local sandbox (esbuild + goja).",
+            "Prompt receives only 2 meta-tools (search_tools + execute, ~380 tokens); TS signatures come from compact stubs or on-demand lookup.",
+            "LLM writes 1 TS script for the local sandbox (esbuild + goja VM).",
             "Sandbox queries sqlserver/prod and sqlserver/staging in parallel, computes the diff, and returns only the result."
           ],
           code: `<span class="code-cm">// Executed locally in the goja sandbox in 1 turn</span>
@@ -408,12 +442,18 @@ docker exec <container> codeway-mcp profile token default`
         }
       },
       issues: {
+        premise:
+          "Estimated scenario: ~32 active MCP tools (GitHub, Filesystem, Logs) · ~620 avg tokens per schema.",
+        tradNum: 19800,
+        oneNum: 780,
+        avoided:
+          "<strong>Filtered payload:</strong> only 3 matching error issues (~140 tokens) returned to the LLM instead of 850+ issue and log lines.",
         trad: {
           tokens: "~19,800",
           trips: "4 trips",
           time: "~9.2s",
           steps: [
-            "Injects 64 full JSON schemas into the initial context.",
+            "Injects 32 full JSON schemas into the initial context.",
             "Turn 1: LLM lists open GitHub issues (returns huge JSON).",
             "Turn 2: LLM reads local log files.",
             "Turns 3–4: LLM manually cross-references IDs and writes answer."
@@ -421,11 +461,11 @@ docker exec <container> codeway-mcp profile token default`
         },
         oneshot: {
           tokens: "~780",
-          trips: "1 trip",
+          trips: "1–2 trips*",
           time: "~1.4s",
           steps: [
-            "Lean context: only search_tools + execute.",
-            "Turn 1: LLM sends a TS pipeline that fetches issues and filters logs locally.",
+            "Lean context (search_tools + execute); LLM discovers GitHub and Filesystem signatures on demand via search_tools.",
+            "LLM sends a TS pipeline that fetches issues and reads local logs inside the sandbox.",
             "Only the 3 issues with real errors in the logs are returned to the model."
           ],
           code: `<span class="code-cm">// Filter heavy payloads before returning to the LLM</span>
@@ -556,6 +596,7 @@ function applyLanguage(lang, { persist = false, animateSim = false } = {}) {
 
   renderScenario(currentScenario, animateSim);
   renderProfile(currentProfile);
+  syncSandboxToggleLabel();
 
   if (persist) {
     try {
@@ -571,19 +612,43 @@ function clearSimTimers() {
   simTimers = [];
 }
 
+function syncSandboxToggleLabel() {
+  const details = document.getElementById("sandbox-code-details");
+  const toggleEl = document.getElementById("sandbox-code-toggle");
+  if (!details || !toggleEl) return;
+  const simDict = I18N[currentLang].sim;
+  toggleEl.textContent = details.open ? simDict.codeToggleOpen : simDict.codeToggleClosed;
+}
+
 function renderScenario(key, animate = true) {
   currentScenario = key;
   clearSimTimers();
-  const data = I18N[currentLang].scenarios[key];
+  const dict = I18N[currentLang];
+  const data = dict.scenarios[key];
+
+  const premiseEl = document.getElementById("sim-premise");
+  if (premiseEl) premiseEl.textContent = data.premise;
 
   document.getElementById("trad-tokens").textContent = data.trad.tokens;
   document.getElementById("trad-trips").textContent = data.trad.trips;
   document.getElementById("trad-time").textContent = data.trad.time;
 
   document.getElementById("one-tokens").textContent = data.oneshot.tokens;
-  document.getElementById("one-trips").textContent = data.oneshot.trips;
+  const oneTripsEl = document.getElementById("one-trips");
+  oneTripsEl.textContent = data.oneshot.trips;
+  oneTripsEl.setAttribute("title", dict.sim.tripsTooltip);
   document.getElementById("one-time").textContent = data.oneshot.time;
   document.getElementById("one-code").innerHTML = data.oneshot.code;
+
+  const pctWidth = Math.max(2, Math.round((data.oneNum / data.tradNum) * 1000) / 10);
+  const savedPct = Math.round((1 - data.oneNum / data.tradNum) * 100);
+  const barEl = document.getElementById("one-token-bar");
+  if (barEl) barEl.style.width = `${pctWidth}%`;
+  const savingsTag = document.getElementById("one-savings-tag");
+  if (savingsTag) savingsTag.textContent = `-${savedPct}% Tokens`;
+
+  const avoidedEl = document.getElementById("one-avoided");
+  if (avoidedEl) avoidedEl.innerHTML = data.avoided;
 
   const tradFeed = document.getElementById("trad-steps");
   const oneFeed = document.getElementById("one-steps");
@@ -698,10 +763,23 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  const sandboxDetails = document.getElementById("sandbox-code-details");
+  if (sandboxDetails) {
+    if (window.matchMedia("(max-width: 768px)").matches) {
+      sandboxDetails.open = false;
+    }
+    syncSandboxToggleLabel();
+    sandboxDetails.addEventListener("toggle", syncSandboxToggleLabel);
+  }
+
   document.querySelectorAll("[data-scenario]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-scenario]").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("[data-scenario]").forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-selected", "false");
+      });
       btn.classList.add("active");
+      btn.setAttribute("aria-selected", "true");
       renderScenario(btn.getAttribute("data-scenario"), true);
     });
   });
@@ -712,8 +790,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.querySelectorAll("[data-profile]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-profile]").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("[data-profile]").forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-selected", "false");
+      });
       btn.classList.add("active");
+      btn.setAttribute("aria-selected", "true");
       renderProfile(btn.getAttribute("data-profile"));
     });
   });
@@ -727,8 +809,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.querySelectorAll("[data-qs]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-qs]").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("[data-qs]").forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-selected", "false");
+      });
       btn.classList.add("active");
+      btn.setAttribute("aria-selected", "true");
       const mode = btn.getAttribute("data-qs");
       document.getElementById("qs-windows").style.display = mode === "windows" ? "block" : "none";
       document.getElementById("qs-cli").style.display = mode === "cli" ? "block" : "none";
