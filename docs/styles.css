@@ -347,6 +347,28 @@ code, pre {
   color: var(--text-muted);
 }
 
+.sim-credit {
+  margin: 12px auto 0;
+  max-width: 780px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(30, 34, 53, 0.55);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.sim-credit strong {
+  color: var(--text);
+}
+
+.sim-credit a {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .segmented {
   display: inline-flex;
   background: var(--bg);
@@ -615,6 +637,20 @@ code, pre {
   color: var(--text-dim);
   border-top: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.015);
+}
+
+.sandbox-sec-note {
+  padding: 7px 12px;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  background: rgba(34, 211, 238, 0.04);
+}
+
+.sandbox-sec-note code {
+  color: var(--cyan);
+  font-size: 0.72rem;
 }
 
 @media (max-width: 768px) {

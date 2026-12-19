@@ -34,12 +34,14 @@ const I18N = {
       title: "Por que o Code Mode muda tudo?",
       subtitle:
         "Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP — e acompanhe a economia de tokens em tempo real no Dashboard.",
+      cloudflareNote:
+        'Inspiração conceitual: <a href="https://blog.cloudflare.com/code-mode/" target="_blank" rel="noopener"><em>Code Mode: The better way to use MCP</em></a> (Kenton Varda &amp; Sunil Pai, Cloudflare, set/2025) — LLMs escrevem TypeScript melhor que tool calls nativos e o isolamento por bindings protege credenciais. O <strong>CodewayMCP</strong> implementa o conceito em binário único Go (~24 MB, local-first, <code>esbuild</code> + VM <code>goja</code>, sem depender de Workers/V8). Os valores abaixo são <strong>estimativas ilustrativas</strong> (não benchmark oficial da Cloudflare).',
       tablistAria: "Cenários de simulação",
       scenarioSql: "Comparar SQL Prod vs Staging",
       scenarioIssues: "Cruzar Issues GitHub + Logs",
       replay: "↻ Repetir Animação",
       premiseSql:
-        "Cenário estimado: ~35 ferramentas MCP ativas (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens médios por schema.",
+        "Simulação ilustrativa · ~35 ferramentas MCP ativas (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens/schema (est.).",
       tradTitle: "Gateway Tradicional (Schema-Dump)",
       tradTag: "Alto Custo",
       oneTag: "-96% Tokens",
@@ -49,6 +51,8 @@ const I18N = {
       tripsNote: "*1 com stubs em cache · 2 c/ search_tools",
       tripsTooltip: "1 ida quando as assinaturas TS já estão em cache; 2 idas se a LLM chamar search_tools antes de execute.",
       codeHeader: "Script TypeScript executado na sandbox",
+      codeSecurity:
+        "🔒 <strong>Sem segredos no script:</strong> sem acesso direto à rede ou chaves crus; chamadas passam pelo supervisor Go já autenticado (<code>Env</code>, <code>Headers</code>, <code>OAuth</code> fora do código).",
       codeFooter: "esbuild · VM goja · Timeout ativo · Watchdog MaxMemoryMB",
       codeToggleOpen: "Recolher ▴",
       codeToggleClosed: "Ver código ▾"
@@ -167,11 +171,11 @@ docker exec <container> codeway-mcp profile token default`
     scenarios: {
       sql: {
         premise:
-          "Cenário estimado: ~35 ferramentas MCP ativas (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens médios por schema.",
+          "Simulação ilustrativa · ~35 ferramentas MCP ativas (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens/schema (est.).",
         tradNum: 24100,
         oneNum: 920,
         avoided:
-          "<strong>Payload filtrado:</strong> retornado à LLM apenas o diff de colunas (~180 tokens) em vez de 420 linhas JSON brutas.",
+          "<strong>Payload filtrado (est.):</strong> ~180 tokens (diff de colunas) vs. ~8.400 tokens (est. para ~420 linhas JSON brutas).",
         trad: {
           tokens: "~24.100",
           trips: "5 idas",
@@ -203,11 +207,11 @@ docker exec <container> codeway-mcp profile token default`
       },
       issues: {
         premise:
-          "Cenário estimado: ~32 ferramentas MCP ativas (GitHub, Filesystem, Logs) · ~620 tokens médios por schema.",
+          "Simulação ilustrativa · ~32 ferramentas MCP ativas (GitHub, Filesystem, Logs) · ~620 tokens/schema (est.).",
         tradNum: 19800,
         oneNum: 780,
         avoided:
-          "<strong>Payload filtrado:</strong> retornadas à LLM apenas 3 issues com erro (~140 tokens) em vez de 850+ linhas de issues e logs.",
+          "<strong>Payload filtrado (est.):</strong> ~140 tokens (3 issues com erro) vs. ~14.200 tokens (est. para ~850 linhas de issues e logs).",
         trad: {
           tokens: "~19.800",
           trips: "4 idas",
@@ -274,12 +278,14 @@ docker exec <container> codeway-mcp profile token default`
       title: "Why does Code Mode change everything?",
       subtitle:
         "Pick a real-world scenario below and compare the traditional model (schema dump) against CodewayMCP's sandboxed execution — and track estimated token savings live on the Dashboard.",
+      cloudflareNote:
+        'Conceptual inspiration: <a href="https://blog.cloudflare.com/code-mode/" target="_blank" rel="noopener"><em>Code Mode: The better way to use MCP</em></a> (Kenton Varda &amp; Sunil Pai, Cloudflare, Sep 2025) — LLMs write TypeScript better than native tool calls, and binding-based isolation protects credentials. <strong>CodewayMCP</strong> implements the concept in a single Go binary (~24 MB, local-first, <code>esbuild</code> + <code>goja</code> VM, without Cloudflare Workers/V8). Numbers below are <strong>illustrative estimates</strong> (not an official Cloudflare benchmark).',
       tablistAria: "Simulation scenarios",
       scenarioSql: "Compare SQL Prod vs Staging",
       scenarioIssues: "Cross GitHub Issues + Logs",
       replay: "↻ Replay Animation",
       premiseSql:
-        "Estimated scenario: ~35 active MCP tools (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 avg tokens per schema.",
+        "Illustrative simulation · ~35 active MCP tools (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens/schema (est.).",
       tradTitle: "Traditional Gateway (Schema-Dump)",
       tradTag: "High Cost",
       oneTag: "-96% Tokens",
@@ -289,6 +295,8 @@ docker exec <container> codeway-mcp profile token default`
       tripsNote: "*1 with cached stubs · 2 w/ search_tools",
       tripsTooltip: "1 trip when TS signatures are already cached; 2 trips if the LLM calls search_tools before execute.",
       codeHeader: "TypeScript script executed in sandbox",
+      codeSecurity:
+        "🔒 <strong>No secrets in script:</strong> no direct network access or raw keys; calls route through the authenticated Go supervisor (<code>Env</code>, <code>Headers</code>, <code>OAuth</code> stay out of code).",
       codeFooter: "esbuild · goja VM · Active timeout · MaxMemoryMB watchdog",
       codeToggleOpen: "Collapse ▴",
       codeToggleClosed: "Show code ▾"
@@ -407,11 +415,11 @@ docker exec <container> codeway-mcp profile token default`
     scenarios: {
       sql: {
         premise:
-          "Estimated scenario: ~35 active MCP tools (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 avg tokens per schema.",
+          "Illustrative simulation · ~35 active MCP tools (SQL Server Prod/Staging, GitHub, Filesystem) · ~650 tokens/schema (est.).",
         tradNum: 24100,
         oneNum: 920,
         avoided:
-          "<strong>Filtered payload:</strong> only the column diff (~180 tokens) returned to the LLM instead of 420 raw JSON lines.",
+          "<strong>Filtered payload (est.):</strong> ~180 tokens (column diff) vs. ~8,400 tokens (est. for ~420 raw JSON lines).",
         trad: {
           tokens: "~24,100",
           trips: "5 trips",
@@ -443,11 +451,11 @@ docker exec <container> codeway-mcp profile token default`
       },
       issues: {
         premise:
-          "Estimated scenario: ~32 active MCP tools (GitHub, Filesystem, Logs) · ~620 avg tokens per schema.",
+          "Illustrative simulation · ~32 active MCP tools (GitHub, Filesystem, Logs) · ~620 tokens/schema (est.).",
         tradNum: 19800,
         oneNum: 780,
         avoided:
-          "<strong>Filtered payload:</strong> only 3 matching error issues (~140 tokens) returned to the LLM instead of 850+ issue and log lines.",
+          "<strong>Filtered payload (est.):</strong> ~140 tokens (3 matching error issues) vs. ~14,200 tokens (est. for ~850 issue & log lines).",
         trad: {
           tokens: "~19,800",
           trips: "4 trips",

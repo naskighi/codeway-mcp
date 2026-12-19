@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261219-9" />
+  <link rel="stylesheet" href="styles.css?v=20261219-10" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -83,6 +83,7 @@
           <div class="section-eyebrow" data-i18n="sim.eyebrow">Simulador Pedagógico</div>
           <h2 data-i18n="sim.title">Por que o Code Mode muda tudo?</h2>
           <p data-i18n="sim.subtitle">Escolha um cenário real abaixo e compare o modelo tradicional (despejo de schemas) com a execução em sandbox do CodewayMCP — e acompanhe a economia de tokens em tempo real no Dashboard.</p>
+          <p class="sim-credit" data-i18n-html="sim.cloudflareNote">Inspiração conceitual: <a href="https://blog.cloudflare.com/code-mode/" target="_blank" rel="noopener"><em>Code Mode: The better way to use MCP</em></a> (Kenton Varda &amp; Sunil Pai, Cloudflare, set/2025) — LLMs escrevem TypeScript melhor que tool calls nativos e o isolamento por bindings protege credenciais. O <strong>CodewayMCP</strong> implementa o conceito em binário único Go (~24 MB, local-first, <code>esbuild</code> + VM <code>goja</code>, sem depender de Workers/V8). Os valores abaixo são <strong>estimativas ilustrativas</strong> (não benchmark oficial da Cloudflare).</p>
         </div>
 
         <div class="sim-shell">
@@ -150,6 +151,7 @@
                   <span id="sandbox-code-toggle" class="sandbox-code-toggle" data-i18n="sim.codeToggleOpen">Recolher ▴</span>
                 </summary>
                 <pre class="code-block"><code id="one-code"></code></pre>
+                <div class="sandbox-sec-note" data-i18n-html="sim.codeSecurity">🔒 <strong>Sem segredos no script:</strong> sem acesso direto à rede ou chaves crus; chamadas passam pelo supervisor Go já autenticado (<code>Env</code>, <code>Headers</code>, <code>OAuth</code> fora do código).</div>
                 <div class="sandbox-code-foot" data-i18n="sim.codeFooter">esbuild · VM goja · Timeout ativo · Watchdog MaxMemoryMB</div>
               </details>
             </div>
@@ -397,6 +399,6 @@
     </div>
   </footer>
 
-  <script src="app.js?v=20261219-9"></script>
+  <script src="app.js?v=20261219-10"></script>
 </body>
 </html>
