@@ -1,6 +1,7 @@
 package logstore
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -83,5 +84,44 @@ func TestLogStore_RecordQueryPruneMetricsAndSubscribe(t *testing.T) {
 	oldAfter, _ := st.GetByID("e-old")
 	if oldAfter != nil {
 		t.Fatalf("expected e-old to be pruned")
+	}
+}
+
+func TestLogStore_TokenSavings(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer st.Close()
+
+	now := time.Now().UTC()
+	st.Record(LogEntry{
+		ID:              "tc-1",
+		Timestamp:       now.Add(-2 * time.Minute).Format(time.RFC3339Nano),
+		Type:            "tool_call",
+		ResponsePayload: strings.Repeat("a", 2000),
+	})
+	st.Record(LogEntry{
+		ID:              "tc-2",
+		Timestamp:       now.Add(-1 * time.Minute).Format(time.RFC3339Nano),
+		Type:            "tool_call",
+		ResponsePayload: strings.Repeat("b", 2000),
+	})
+	st.Record(LogEntry{
+		ID:              "ce-1",
+		Timestamp:       now.Format(time.RFC3339Nano),
+		Type:            "code_exec",
+		ResponsePayload: strings.Repeat("c", 400),
+	})
+
+	metrics, err := st.QueryActivityMetrics("hour")
+	if err != nil {
+		t.Fatalf("QueryActivityMetrics failed: %v", err)
+	}
+	if metrics.TokenSavings == nil {
+		t.Fatalf("expected TokenSavings to be populated")
+	}
+	if metrics.TokenSavings.PayloadTokensSaved != 900 || metrics.TokenSavings.PayloadReductionPct != 90 || metrics.TokenSavings.TurnsSaved != 1 {
+		t.Fatalf("unexpected TokenSavings: %+v", metrics.TokenSavings)
 	}
 }

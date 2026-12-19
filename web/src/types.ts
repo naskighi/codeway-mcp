@@ -226,10 +226,22 @@ export interface ActivityBucket {
   toolCalls: number;
 }
 
+export interface TokenSavings {
+  totalTokensSaved: number;
+  payloadTokensSaved: number;
+  schemaTokensSaved: number;
+  rawPayloadBytes: number;
+  returnedPayloadBytes: number;
+  payloadReductionPct: number;
+  turnsSaved: number;
+  indexedTools: number;
+}
+
 export interface ActivityMetrics {
   range: ActivityRange;
   totalOneShot: number;
   totalToolCalls: number;
   ratio: number;
   buckets: ActivityBucket[];
+  tokenSavings?: TokenSavings;
 }

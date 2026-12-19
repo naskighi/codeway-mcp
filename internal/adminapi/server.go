@@ -929,6 +929,26 @@ func (s *Server) handleActivityMetrics(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "METRICS_QUERY_ERROR", err.Error())
 		return
 	}
+	if metrics.TokenSavings != nil && s.sup != nil {
+		maxToolsByServer := make(map[string]int)
+		for _, st := range s.sup.GetStatuses() {
+			if st.ToolCount > maxToolsByServer[st.ServerName] {
+				maxToolsByServer[st.ServerName] = st.ToolCount
+			}
+		}
+		indexedTools := 0
+		for _, count := range maxToolsByServer {
+			indexedTools += count
+		}
+		metrics.TokenSavings.IndexedTools = indexedTools
+		if indexedTools > 4 && metrics.TotalOneShot > 0 {
+			const gatewayMetaTools = 4
+			const avgTokensPerSchema = 180
+			schemaTokensPerTurn := int64(indexedTools-gatewayMetaTools) * avgTokensPerSchema
+			metrics.TokenSavings.SchemaTokensSaved = schemaTokensPerTurn * int64(metrics.TotalOneShot)
+			metrics.TokenSavings.TotalTokensSaved = metrics.TokenSavings.PayloadTokensSaved + metrics.TokenSavings.SchemaTokensSaved
+		}
+	}
 	writeJSON(w, http.StatusOK, metrics)
 }
 
