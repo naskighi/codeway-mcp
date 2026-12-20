@@ -71,6 +71,7 @@ export const api = {
   getSystemStatus: () => request<SystemStatus>('/api/system/status'),
   getRuntimes: () => request<RuntimeDiagnostic[]>('/api/system/runtimes'),
   restartDaemon: () => request<{ ok: boolean }>('/api/system/restart', { method: 'POST' }),
+  selfRestart: () => request<{ ok: boolean; mode: 'respawn' | 'exit' }>('/api/system/self-restart', { method: 'POST' }),
   shutdownDaemon: () => request<{ ok: boolean }>('/api/system/shutdown', { method: 'POST' }),
 
   getServers: () => request<ServerConfig[]>('/api/servers'),

@@ -46,6 +46,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [restartPending, setRestartPending] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [restartMsg, setRestartMsg] = useState('');
 
   useEffect(() => {
     setDraft(settings);
@@ -75,6 +78,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
       const result = await api.applyUpdate();
       if (result.updated) {
         onToast(`Atualizado para ${result.newVersion}! Reinicie o codeway-mcp.`);
+        setRestartPending(true);
         setUpdateInfo(prev => prev ? { ...prev, updateAvailable: false, currentVersion: result.newVersion || prev.latestVersion } : null);
       } else {
         onToast(result.message);
@@ -84,6 +88,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
     } finally {
       setApplyingUpdate(false);
     }
+  };
+
+  // Restarts the whole process (not just the MCP servers) so the installed update takes effect,
+  // then waits for the daemon to come back and reloads the page with the new UI.
+  const restartNow = async () => {
+    setRestarting(true);
+    setRestartMsg(t('settings.restarting'));
+    let uptimeBefore = Number.MAX_SAFE_INTEGER;
+    try {
+      uptimeBefore = (await api.getSystemStatus()).uptimeSec;
+      const res = await api.selfRestart();
+      if (res.mode === 'exit') setRestartMsg(t('settings.restarting_exit'));
+    } catch (e: any) {
+      setRestarting(false);
+      onToast(t('settings.restart_failed', { error: e?.message || '' }));
+      return;
+    }
+    const startedAt = Date.now();
+    let sawDown = false;
+    const poll = async () => {
+      try {
+        const st = await api.getSystemStatus();
+        // Back online: either we saw it go down, or it is a fresh process (smaller uptime).
+        if (sawDown || st.uptimeSec < uptimeBefore) {
+          window.location.reload();
+          return;
+        }
+      } catch {
+        sawDown = true;
+      }
+      if (Date.now() - startedAt > 45000) {
+        setRestarting(false);
+        onToast(t('settings.restart_timeout'));
+        return;
+      }
+      setTimeout(poll, 800);
+    };
+    setTimeout(poll, 1200);
   };
 
   if (!draft) return <div className="card">Carregando configurações…</div>;
@@ -218,6 +260,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '900px' }}>
+      {restarting && (
+        <div className="modal-backdrop" style={{ zIndex: 200 }}>
+          <div className="card" style={{ display: 'flex', alignItems: 'center', gap: '12px', maxWidth: '420px' }}>
+            <RefreshCw size={18} className="spin" />
+            <span style={{ fontSize: '14px' }}>{restartMsg}</span>
+          </div>
+        </div>
+      )}
       <div className="tabs-bar">
         {([
           ['general', 'settings.tab_general'],
@@ -391,6 +441,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
             </div>
           )}
         </div>
+
+        {restartPending && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '10px 12px', marginBottom: '12px', borderRadius: '10px', background: 'var(--green-soft)', color: 'var(--text-primary)' }}>
+            <span style={{ fontSize: '13px' }}>{t('settings.update_restart_msg')}</span>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={restartNow}>
+                <RotateCw size={13} /><span>{t('settings.restart_now')}</span>
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setRestartPending(false)}>{t('settings.restart_later')}</button>
+            </div>
+          </div>
+        )}
 
         {checkingUpdate ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
