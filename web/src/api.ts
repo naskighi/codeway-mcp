@@ -202,6 +202,17 @@ export const api = {
   getSettings: () => request<AppSettings>('/api/settings'),
   saveSettings: (cfg: AppSettings) =>
     request<AppSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(cfg) }),
+  testSecretProvider: (name: string) =>
+    request<{ ok: boolean; error?: string }>(`/api/secret-providers/${encodeURIComponent(name)}/test`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  listSecretKeys: (name: string, path: string, env?: string) =>
+    request<{ keys: string[] }>(
+      `/api/secret-providers/${encodeURIComponent(name)}/keys?path=${encodeURIComponent(path || '/')}${
+        env ? `&env=${encodeURIComponent(env)}` : ''
+      }`,
+    ),
   getI18n: (lang?: string) =>
     request<{
       language: string;

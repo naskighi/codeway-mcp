@@ -3,6 +3,7 @@ import { ArrowUpCircle, Download, Eye, EyeOff, ExternalLink, Lock, Power, Refres
 import type { AppSettings, RuntimeDiagnostic } from '../types';
 import { api } from '../api';
 import { EN_TEMPLATE, useI18n } from '../i18n';
+import { SecretProvidersCard } from '../components/SecretProvidersCard';
 
 interface SettingsViewProps {
   settings: AppSettings | null;
@@ -41,6 +42,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
   const [pendingEncryptedBackup, setPendingEncryptedBackup] = useState<unknown | null>(null);
   const [importPassword, setImportPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<'general' | 'security' | 'ai' | 'system'>('general');
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
@@ -105,6 +107,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
     } finally {
       setSaving(false);
     }
+  };
+
+  // Persists the draft with a new provider map (used by the secret providers card). Throws on failure.
+  const saveProviders = async (next: NonNullable<AppSettings['secretProviders']>) => {
+    const payload: AppSettings = {
+      ...draft,
+      secretProviders: next,
+      ai: { ...draft.ai, apiKey: apiKeyInput.trim() || MASK },
+    };
+    await api.saveSettings(payload);
+    await onRefreshAll();
   };
 
   const exportBackup = async () => {
@@ -205,6 +218,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '900px' }}>
+      <div className="tabs-bar">
+        {([
+          ['general', 'settings.tab_general'],
+          ['security', 'settings.tab_security'],
+          ['ai', 'settings.tab_ai'],
+          ['system', 'settings.tab_system'],
+        ] as const).map(([id, key]) => (
+          <button key={id} type="button" className={`tab-btn ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>
+            {t(key)}
+          </button>
+        ))}
+      </div>
+      {tab === 'general' && (
+        <>
       {/* Idioma / Language */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
@@ -254,6 +281,78 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
         </div>
       </div>
 
+      <div className="card">
+        <strong style={{ fontSize: '15px', display: 'block', marginBottom: '12px' }}>{t('settings.global_title')}</strong>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '14px' }}>
+          {numField(t('settings.gateway_port'), draft.gatewayPort, (n) => set('gatewayPort', n))}
+          {numField(t('settings.admin_port'), draft.adminPort, (n) => set('adminPort', n))}
+          {numField(t('settings.idle_minutes'), draft.defaultIdleMinutes, (n) => set('defaultIdleMinutes', n))}
+          {numField(t('settings.log_retention'), draft.logRetentionDays, (n) => set('logRetentionDays', n))}
+          {numField(t('settings.script_timeout'), draft.sandbox.scriptTimeoutMs, (n) => setSandbox('scriptTimeoutMs', n))}
+          {numField(t('settings.tool_timeout'), draft.sandbox.toolTimeoutMs, (n) => setSandbox('toolTimeoutMs', n))}
+          {numField(t('settings.sandbox_mem'), draft.sandbox.maxMemoryMb, (n) => setSandbox('maxMemoryMb', n))}
+          {numField(t('settings.max_calls'), draft.sandbox.maxToolCalls, (n) => setSandbox('maxToolCalls', n))}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
+          {toggleRow(t('settings.autostart'), draft.autoStart, () => set('autoStart', !draft.autoStart))}
+          {toggleRow(t('settings.minimize_tray'), draft.minimizeToTray, () => set('minimizeToTray', !draft.minimizeToTray))}
+          {toggleRow(t('settings.auto_backoff'), draft.autoBackoff, () => set('autoBackoff', !draft.autoBackoff))}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? t('settings.saving') : t('settings.save')}</button>
+        </div>
+      </div>
+
+        </>
+      )}
+      {tab === 'security' && (
+      <SecretProvidersCard
+        providers={draft.secretProviders || {}}
+        onChange={(next) => setDraft({ ...draft, secretProviders: next })}
+        onSave={saveProviders}
+        onToast={onToast}
+      />
+      )}
+      {tab === 'ai' && (
+        <>
+      <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '10px', flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: '15px', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <Sparkles size={15} color="var(--accent)" /> {t('settings.ai_title')}
+          </strong>
+          <span className={`badge ${draft.ai.hasApiKey ? 'badge-green' : 'badge-amber'}`}>{draft.ai.hasApiKey ? 'OK' : '—'}</span>
+        </div>
+        <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
+          {t('settings.ai_desc')}
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '10px', marginBottom: '10px' }}>
+          <label>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_base_url')}</span>
+            <input className="input-field mono" value={draft.ai.baseUrl} onChange={(e) => setAI('baseUrl', e.target.value)} />
+          </label>
+          <label>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_model')}</span>
+            <input className="input-field mono" value={draft.ai.model} onChange={(e) => setAI('model', e.target.value)} />
+          </label>
+        </div>
+        <label>
+          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_apikey')}</span>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <input className="input-field mono" type={showKey ? 'text' : 'password'} placeholder={draft.ai.hasApiKey ? (draft.ai.apiKey && draft.ai.apiKey !== MASK ? draft.ai.apiKey : MASK) : 'sk-... | ${VAR} | ${infisical:/apis/OPENAI_API_KEY}'} value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} />
+            <button type="button" className="btn" style={{ width: '36px', padding: 0 }} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+            {draft.ai.hasApiKey && <button type="button" className="btn btn-danger" onClick={() => save(true)}>{t('settings.ai_clear_key')}</button>}
+          </div>
+          <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>{t('settings.ai_apikey_hint')}</span>
+        </label>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? t('settings.saving') : t('settings.save')}</button>
+      </div>
+        </>
+      )}
+      {tab === 'system' && (
+        <>
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <strong style={{ fontSize: '15px' }}>Diagnóstico de Runtimes no PATH</strong>
@@ -342,58 +441,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
         )}
       </div>
 
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '10px', flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: '15px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            <Sparkles size={15} color="var(--accent)" /> {t('settings.ai_title')}
-          </strong>
-          <span className={`badge ${draft.ai.hasApiKey ? 'badge-green' : 'badge-amber'}`}>{draft.ai.hasApiKey ? 'OK' : '—'}</span>
-        </div>
-        <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
-          {t('settings.ai_desc')}
-        </p>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '10px', marginBottom: '10px' }}>
-          <label>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_base_url')}</span>
-            <input className="input-field mono" value={draft.ai.baseUrl} onChange={(e) => setAI('baseUrl', e.target.value)} />
-          </label>
-          <label>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_model')}</span>
-            <input className="input-field mono" value={draft.ai.model} onChange={(e) => setAI('model', e.target.value)} />
-          </label>
-        </div>
-        <label>
-          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('settings.ai_apikey')}</span>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            <input className="input-field mono" type={showKey ? 'text' : 'password'} placeholder={draft.ai.hasApiKey ? MASK : 'sk-...'} value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} />
-            <button type="button" className="btn" style={{ width: '36px', padding: 0 }} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={14} /> : <Eye size={14} />}</button>
-            {draft.ai.hasApiKey && <button type="button" className="btn btn-danger" onClick={() => save(true)}>{t('settings.ai_clear_key')}</button>}
-          </div>
-        </label>
-      </div>
-
-      <div className="card">
-        <strong style={{ fontSize: '15px', display: 'block', marginBottom: '12px' }}>{t('settings.global_title')}</strong>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '14px' }}>
-          {numField(t('settings.gateway_port'), draft.gatewayPort, (n) => set('gatewayPort', n))}
-          {numField(t('settings.admin_port'), draft.adminPort, (n) => set('adminPort', n))}
-          {numField(t('settings.idle_minutes'), draft.defaultIdleMinutes, (n) => set('defaultIdleMinutes', n))}
-          {numField(t('settings.log_retention'), draft.logRetentionDays, (n) => set('logRetentionDays', n))}
-          {numField(t('settings.script_timeout'), draft.sandbox.scriptTimeoutMs, (n) => setSandbox('scriptTimeoutMs', n))}
-          {numField(t('settings.tool_timeout'), draft.sandbox.toolTimeoutMs, (n) => setSandbox('toolTimeoutMs', n))}
-          {numField(t('settings.sandbox_mem'), draft.sandbox.maxMemoryMb, (n) => setSandbox('maxMemoryMb', n))}
-          {numField(t('settings.max_calls'), draft.sandbox.maxToolCalls, (n) => setSandbox('maxToolCalls', n))}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
-          {toggleRow(t('settings.autostart'), draft.autoStart, () => set('autoStart', !draft.autoStart))}
-          {toggleRow(t('settings.minimize_tray'), draft.minimizeToTray, () => set('minimizeToTray', !draft.minimizeToTray))}
-          {toggleRow(t('settings.auto_backoff'), draft.autoBackoff, () => set('autoBackoff', !draft.autoBackoff))}
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
-          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? t('settings.saving') : t('settings.save')}</button>
-        </div>
-      </div>
-
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <strong style={{ fontSize: '14px' }}>{t('settings.backup_title')}</strong>
@@ -407,6 +454,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
         </div>
       </div>
 
+        </>
+      )}
       {exportModalOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
           <div className="card" style={{ width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '12px' }}>

@@ -296,6 +296,30 @@ type AIProviderConfig struct {
 	Model     string `json:"model"`
 }
 
+// Secret provider types supported by the built-in secrets manager.
+const (
+	SecretProviderInfisical = "infisical"
+	SecretProviderExec      = "exec"
+)
+
+// SecretProviderConfig describes a named external vault used by ${provider:ref} references.
+//
+// For type "infisical" the fields SiteURL, ProjectID, ClientID and ClientSecret are required.
+// ClientID and ClientSecret accept a literal value or a ${VAR} OS-environment reference, but
+// never a ${provider:...} vault reference (it would be circular).
+// For type "exec" Command is required and any "{ref}" in Args is replaced by the reference.
+type SecretProviderConfig struct {
+	Type         string   `json:"type"`
+	SiteURL      string   `json:"siteUrl,omitempty"`
+	ProjectID    string   `json:"projectId,omitempty"`
+	Environment  string   `json:"environment,omitempty"`
+	ClientID     string   `json:"clientId,omitempty"`
+	ClientSecret string   `json:"clientSecret,omitempty"`
+	CacheTTLSec  int      `json:"cacheTtlSec,omitempty"`
+	Command      string   `json:"command,omitempty"`
+	Args         []string `json:"args,omitempty"`
+}
+
 // AppSettings holds global application preferences.
 type AppSettings struct {
 	GatewayPort        int              `json:"gatewayPort"`
@@ -309,7 +333,9 @@ type AppSettings struct {
 	LogRetentionDays   int              `json:"logRetentionDays"`
 	Sandbox            SandboxLimits    `json:"sandbox"`
 	AI                 AIProviderConfig `json:"ai"`
-	AdminPasswordHash  string           `json:"adminPasswordHash,omitempty"`
+	// SecretProviders maps a provider name (the prefix in ${name:ref}) to its configuration.
+	SecretProviders   map[string]SecretProviderConfig `json:"secretProviders,omitempty"`
+	AdminPasswordHash string                          `json:"adminPasswordHash,omitempty"`
 }
 
 // DefaultSettings returns default application settings.

@@ -132,6 +132,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/events", s.handleServerEvents)
 
 	mux.HandleFunc("/api/settings", s.handleSettings)
+	mux.HandleFunc("/api/secret-providers/", s.handleSecretProviderAction)
 	mux.HandleFunc("/api/i18n", s.handleI18n)
 	mux.HandleFunc("/api/config/export", s.handleConfigExport)
 	mux.HandleFunc("/api/config/import", s.handleConfigImport)
@@ -198,7 +199,14 @@ func (s *Server) handleServersExtractURL(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
 	}
-	cfg, err := aiextract.ExtractServerFromURL(r.Context(), s.store.GetSettings().AI, body.URL)
+	aiCfg := s.store.GetSettings().AI
+	resolvedKey, keyErr := s.sup.Secrets().Resolve(r.Context(), aiCfg.APIKey)
+	if keyErr != nil {
+		writeErr(w, http.StatusBadGateway, "SECRET_RESOLUTION_FAILED", keyErr.Error())
+		return
+	}
+	aiCfg.APIKey = resolvedKey
+	cfg, err := aiextract.ExtractServerFromURL(r.Context(), aiCfg, body.URL)
 	if err != nil {
 		code := "AI_EXTRACT_ERROR"
 		if strings.Contains(err.Error(), "AI_NOT_CONFIGURED") {
@@ -1152,10 +1160,11 @@ func maskSettings(cfg domain.AppSettings) domain.AppSettings {
 	cfg.AdminPasswordHash = ""
 	if cfg.AI.APIKey != "" {
 		cfg.AI.HasAPIKey = true
-		cfg.AI.APIKey = MaskedSecret
+		cfg.AI.APIKey = domain.MaskSecretValue(cfg.AI.APIKey)
 	} else {
 		cfg.AI.HasAPIKey = false
 	}
+	cfg.SecretProviders = maskSecretProviders(cfg.SecretProviders)
 	return cfg
 }
 
@@ -1283,6 +1292,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg.AI.HasAPIKey = false
 		cfg.AdminPasswordHash = prev.AdminPasswordHash
+		restoreMaskedProviderSecrets(cfg.SecretProviders, prev.SecretProviders)
+		if err := domain.ValidateSecretProviders(cfg.SecretProviders); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_SECRET_PROVIDER", err.Error())
+			return
+		}
 		// Apply autostart setting to Windows registry
 		if cfg.AutoStart != prev.AutoStart {
 			_ = desktop.SetAutoStart(cfg.AutoStart)
@@ -1526,6 +1540,11 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 			cfg.AI.APIKey = prev.AI.APIKey
 		}
 		cfg.AI.HasAPIKey = false
+		restoreMaskedProviderSecrets(cfg.SecretProviders, prev.SecretProviders)
+		if err := domain.ValidateSecretProviders(cfg.SecretProviders); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_SECRET_PROVIDER", err.Error())
+			return
+		}
 		if err := s.store.SaveSettings(cfg); err != nil {
 			writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 			return

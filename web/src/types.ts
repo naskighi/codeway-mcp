@@ -75,6 +75,20 @@ export interface AIProviderConfig {
   model: string;
 }
 
+export type SecretProviderType = 'infisical' | 'exec';
+
+export interface SecretProviderConfig {
+  type: SecretProviderType;
+  siteUrl?: string;
+  projectId?: string;
+  environment?: string;
+  clientId?: string;
+  clientSecret?: string;
+  cacheTtlSec?: number;
+  command?: string;
+  args?: string[];
+}
+
 export interface AppSettings {
   gatewayPort: number;
   adminPort: number;
@@ -87,6 +101,7 @@ export interface AppSettings {
   logRetentionDays: number;
   sandbox: SandboxLimits;
   ai: AIProviderConfig;
+  secretProviders?: Record<string, SecretProviderConfig>;
 }
 
 export interface ToolInfo {

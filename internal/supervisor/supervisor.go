@@ -17,6 +17,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/mcpproto"
 	"github.com/naskighi/codeway-mcp/internal/oauth"
+	"github.com/naskighi/codeway-mcp/internal/secrets"
 )
 
 const (
@@ -58,6 +59,7 @@ type Supervisor struct {
 	subsMu    sync.RWMutex
 	subs      map[string]chan ServerEvent
 	stopCh    chan struct{}
+	secrets   *secrets.Manager
 }
 
 // New creates a Supervisor bound to ConfigStore and LogStore.
@@ -68,6 +70,9 @@ func New(store *config.Store, logs *logstore.Store) *Supervisor {
 		instances: make(map[string]*managedInstance),
 		subs:      make(map[string]chan ServerEvent),
 		stopCh:    make(chan struct{}),
+		secrets: secrets.NewManager(func() map[string]domain.SecretProviderConfig {
+			return store.GetSettings().SecretProviders
+		}),
 	}
 }
 
@@ -491,7 +496,11 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		resolvedEnv := resolveEnvMap(cfg.Env)
 		headers := make(map[string]string, len(cfg.Headers)+1)
 		for k, v := range cfg.Headers {
-			headers[k] = expandBracedEnv(v, resolvedEnv)
+			hv, vErr := s.vaultString(ctx, expandBracedEnv(v, resolvedEnv))
+			if vErr != nil {
+				return s.failStart(mi, vErr)
+			}
+			headers[k] = hv
 		}
 		if cfg.OAuth != nil && cfg.OAuth.Enabled {
 			tok, refreshed, err := oauth.EnsureValidToken(ctx, cfg.OAuth)
@@ -507,7 +516,10 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 				s.persistOAuth(cfg.ServerName, cfg.InstanceName, cfg.OAuth)
 			}
 		}
-		targetURL := expandBracedEnv(cfg.URL, resolvedEnv)
+		targetURL, vErr := s.vaultString(ctx, expandBracedEnv(cfg.URL, resolvedEnv))
+		if vErr != nil {
+			return s.failStart(mi, vErr)
+		}
 		var tr mcpproto.Transport
 		if cfg.Transport == domain.TransportSSE {
 			tr = mcpproto.NewSSETransport(targetURL, headers, func(method string) {
@@ -528,6 +540,14 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		expandedArgs := make([]string, len(cfg.Args))
 		for i, a := range cfg.Args {
 			expandedArgs[i] = expandBracedEnv(a, resolvedEnv)
+		}
+		expandedArgs, vErr := s.vaultSlice(ctx, expandedArgs)
+		if vErr != nil {
+			return s.failStart(mi, vErr)
+		}
+		resolvedEnv, vErr = s.vaultMap(ctx, resolvedEnv)
+		if vErr != nil {
+			return s.failStart(mi, vErr)
 		}
 		cmd, err := prepareCommand(cfg.Command, expandedArgs)
 		if err != nil {
@@ -844,6 +864,12 @@ func expandBracedEnv(s string, cfgEnv map[string]string) string {
 		if i+2 < len(s) && s[i] == '$' && s[i+1] == '{' {
 			if end := strings.IndexByte(s[i+2:], '}'); end > 0 {
 				key := s[i+2 : i+2+end]
+				if domain.IsVaultRefToken(key) {
+					// ${provider:ref} is resolved later by the secrets manager.
+					b.WriteString(s[i : i+2+end+1])
+					i += 2 + end + 1
+					continue
+				}
 				if val, ok := cfgEnv[key]; ok {
 					b.WriteString(val)
 				} else if val, ok := os.LookupEnv(key); ok {

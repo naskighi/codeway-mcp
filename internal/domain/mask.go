@@ -72,11 +72,7 @@ func maskMap(m map[string]string) map[string]string {
 	}
 	out := make(map[string]string, len(m))
 	for k, v := range m {
-		if v != "" {
-			out[k] = MaskedSecret
-		} else {
-			out[k] = ""
-		}
+		out[k] = MaskSecretValue(v)
 	}
 	return out
 }
