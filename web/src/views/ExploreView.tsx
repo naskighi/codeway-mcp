@@ -11,14 +11,15 @@ interface ExploreViewProps {
   runtimes: RuntimeDiagnostic[];
   onAdded: (name: string) => Promise<void>;
   onOpenSettings: () => void;
+  onOpenAiImport: (url: string) => void;
   onToast: (msg: string) => void;
 }
 
 const KINDS = ['remote', 'npm', 'pypi', 'oci'] as const;
-const KIND_LABEL: Record<string, string> = { remote: 'Remoto', npm: 'npm', pypi: 'PyPI', oci: 'Docker', mcpb: 'MCPB' };
+const KIND_LABEL: Record<string, string> = { remote: 'Remoto', npm: 'npm', pypi: 'PyPI', oci: 'Docker', mcpb: 'MCPB', link: 'Link', config: 'Config' };
 const SLUG_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
-export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, runtimes, onAdded, onOpenSettings, onToast }) => {
+export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, runtimes, onAdded, onOpenSettings, onOpenAiImport, onToast }) => {
   const { t } = useI18n();
   const registries = useMemo(() => (settings?.registries || []).filter((r) => !r.disabled), [settings]);
   const [regId, setRegId] = useState('');
@@ -27,6 +28,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, run
   const [kind, setKind] = useState<string>('');
   const [items, setItems] = useState<RegistryEntry[]>([]);
   const [cursor, setCursor] = useState<string | undefined>();
+  const [total, setTotal] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string>('');
@@ -59,6 +61,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, run
       if (seq !== reqSeq.current) return;
       setItems((prev) => (more ? [...prev, ...page.items.filter((i) => !prev.some((p) => p.name === i.name))] : page.items));
       setCursor(page.nextCursor || undefined);
+      setTotal(page.total);
     } catch (e: any) {
       if (seq !== reqSeq.current) return;
       setError(e?.message || 'error');
@@ -104,7 +107,8 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, run
   };
 
   const option = detail?.options.find((o) => o.id === optionId);
-  const isRemote = option?.kind === 'remote';
+  const isRemote = option?.kind === 'remote' || (option?.kind === 'config' && !!option?.config.url);
+  const isAi = option?.kind === 'ai';
   const installed = !!option && installedBySource.has(option.config.sourceUrl);
   const nameTaken = servers.some((s) => s.name === name.trim());
 
@@ -162,6 +166,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, run
           ))}
         </div>
 
+        {total !== undefined && !error && (
+          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>{t('explore.catalog_total', { n: total })}</div>
+        )}
+
         {error && (
           <div style={{ padding: '10px', borderRadius: '10px', background: 'var(--red-soft)', color: 'var(--red)', fontSize: '12px' }}>{error}</div>
         )}
@@ -179,13 +187,14 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, run
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'baseline', flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: '13px' }}>{it.title || it.name}</strong>
-                  <span className="mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>v{it.version}</span>
+                  {it.version && it.version !== 'latest' && <span className="mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>v{it.version}</span>}
                 </div>
                 {it.title && <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.name}</div>}
                 {it.description && (
                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{it.description}</div>
                 )}
                 <div style={{ display: 'flex', gap: '4px', marginTop: '4px', flexWrap: 'wrap' }}>
+                  {it.category && <span className="badge badge-blue" style={{ fontSize: '10.5px' }}>{it.category}</span>}
                   {it.kinds.map((k) => (
                     <span key={k} className="badge badge-gray" style={{ fontSize: '10.5px' }}>{KIND_LABEL[k] || k}</span>
                   ))}
@@ -221,7 +230,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, run
             <div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'baseline', flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: '16px' }}>{detail.title || detail.name}</strong>
-                <span className="badge badge-blue">v{detail.version}</span>
+                {detail.version && detail.version !== 'latest' && <span className="badge badge-blue">v{detail.version}</span>}
                 {detail.status && detail.status !== 'active' && <span className="badge badge-amber">{detail.status}</span>}
               </div>
               <div className="mono" style={{ fontSize: '11.5px', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>{detail.name}</div>
@@ -243,14 +252,34 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ settings, servers, run
                       <button key={o.id} type="button" className={`choice-card ${optionId === o.id ? 'active' : ''}`} disabled={!o.supported} style={{ opacity: o.supported ? 1 : 0.55 }} onClick={() => pickOption(o)} title={o.reason}>
                         <strong style={{ fontSize: '12.5px' }}>{o.label}</strong>
                         <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                          {!o.supported ? o.reason : missingRuntime(o.runtime) ? t('explore.runtime_missing', { cmd: o.runtime || '' }) : o.kind === 'remote' ? t('explore.remote_hint') : t('explore.local_hint')}
+                          {!o.supported
+                            ? o.reason
+                            : o.kind === 'ai'
+                              ? t('explore.ai_hint')
+                              : missingRuntime(o.runtime)
+                                ? t('explore.runtime_missing', { cmd: o.runtime || '' })
+                                : o.kind === 'remote' || (o.kind === 'config' && o.config.url)
+                                  ? t('explore.remote_hint')
+                                  : t('explore.local_hint')}
                         </span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {option && option.supported && (
+                {option && option.supported && isAi && (
+                  <>
+                    <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{t('explore.ai_desc')}</div>
+                    <pre className="code-block mono" style={{ margin: 0, padding: '10px', borderRadius: '8px', background: 'var(--bg-subtle)', fontSize: '12px', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{option.commandLine}</pre>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="button" className="btn btn-primary" onClick={() => onOpenAiImport(option.config.sourceUrl || option.commandLine || '')}>
+                        {t('explore.ai_open')}
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {option && option.supported && !isAi && (
                   <>
                     <div style={{ display: 'flex', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: 'var(--amber-soft)', fontSize: '12px', alignItems: 'flex-start' }}>
                       <AlertTriangle size={15} color="var(--amber)" style={{ flexShrink: 0, marginTop: '1px' }} />

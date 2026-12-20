@@ -69,7 +69,7 @@ export const RegistriesCard: React.FC<Props> = ({ registries, onSave, onToast })
       ...editing.cfg,
       id: (editing.cfg.id || slugFrom(editing.cfg.name)).trim(),
       name: editing.cfg.name.trim(),
-      baseUrl: editing.cfg.baseUrl.trim().replace(/\/+$/, ''),
+      baseUrl: editing.cfg.type === 'catalog' ? editing.cfg.baseUrl.trim() : editing.cfg.baseUrl.trim().replace(/\/+$/, ''),
       headers: rowsToMap(editing.headers),
     };
     if (!cfg.name) return onToast(t('registries.name_required'));
@@ -143,7 +143,10 @@ export const RegistriesCard: React.FC<Props> = ({ registries, onSave, onToast })
                 style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: '10px', background: 'var(--bg-subtle)', flexWrap: 'wrap', opacity: r.disabled ? 0.6 : 1 }}
               >
                 <div style={{ flex: 1, minWidth: '180px' }}>
-                  <strong>{r.name}</strong>
+                  <strong>{r.name}</strong>{' '}
+                  <span className="badge badge-gray" style={{ fontSize: '10.5px' }}>
+                    {r.type === 'catalog' ? t('registries.type_catalog_short') : t('registries.type_registry_short')}
+                  </span>
                   <div className="mono" style={{ fontSize: '11.5px', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>{r.baseUrl}</div>
                 </div>
                 {badge(r.id)}
@@ -189,9 +192,24 @@ export const RegistriesCard: React.FC<Props> = ({ registries, onSave, onToast })
               />
             </label>
             <label style={{ gridColumn: '1 / -1' }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('registries.base_url')}</span>
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('registries.type')}</span>
+              <select
+                className="input-field"
+                value={editing.cfg.type || 'registry'}
+                onChange={(e) => setEditing({ ...editing, cfg: { ...editing.cfg, type: e.target.value as RegistryConfig['type'] } })}
+              >
+                <option value="registry">{t('registries.type_registry')}</option>
+                <option value="catalog">{t('registries.type_catalog')}</option>
+              </select>
+            </label>
+            <label style={{ gridColumn: '1 / -1' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                {editing.cfg.type === 'catalog' ? t('registries.catalog_url') : t('registries.base_url')}
+              </span>
               <input className="input-field mono" value={editing.cfg.baseUrl} onChange={(e) => setEditing({ ...editing, cfg: { ...editing.cfg, baseUrl: e.target.value } })} />
-              <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>{t('registries.base_url_hint')}</span>
+              <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                {editing.cfg.type === 'catalog' ? t('registries.catalog_url_hint') : t('registries.base_url_hint')}
+              </span>
             </label>
           </div>
           <KeyValueEditor
