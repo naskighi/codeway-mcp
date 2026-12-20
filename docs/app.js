@@ -136,7 +136,14 @@ const I18N = {
       p7Desc:
         "Roteamento dinâmico baseado em allowlist opcional com proteção anti-escalation entre agentes.",
       p8Title: "Auto-Update",
-      p8Desc: "Verificação e atualização automática direta pelas releases do GitHub."
+      p8Desc: "Verificação e atualização automática direta pelas releases do GitHub.",
+      mobileBadge: "Novo · 100% Rede Local",
+      mobileTitle: "Acesso Mobile via QR Code (Wi-Fi Local)",
+      mobileDesc:
+        "Configure seus servidores MCP direto do celular na mesma rede Wi-Fi, sem expor portas na internet e sem hospedagem externa. Ative em <strong>Acesso Mobile</strong>, escaneie o QR Code de uso único e gerencie tudo pelo navegador mobile.",
+      mobileStep1: "Ative no menu Acesso Mobile",
+      mobileStep2: "Escaneie o QR Code no Wi-Fi",
+      mobileStep3: "Apenas IPs privados da LAN"
     },
     qs: {
       eyebrow: "Comece em 30 segundos",
@@ -397,7 +404,14 @@ docker exec <container> codeway-mcp profile token default`
       p7Desc:
         "Optional allowlist-based dynamic profile routing with anti-escalation protection across agents.",
       p8Title: "Auto-Update",
-      p8Desc: "Built-in automatic updates straight from GitHub Releases."
+      p8Desc: "Built-in automatic updates straight from GitHub Releases.",
+      mobileBadge: "New · 100% Local Network",
+      mobileTitle: "Mobile Access via QR Code (Local Wi-Fi)",
+      mobileDesc:
+        "Configure your MCP servers right from your phone on the same Wi-Fi network, without exposing ports to the internet or using external hosting. Enable it under <strong>Mobile Access</strong>, scan the single-use QR Code, and manage everything from your mobile browser.",
+      mobileStep1: "Enable in Mobile Access menu",
+      mobileStep2: "Scan the QR Code on Wi-Fi",
+      mobileStep3: "Private LAN IPs only"
     },
     qs: {
       eyebrow: "Get started in 30 seconds",
