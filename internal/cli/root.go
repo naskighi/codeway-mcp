@@ -25,6 +25,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/gateway"
 	"github.com/naskighi/codeway-mcp/internal/i18n"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/secrets"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
 	"github.com/naskighi/codeway-mcp/internal/updater"
 	"github.com/spf13/cobra"
@@ -533,7 +534,14 @@ func newServerCmd(dataDir *string, admPort *int) *cobra.Command {
 			}
 			defer store.Close()
 
-			cfg, exErr := aiextract.ExtractServerFromURL(cmd.Context(), store.GetSettings().AI, targetURL)
+			aiCfg := store.GetSettings().AI
+			secretMgr := secrets.NewManager(func() map[string]domain.SecretProviderConfig { return store.GetSettings().SecretProviders })
+			resolvedKey, keyErr := secretMgr.Resolve(cmd.Context(), aiCfg.APIKey)
+			if keyErr != nil {
+				return keyErr
+			}
+			aiCfg.APIKey = resolvedKey
+			cfg, exErr := aiextract.ExtractServerFromURL(cmd.Context(), aiCfg, targetURL)
 			if exErr != nil {
 				return exErr
 			}
@@ -867,7 +875,7 @@ func newAICmd(dataDir *string, admPort *int) *cobra.Command {
 			ai := store.GetSettings().AI
 			if ai.APIKey != "" {
 				ai.HasAPIKey = true
-				ai.APIKey = adminapi.MaskedSecret
+				ai.APIKey = domain.MaskSecretValue(ai.APIKey)
 			}
 			b, _ := json.Marshal(ai)
 			printPrettyJSON(b)
