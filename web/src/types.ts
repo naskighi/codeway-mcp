@@ -89,6 +89,57 @@ export interface SecretProviderConfig {
   args?: string[];
 }
 
+export interface RegistryConfig {
+  id: string;
+  name: string;
+  baseUrl: string;
+  disabled?: boolean;
+  headers?: Record<string, string>;
+}
+
+export interface RegistryEntry {
+  name: string;
+  title?: string;
+  description?: string;
+  version: string;
+  websiteUrl?: string;
+  repositoryUrl?: string;
+  icon?: string;
+  kinds: string[];
+  status?: string;
+  publishedAt?: string;
+}
+
+export interface RegistryPage {
+  items: RegistryEntry[];
+  nextCursor?: string;
+}
+
+export interface RegistryInput {
+  name: string;
+  description?: string;
+  placeholder?: string;
+  required: boolean;
+  secret: boolean;
+  header?: boolean;
+}
+
+export interface RegistryInstallOption {
+  id: string;
+  kind: string;
+  label: string;
+  supported: boolean;
+  reason?: string;
+  runtime?: string;
+  config: ServerConfig;
+  inputs: RegistryInput[];
+  commandLine?: string;
+}
+
+export interface RegistryDetail extends RegistryEntry {
+  options: RegistryInstallOption[];
+}
+
 export interface AppSettings {
   gatewayPort: number;
   adminPort: number;
@@ -102,6 +153,7 @@ export interface AppSettings {
   sandbox: SandboxLimits;
   ai: AIProviderConfig;
   secretProviders?: Record<string, SecretProviderConfig>;
+  registries?: RegistryConfig[];
 }
 
 export interface ToolInfo {
