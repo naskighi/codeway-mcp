@@ -79,6 +79,9 @@
   "dash.health_runtimes": "Health & Runtimes",
   "dash.runtime_available": "Available",
   "dash.runtime_missing": "Missing",
+  "dash.runtime_via_path": "Via full path",
+  "dash.runtime_show_all": "Show all ({n})",
+  "dash.runtime_show_less": "Show less",
   "dash.oneshot_card_desc": "Search compact TypeScript signatures (search_tools) and orchestrate multiple instances in a single execution (execute).",
   "dash.open_playground": "Open Playground",
 
