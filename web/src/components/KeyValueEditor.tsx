@@ -418,6 +418,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
             return (
               <div
                 key={r.id}
+                className="kv-row"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'minmax(105px, 24%) 122px minmax(0, 1fr) auto auto',
@@ -426,7 +427,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                 }}
               >
                 <input
-                  className="input-field mono"
+                  className="input-field mono kv-key"
                   style={{ height: '32px', fontSize: '12px' }}
                   placeholder={keyPlaceholder}
                   value={r.key}
@@ -434,7 +435,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                   onChange={(e) => updateRow(r.id, 'key', e.target.value)}
                 />
                 <select
-                  className="input-field"
+                  className="input-field kv-origin"
                   style={{ height: '32px', fontSize: '12px', padding: '0 6px' }}
                   title={t('kv.origin')}
                   value={origin}
@@ -444,7 +445,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                   <option value="env">{t('kv.origin_env')}</option>
                   {(providers.length > 0 || origin === 'vault') && <option value="vault">{t('kv.origin_vault')}</option>}
                 </select>
-                <div style={{ gridColumn: origin === 'value' ? undefined : 'span 2', minWidth: 0 }}>
+                <div className="kv-value" style={{ gridColumn: origin === 'value' ? undefined : 'span 2', minWidth: 0 }}>
                   <ValueCell
                     rowId={r.id}
                     value={r.value}
@@ -458,7 +459,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                 {origin === 'value' ? (
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn btn-sm kv-eye"
                     style={{ width: '32px', padding: 0 }}
                     title={showPlain ? 'Ocultar valor' : 'Mostrar valor'}
                     onClick={() => toggleReveal(r.id)}
@@ -468,7 +469,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                 ) : null}
                 <button
                   type="button"
-                  className="btn btn-sm btn-danger"
+                  className="btn btn-sm btn-danger kv-del"
                   style={{ width: '32px', padding: 0 }}
                   title="Remover linha"
                   onClick={() => removeRow(r.id)}
