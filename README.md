@@ -145,6 +145,13 @@ codeway-mcp update check       # Verifica nova versão no GitHub Releases
 codeway-mcp update apply       # Baixa e substitui o executável
 ```
 
+### Reiniciar após atualizar
+A nova versão só passa a valer depois de reiniciar o processo. Na interface (**Configurações → Sistema → Atualizações**), depois de **Atualizar Agora**, o botão **Reiniciar agora** reinicia o CodewayMCP sem fechar a janela: a página reconecta e recarrega sozinha. O botão **Reiniciar servidores** continua reiniciando só as instâncias MCP. A API equivalente é `POST /api/system/self-restart`.
+
+- **Desktop / binário avulso (padrão):** uma cópia nova do executável é iniciada em segundo plano, espera as portas serem liberadas e assume no lugar do processo antigo.
+- **Docker / systemd:** o processo só encerra e o gerenciador o inicia de novo (detectado por `/.dockerenv` ou `INVOCATION_ID`). Use uma política de reinício (`restart: unless-stopped`, `Restart=always`).
+- Para forçar o modo, defina `CODEWAY_RESTART_MODE=respawn` ou `CODEWAY_RESTART_MODE=exit`.
+
 ## 🔐 Segredos em cofres (Infisical e outros)
 
 Em vez de gravar tokens no `servers.json`, use **referências** nos valores de `env`, `args`, `headers` e `url`:

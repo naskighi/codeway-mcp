@@ -23,6 +23,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/httpguard"
 	"github.com/naskighi/codeway-mcp/internal/i18n"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/selfrestart"
 	"github.com/naskighi/codeway-mcp/internal/oauth"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
 	"github.com/naskighi/codeway-mcp/internal/updater"
@@ -109,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/system/status", s.handleSystemStatus)
 	mux.HandleFunc("/api/system/runtimes", s.handleSystemRuntimes)
 	mux.HandleFunc("/api/system/restart", s.handleSystemRestart)
+	mux.HandleFunc("/api/system/self-restart", s.handleSelfRestart)
 	mux.HandleFunc("/api/system/shutdown", s.handleSystemShutdown)
 	mux.HandleFunc("/api/system/update/check", s.handleUpdateCheck)
 	mux.HandleFunc("/api/system/update/apply", s.handleUpdateApply)
@@ -274,6 +276,35 @@ func (s *Server) handleSystemRestart(w http.ResponseWriter, r *http.Request) {
 	s.sup.Shutdown()
 	s.sup.StartAlwaysOn(context.Background())
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// handleSelfRestart restarts the whole process so that an installed update takes effect.
+// Unlike /api/system/restart (which only restarts MCP server instances) this reloads the binary.
+//
+// mode "respawn": a detached copy of the executable is started (it waits for the ports to be freed),
+// then this process shuts down. mode "exit": this process only exits and its supervisor
+// (Docker, systemd) starts the new binary.
+func (s *Server) handleSelfRestart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	if s.onStop == nil {
+		writeErr(w, http.StatusNotImplemented, "RESTART_UNAVAILABLE", "this process cannot be restarted from the API")
+		return
+	}
+	mode := selfrestart.Mode()
+	if mode == selfrestart.ModeRespawn {
+		if err := selfrestart.Respawn(s.gatewayPort, s.adminPort); err != nil {
+			writeErr(w, http.StatusInternalServerError, "RESTART_FAILED", err.Error())
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mode": mode})
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		s.onStop()
+	}()
 }
 
 func (s *Server) handleSystemShutdown(w http.ResponseWriter, r *http.Request) {
