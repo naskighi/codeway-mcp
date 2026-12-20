@@ -208,6 +208,15 @@ A tela **Explorar** pesquisa servidores em registries compatíveis com a API ofi
   - Placeholders `{nome}` de argumentos, headers e URL viram `${NOME}` no Env da instância, para preencher com valor, variável ou cofre.
   - Pacotes `mcpb` e transportes não suportados aparecem desabilitados, com o motivo.
 
+### Catálogos em arquivo
+Além de registries v0.1, dá para cadastrar um **catálogo** (tipo "Catálogo" em Configurações → Registries). O formato é detectado sozinho:
+
+- **JSON ou YAML com `server.json`:** uma lista, `{ "servers": [...] }` ou a mesma forma da API v0.1. Gera as mesmas opções de instalação do registry.
+- **JSON ou YAML com `mcpServers`** (formato dos clientes MCP, aceita comentários): cada entrada vira um servidor pronto para revisar.
+- **Markdown** (listas "awesome", como `punkpeye/awesome-mcp-servers`): cada item `- [nome](link) - descrição` vira um servidor, com a seção como categoria. Comandos `npx`/`uvx`/`docker` em código inline viram opção de instalação. Sempre há a opção **Cadastro via IA**, que abre o cadastro por URL com o link do item.
+- Links do GitHub são convertidos para o arquivo bruto. Um link de repositório (`github.com/dono/repo`) lê o `README.md`.
+- O arquivo é baixado uma vez e fica em cache por 10 minutos. Busca e paginação são feitas localmente.
+
 API: `GET /api/registries/{id}/servers?search=&cursor=`, `GET /api/registries/{id}/server?name=&version=latest` e `POST /api/registries/{id}/test`.
 
 ---

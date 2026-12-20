@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 interface AddServerModalProps {
   open: boolean;
   initialMode?: 'ai' | 'json' | 'manual';
+  initialUrl?: string;
   hasAiConfigured: boolean;
   onClose: () => void;
   onCreated: (createdServerName?: string) => void;
@@ -19,6 +20,7 @@ interface AddServerModalProps {
 export const AddServerModal: React.FC<AddServerModalProps> = ({
   open,
   initialMode = 'ai',
+  initialUrl = '',
   hasAiConfigured,
   onClose,
   onCreated,
@@ -31,7 +33,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   // Mode 1: AI URL
-  const [aiUrl, setAiUrl] = useState('');
+  const [aiUrl, setAiUrl] = useState(initialUrl);
 
   // Mode 2: Paste JSON
   const [rawJson, setRawJson] = useState('');

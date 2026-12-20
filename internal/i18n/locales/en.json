@@ -400,7 +400,7 @@
   "title.explore": "Explore MCPs",
   "settings.tab_registries": "Registries",
   "registries.title": "MCP Registries",
-  "registries.desc": "Addresses of registries compatible with the official MCP Registry API (v0.1). They show up in the Explore screen to search and add servers.",
+  "registries.desc": "Registries compatible with the official MCP Registry API (v0.1) and file catalogs (JSON, YAML or GitHub Markdown lists). They show up in the Explore screen to search and add servers.",
   "registries.add": "Add registry",
   "registries.empty": "No registry configured.",
   "registries.restore_official": "Restore the official one",
@@ -448,5 +448,16 @@
   "explore.missing_required": "Fill in the required variables: {names}",
   "explore.no_registries": "No active registry",
   "explore.no_registries_desc": "Add or enable a registry in Settings → Registries.",
-  "explore.open_settings": "Open Settings"
+  "explore.open_settings": "Open Settings",
+  "registries.type": "Type",
+  "registries.type_registry": "Registry (MCP API v0.1)",
+  "registries.type_catalog": "Catalog (JSON, YAML or Markdown file / GitHub)",
+  "registries.type_registry_short": "API v0.1",
+  "registries.type_catalog_short": "Catalog",
+  "registries.catalog_url": "File URL",
+  "registries.catalog_url_hint": "A list of server.json, an mcpServers object (JSON/YAML) or a Markdown (\"awesome\") list. GitHub links are converted to the raw file; a repository reads its README.",
+  "explore.catalog_total": "{n} servers in this catalog",
+  "explore.ai_hint": "Reads the page with AI and builds the config",
+  "explore.ai_desc": "This catalog only provides the server link. AI registration reads the page (README or docs) with the AI configured in Settings → AI and builds the configuration for you to review.",
+  "explore.ai_open": "Open AI registration"
 }
