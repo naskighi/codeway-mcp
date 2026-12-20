@@ -54,6 +54,14 @@ type Server struct {
 	authMu        sync.Mutex
 	adminSessions map[string]time.Time
 	loginFails    map[string]loginFailEntry
+	lanMu         sync.Mutex
+	lanEnabled    bool
+	lanHTTP       *http.Server
+	lanIP         string
+	lanPort       int
+	lanPairToken  string
+	lanPairExp    time.Time
+	lanSessions   map[string]time.Time
 }
 
 // New creates a new Admin API Server.
@@ -68,6 +76,7 @@ func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store, 
 		onStop:        onStop,
 		adminSessions: make(map[string]time.Time),
 		loginFails:    make(map[string]loginFailEntry),
+		lanSessions:   make(map[string]time.Time),
 	}
 }
 
@@ -91,7 +100,12 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/", webui.Handler())
 	mux.HandleFunc("/api/auth/status", s.handleAuthStatus)
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("/api/auth/pair", s.handleAuthPair)
 	mux.HandleFunc("/api/auth/logout", s.handleAuthLogout)
+	mux.HandleFunc("/api/mobile-access", s.handleMobileAccessStatus)
+	mux.HandleFunc("/api/mobile-access/enable", s.handleMobileAccessEnable)
+	mux.HandleFunc("/api/mobile-access/disable", s.handleMobileAccessDisable)
+	mux.HandleFunc("/api/mobile-access/refresh-token", s.handleMobileAccessRefresh)
 	mux.HandleFunc("/api/system/status", s.handleSystemStatus)
 	mux.HandleFunc("/api/system/runtimes", s.handleSystemRuntimes)
 	mux.HandleFunc("/api/system/restart", s.handleSystemRestart)
@@ -123,7 +137,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/config/import", s.handleConfigImport)
 
 	s.authMu.Lock()
-	opts := httpguard.Options{AllowRemote: s.allowRemote, PublicOrigin: s.publicOrigin}
+	opts := httpguard.Options{
+		AllowRemote:  s.allowRemote,
+		AllowLANFunc: s.isLANEnabled,
+		PublicOrigin: s.publicOrigin,
+	}
 	s.authMu.Unlock()
 	return httpguard.LocalhostOnly(opts, s.requireAdminAuth(mux))
 }
@@ -152,6 +170,14 @@ func (s *Server) StartAt(host string, port int) error {
 
 // Stop shuts down the Admin API server.
 func (s *Server) Stop(ctx context.Context) error {
+	s.lanMu.Lock()
+	lanSrv := s.lanHTTP
+	s.lanHTTP = nil
+	s.lanEnabled = false
+	s.lanMu.Unlock()
+	if lanSrv != nil {
+		_ = lanSrv.Shutdown(ctx)
+	}
 	if s.httpSrv == nil {
 		return nil
 	}
@@ -1628,7 +1654,8 @@ func (s *Server) requireAdminAuth(next http.Handler) http.Handler {
 		s.authMu.Lock()
 		remote := s.allowRemote
 		s.authMu.Unlock()
-		if !remote {
+		lanActive := s.isLANEnabled() && !isLoopbackRequest(r)
+		if !remote && !lanActive {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -1636,6 +1663,7 @@ func (s *Server) requireAdminAuth(next http.Handler) http.Handler {
 		if !strings.HasPrefix(p, "/api/") ||
 			p == "/api/auth/status" ||
 			p == "/api/auth/login" ||
+			p == "/api/auth/pair" ||
 			p == "/api/auth/logout" ||
 			p == "/api/i18n" {
 			next.ServeHTTP(w, r)
@@ -1654,7 +1682,28 @@ func (s *Server) isAuthenticated(r *http.Request) bool {
 	remote := s.allowRemote
 	s.authMu.Unlock()
 	if !remote {
-		return true
+		if isLoopbackRequest(r) {
+			return true
+		}
+		if !s.isLANEnabled() {
+			return false
+		}
+		if c, err := r.Cookie(adminSessionCookieName); err == nil && c.Value != "" {
+			now := time.Now()
+			s.lanMu.Lock()
+			exp, ok := s.lanSessions[c.Value]
+			if ok && now.After(exp) {
+				delete(s.lanSessions, c.Value)
+				ok = false
+			} else if ok {
+				s.lanSessions[c.Value] = now.Add(adminSessionTTL)
+			}
+			s.lanMu.Unlock()
+			if ok {
+				return true
+			}
+		}
+		return false
 	}
 
 	if c, err := r.Cookie(adminSessionCookieName); err == nil && c.Value != "" {
@@ -1691,8 +1740,9 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	s.authMu.Lock()
 	remote := s.allowRemote
 	s.authMu.Unlock()
+	authRequired := remote || (s.isLANEnabled() && !isLoopbackRequest(r))
 	writeJSON(w, http.StatusOK, map[string]any{
-		"authRequired":  remote,
+		"authRequired":  authRequired,
 		"authenticated": s.isAuthenticated(r),
 	})
 }
@@ -1769,6 +1819,9 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		s.authMu.Lock()
 		delete(s.adminSessions, c.Value)
 		s.authMu.Unlock()
+		s.lanMu.Lock()
+		delete(s.lanSessions, c.Value)
+		s.lanMu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     adminSessionCookieName,

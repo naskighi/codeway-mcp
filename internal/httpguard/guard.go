@@ -16,6 +16,7 @@ const DefaultMaxBodyBytes = 4 << 20
 type Options struct {
 	MaxBodyBytes int64
 	AllowRemote  bool
+	AllowLANFunc func() bool
 	PublicOrigin string
 }
 
@@ -29,19 +30,34 @@ func LocalhostOnly(opts Options, next http.Handler) http.Handler {
 	pubOrigin := strings.TrimRight(strings.TrimSpace(opts.PublicOrigin), "/")
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		allowLAN := !opts.AllowRemote && opts.AllowLANFunc != nil && opts.AllowLANFunc()
 		if !opts.AllowRemote {
 			remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 			if err != nil {
 				remoteHost = r.RemoteAddr
 			}
-			if !isLoopbackHost(remoteHost) {
-				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
-				return
-			}
+			if allowLAN {
+				if !isLoopbackHost(remoteHost) && !isLANIPHost(remoteHost) {
+					writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Only local network connections are allowed")
+					return
+				}
+				if r.Host != "" {
+					h := extractHost(r.Host)
+					if !isLoopbackHost(h) && !isLANIPHost(h) {
+						writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Invalid Host header")
+						return
+					}
+				}
+			} else {
+				if !isLoopbackHost(remoteHost) {
+					writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Only localhost connections are allowed")
+					return
+				}
 
-			if r.Host != "" && !isLoopbackHost(extractHost(r.Host)) {
-				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Invalid Host header")
-				return
+				if r.Host != "" && !isLoopbackHost(extractHost(r.Host)) {
+					writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Invalid Host header")
+					return
+				}
 			}
 		}
 
@@ -51,9 +67,16 @@ func LocalhostOnly(opts Options, next http.Handler) http.Handler {
 				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Cross-origin requests are not allowed")
 				return
 			}
-			if !opts.AllowRemote && !isLoopbackHost(u.Hostname()) {
-				writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Cross-origin requests are not allowed")
-				return
+			if !opts.AllowRemote {
+				if allowLAN {
+					if !isLoopbackHost(u.Hostname()) && !isLANIPHost(u.Hostname()) {
+						writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Cross-origin requests are not allowed")
+						return
+					}
+				} else if !isLoopbackHost(u.Hostname()) {
+					writeJSONError(w, http.StatusForbidden, "FORBIDDEN", "Cross-origin requests are not allowed")
+					return
+				}
 			}
 			sameHost := r.Host != "" && strings.EqualFold(u.Host, r.Host)
 			samePublic := pubOrigin != "" && strings.EqualFold(strings.TrimRight(origin, "/"), pubOrigin)
@@ -93,6 +116,18 @@ func LocalhostOnly(opts Options, next http.Handler) http.Handler {
 func isLoopbackHost(host string) bool {
 	h := strings.ToLower(strings.Trim(host, "[]"))
 	return h == "127.0.0.1" || h == "::1" || h == "localhost"
+}
+
+func isLANIPHost(host string) bool {
+	h := strings.Trim(host, "[]")
+	if i := strings.IndexByte(h, '%'); i >= 0 {
+		h = h[:i]
+	}
+	ip := net.ParseIP(h)
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
 }
 
 func extractHost(hostPort string) string {

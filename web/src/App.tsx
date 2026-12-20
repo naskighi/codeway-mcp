@@ -10,6 +10,7 @@ import {
   Search,
   Server,
   Settings,
+  Smartphone,
   Terminal,
   Users,
 } from 'lucide-react';
@@ -23,8 +24,9 @@ import { ProfilesView } from './views/ProfilesView';
 import { PlaygroundView } from './views/PlaygroundView';
 import { LogsView } from './views/LogsView';
 import { SettingsView } from './views/SettingsView';
+import { MobileAccessView } from './views/MobileAccessView';
 
-type Route = 'dashboard' | 'servers' | 'profiles' | 'playground' | 'logs' | 'settings';
+type Route = 'dashboard' | 'servers' | 'profiles' | 'playground' | 'logs' | 'mobile' | 'settings';
 
 const TITLE_KEYS: Record<Route, string> = {
   dashboard: 'title.dashboard',
@@ -32,6 +34,7 @@ const TITLE_KEYS: Record<Route, string> = {
   profiles: 'title.profiles',
   playground: 'title.playground',
   logs: 'title.logs',
+  mobile: 'title.mobile',
   settings: 'title.settings',
 };
 
@@ -41,6 +44,7 @@ const NAV: Array<{ id: Route; key: string; icon: React.ReactNode }> = [
   { id: 'profiles', key: 'nav.profiles', icon: <Users size={17} /> },
   { id: 'playground', key: 'nav.playground', icon: <Terminal size={17} /> },
   { id: 'logs', key: 'nav.logs', icon: <FileText size={17} /> },
+  { id: 'mobile', key: 'nav.mobile', icon: <Smartphone size={17} /> },
 ];
 
 export default function App() {
@@ -112,17 +116,32 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    api
-      .getAuthStatus()
-      .then((st) => {
+    const initAuth = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const pairToken = params.get('pair');
+        if (pairToken) {
+          params.delete('pair');
+          const qs = params.toString();
+          const cleanUrl = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
+          window.history.replaceState({}, '', cleanUrl);
+          try {
+            await api.pair(pairToken);
+          } catch (err) {
+            setLoginError(err instanceof Error ? err.message : 'Código de pareamento inválido');
+          }
+        }
+        const st = await api.getAuthStatus();
         setAuthRequired(st.authRequired);
         setAuthenticated(st.authenticated);
-      })
-      .catch(() => {
+      } catch {
         setAuthRequired(false);
         setAuthenticated(true);
-      })
-      .finally(() => setAuthChecked(true));
+      } finally {
+        setAuthChecked(true);
+      }
+    };
+    initAuth();
   }, []);
 
   useEffect(() => {
@@ -378,6 +397,7 @@ export default function App() {
           {route === 'logs' && (
             <LogsView logs={logs} sessions={sessions} profiles={profiles} servers={servers} paused={ssePaused} onTogglePause={() => setSsePaused(!ssePaused)} />
           )}
+          {route === 'mobile' && <MobileAccessView onToast={toast} />}
           {route === 'settings' && <SettingsView settings={settings} runtimes={runtimes} onRefreshAll={refreshAll} onToast={toast} />}
         </main>
       </div>

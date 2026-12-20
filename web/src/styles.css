@@ -447,3 +447,24 @@ table.data-table tr.clickable:hover td { background: var(--bg-subtle); cursor: p
   .dash-grid, .split-2, .split-pg { grid-template-columns: 1fr; }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+@media (max-width: 768px) {
+  .app-shell { flex-direction: column; }
+  .sidebar, .sidebar.collapsed {
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 4px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar .brand { width: 100%; margin-bottom: 4px; }
+  .sidebar .nav-section-label, .sidebar .collapse-btn { display: none; }
+  .sidebar .nav-btn, .sidebar .theme-row { width: auto; padding: 7px 10px; font-size: 12px; }
+  .topbar { padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+  .search-wrap { width: 100%; order: 3; }
+  .content-scroll { padding: 14px; }
+  .kpi-grid { grid-template-columns: 1fr; }
+}

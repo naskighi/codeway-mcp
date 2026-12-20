@@ -177,3 +177,53 @@ func TestLocalhostOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestAllowLAN(t *testing.T) {
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	lanEnabled := true
+	h := LocalhostOnly(Options{
+		AllowLANFunc: func() bool { return lanEnabled },
+	}, okHandler)
+
+	cases := []struct {
+		name       string
+		remoteAddr string
+		host       string
+		origin     string
+		wantStatus int
+	}{
+		{"allows private IPv4 LAN", "192.168.1.50:54321", "192.168.1.10:3848", "http://192.168.1.10:3848", http.StatusOK},
+		{"allows 10.x LAN", "10.0.0.5:12345", "10.0.0.2:3848", "", http.StatusOK},
+		{"blocks public IP", "8.8.8.8:12345", "192.168.1.10:3848", "", http.StatusForbidden},
+		{"blocks DNS rebinding Host", "192.168.1.50:12345", "evil.com:3848", "", http.StatusForbidden},
+		{"blocks mismatched Origin", "192.168.1.50:12345", "192.168.1.10:3848", "http://192.168.1.99:3848", http.StatusForbidden},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://"+tc.host+"/test", nil)
+			req.RemoteAddr = tc.remoteAddr
+			req.Host = tc.host
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
+			}
+		})
+	}
+
+	lanEnabled = false
+	req := httptest.NewRequest(http.MethodGet, "http://192.168.1.10:3848/test", nil)
+	req.RemoteAddr = "192.168.1.50:54321"
+	req.Host = "192.168.1.10:3848"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when LAN disabled, got %d", rec.Code)
+	}
+}

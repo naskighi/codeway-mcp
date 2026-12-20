@@ -4,6 +4,7 @@ import type {
   ExecResult,
   InstanceConfig,
   LogEntry,
+  MobileAccessStatus,
   Profile,
   RuntimeDiagnostic,
   SearchResult,
@@ -49,7 +50,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ password }),
     }),
+  pair: (token: string) =>
+    request<{ ok: boolean }>('/api/auth/pair', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
+  getMobileAccess: () => request<MobileAccessStatus>('/api/mobile-access'),
+  enableMobileAccess: (ip?: string) =>
+    request<MobileAccessStatus>('/api/mobile-access/enable', {
+      method: 'POST',
+      body: JSON.stringify(ip ? { ip } : {}),
+    }),
+  disableMobileAccess: () =>
+    request<MobileAccessStatus>('/api/mobile-access/disable', { method: 'POST' }),
+  refreshMobileAccessToken: () =>
+    request<MobileAccessStatus>('/api/mobile-access/refresh-token', { method: 'POST' }),
 
   getSystemStatus: () => request<SystemStatus>('/api/system/status'),
   getRuntimes: () => request<RuntimeDiagnostic[]>('/api/system/runtimes'),

@@ -245,3 +245,16 @@ export interface ActivityMetrics {
   buckets: ActivityBucket[];
   tokenSavings?: TokenSavings;
 }
+
+export interface MobileAccessStatus {
+  enabled: boolean;
+  allowRemote: boolean;
+  ip: string;
+  port: number;
+  baseUrl: string;
+  url: string;
+  pairToken?: string;
+  pairExpiresAt?: string;
+  activeSessions: number;
+  availableIps: string[];
+}
