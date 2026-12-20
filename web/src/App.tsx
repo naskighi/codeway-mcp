@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  Compass,
   FileText,
   LayoutGrid,
   Moon,
@@ -25,8 +26,9 @@ import { PlaygroundView } from './views/PlaygroundView';
 import { LogsView } from './views/LogsView';
 import { SettingsView } from './views/SettingsView';
 import { MobileAccessView } from './views/MobileAccessView';
+import { ExploreView } from './views/ExploreView';
 
-type Route = 'dashboard' | 'servers' | 'profiles' | 'playground' | 'logs' | 'mobile' | 'settings';
+type Route = 'dashboard' | 'servers' | 'explore' | 'profiles' | 'playground' | 'logs' | 'mobile' | 'settings';
 
 const TITLE_KEYS: Record<Route, string> = {
   dashboard: 'title.dashboard',
@@ -36,11 +38,13 @@ const TITLE_KEYS: Record<Route, string> = {
   logs: 'title.logs',
   mobile: 'title.mobile',
   settings: 'title.settings',
+  explore: 'title.explore',
 };
 
 const NAV: Array<{ id: Route; key: string; icon: React.ReactNode }> = [
   { id: 'dashboard', key: 'nav.dashboard', icon: <LayoutGrid size={17} /> },
   { id: 'servers', key: 'nav.servers', icon: <Server size={17} /> },
+  { id: 'explore', key: 'nav.explore', icon: <Compass size={17} /> },
   { id: 'profiles', key: 'nav.profiles', icon: <Users size={17} /> },
   { id: 'playground', key: 'nav.playground', icon: <Terminal size={17} /> },
   { id: 'logs', key: 'nav.logs', icon: <FileText size={17} /> },
@@ -388,6 +392,21 @@ export default function App() {
               onRefreshAll={refreshAll}
               onOpenAddServer={() => setAddOpen(true)}
               onToast={toast}
+            />
+          )}
+          {route === 'explore' && (
+            <ExploreView
+              settings={settings}
+              servers={servers}
+              runtimes={runtimes}
+              onOpenSettings={() => navigate('settings')}
+              onToast={toast}
+              onAdded={async (name) => {
+                await refreshAll();
+                setSelServer(name);
+                setSelInstance('default');
+                navigate('servers');
+              }}
             />
           )}
           {route === 'profiles' && (

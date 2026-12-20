@@ -4,6 +4,7 @@ import type { AppSettings, RuntimeDiagnostic } from '../types';
 import { api } from '../api';
 import { EN_TEMPLATE, useI18n } from '../i18n';
 import { SecretProvidersCard } from '../components/SecretProvidersCard';
+import { RegistriesCard } from '../components/RegistriesCard';
 
 interface SettingsViewProps {
   settings: AppSettings | null;
@@ -42,7 +43,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
   const [pendingEncryptedBackup, setPendingEncryptedBackup] = useState<unknown | null>(null);
   const [importPassword, setImportPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState<'general' | 'security' | 'ai' | 'system'>('general');
+  const [tab, setTab] = useState<'general' | 'security' | 'ai' | 'registries' | 'system'>('general');
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
@@ -162,6 +163,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
     await onRefreshAll();
   };
 
+  // Persists the draft with a new registry list. Throws on failure.
+  const saveRegistries = async (next: NonNullable<AppSettings['registries']>) => {
+    const payload: AppSettings = {
+      ...draft,
+      registries: next,
+      ai: { ...draft.ai, apiKey: apiKeyInput.trim() || MASK },
+    };
+    await api.saveSettings(payload);
+    setDraft({ ...draft, registries: next });
+    await onRefreshAll();
+  };
+
   const exportBackup = async () => {
     try {
       if (exportIncludeSecrets && !exportPassword.trim()) {
@@ -273,6 +286,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
           ['general', 'settings.tab_general'],
           ['security', 'settings.tab_security'],
           ['ai', 'settings.tab_ai'],
+          ['registries', 'settings.tab_registries'],
           ['system', 'settings.tab_system'],
         ] as const).map(([id, key]) => (
           <button key={id} type="button" className={`tab-btn ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>
@@ -400,6 +414,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? t('settings.saving') : t('settings.save')}</button>
       </div>
         </>
+      )}
+      {tab === 'registries' && (
+        <RegistriesCard registries={draft.registries || []} onSave={saveRegistries} onToast={onToast} />
       )}
       {tab === 'system' && (
         <>

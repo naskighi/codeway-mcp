@@ -195,6 +195,23 @@ API: `POST /api/secret-providers/{nome}/test` (testa a conexão) e `GET /api/sec
 
 ---
 
+## 🧭 Explorar MCPs (Registries)
+
+A tela **Explorar** pesquisa servidores em registries compatíveis com a API oficial do [MCP Registry](https://registry.modelcontextprotocol.io) (v0.1) e os adiciona ao CodewayMCP.
+
+- **Registries:** em **Configurações → Registries**. O oficial já vem cadastrado. Dá para adicionar registries próprios ou privados (com headers, que aceitam valor, `${VAR}` ou cofre), ativar, desativar e testar.
+- **Busca:** lista só a versão mais recente de cada servidor, com filtro por tipo (remoto, npm, PyPI, Docker) e paginação.
+- **Instalação:** cada servidor mostra as formas de execução publicadas, e o comando completo fica visível para revisão antes de adicionar.
+  - Remoto (`streamable-http`/`sse`) → servidor HTTP, com os headers declarados.
+  - npm → `npx -y pacote@latest` · PyPI → `uvx pacote@latest` (sempre a versão mais recente).
+  - Docker → `docker run -i --rm ... imagem:tag` (usa a tag publicada no registry, porque muitas imagens não publicam `:latest`).
+  - Placeholders `{nome}` de argumentos, headers e URL viram `${NOME}` no Env da instância, para preencher com valor, variável ou cofre.
+  - Pacotes `mcpb` e transportes não suportados aparecem desabilitados, com o motivo.
+
+API: `GET /api/registries/{id}/servers?search=&cursor=`, `GET /api/registries/{id}/server?name=&version=latest` e `POST /api/registries/{id}/test`.
+
+---
+
 ## 🏷️ Release
 
 O workflow `.github/workflows/release.yml` publica uma versão sempre que uma tag `vX.Y.Z` é enviada:

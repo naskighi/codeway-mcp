@@ -79,3 +79,25 @@ func ValidateSecretProviders(m map[string]SecretProviderConfig) error {
 	}
 	return nil
 }
+
+// ValidateRegistries checks registry ids, names and base URLs.
+func ValidateRegistries(list []RegistryConfig) error {
+	seen := make(map[string]bool, len(list))
+	for _, r := range list {
+		if err := ValidateSlug(r.ID); err != nil {
+			return fmt.Errorf("registry: %w", err)
+		}
+		if seen[r.ID] {
+			return fmt.Errorf("registry %q: duplicated id", r.ID)
+		}
+		seen[r.ID] = true
+		if strings.TrimSpace(r.Name) == "" {
+			return fmt.Errorf("registry %q: name is required", r.ID)
+		}
+		u, err := url.Parse(strings.TrimSpace(r.BaseURL))
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("registry %q: baseUrl must be an http(s) URL", r.ID)
+		}
+	}
+	return nil
+}

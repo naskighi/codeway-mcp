@@ -1,5 +1,7 @@
 import type {
   AppSettings,
+  RegistryDetail,
+  RegistryPage,
   CatalogResponse,
   ExecResult,
   InstanceConfig,
@@ -203,6 +205,18 @@ export const api = {
   getSettings: () => request<AppSettings>('/api/settings'),
   saveSettings: (cfg: AppSettings) =>
     request<AppSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(cfg) }),
+  listRegistryServers: (id: string, search: string, cursor?: string, limit = 30) =>
+    request<RegistryPage>(
+      `/api/registries/${encodeURIComponent(id)}/servers?limit=${limit}&search=${encodeURIComponent(search)}${
+        cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+      }`,
+    ),
+  getRegistryServer: (id: string, name: string, version = 'latest') =>
+    request<RegistryDetail>(
+      `/api/registries/${encodeURIComponent(id)}/server?name=${encodeURIComponent(name)}&version=${encodeURIComponent(version)}`,
+    ),
+  testRegistry: (id: string) =>
+    request<{ ok: boolean; error?: string }>(`/api/registries/${encodeURIComponent(id)}/test`, { method: 'POST', body: '{}' }),
   testSecretProvider: (name: string) =>
     request<{ ok: boolean; error?: string }>(`/api/secret-providers/${encodeURIComponent(name)}/test`, {
       method: 'POST',
