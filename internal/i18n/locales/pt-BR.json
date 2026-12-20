@@ -79,6 +79,9 @@
   "dash.health_runtimes": "Saúde & Runtimes",
   "dash.runtime_available": "Disponível",
   "dash.runtime_missing": "Ausente",
+  "dash.runtime_via_path": "Via caminho completo",
+  "dash.runtime_show_all": "Ver todos ({n})",
+  "dash.runtime_show_less": "Mostrar menos",
   "dash.oneshot_card_desc": "Pesquise assinaturas TypeScript enxutas (search_tools) e orquestre múltiplas instâncias em uma única execução (execute).",
   "dash.open_playground": "Abrir Playground",
 
