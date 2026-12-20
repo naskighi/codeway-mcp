@@ -12,6 +12,9 @@ import type {
 } from '../types';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import { groupRuntimes } from '../utils/runtimes';
+
+const RUNTIME_PREVIEW = 4;
 
 interface DashboardViewProps {
   servers: ServerConfig[];
@@ -45,6 +48,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { t } = useI18n();
   const [bottomMode, setBottomMode] = useState<'bars' | 'table'>('bars');
   const [range, setRange] = useState<ActivityRange>('day');
+  const [showAllRuntimes, setShowAllRuntimes] = useState(false);
+  const runtimeRows = useMemo(() => groupRuntimes(runtimes), [runtimes]);
+  const visibleRuntimes = showAllRuntimes ? runtimeRows : runtimeRows.slice(0, RUNTIME_PREVIEW);
   const [metrics, setMetrics] = useState<ActivityMetrics | null>(null);
   const [hoverTip, setHoverTip] = useState<{ xPct: number; yPct: number; text: string } | null>(
     null,
@@ -525,25 +531,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {t('dash.health_runtimes')}
           </strong>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '13px', fontSize: '12px' }}>
-            {runtimes.slice(0, 4).map((rt) => (
-              <div key={rt.command}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="mono">{rt.command}</span>
-                  <strong style={{ color: rt.available ? 'var(--green)' : 'var(--amber)' }}>
-                    {rt.available ? t('dash.runtime_available') : t('dash.runtime_missing')}
+            {visibleRuntimes.map((rt) => (
+              <div key={rt.key} title={rt.tooltip}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                  <span className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{rt.label}</span>
+                  <strong style={{ color: rt.status === 'missing' ? 'var(--amber)' : 'var(--green)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {rt.status === 'ok' && t('dash.runtime_available')}
+                    {rt.status === 'via_path' && t('dash.runtime_via_path')}
+                    {rt.status === 'missing' && t('dash.runtime_missing')}
                   </strong>
                 </div>
                 <div className="prog-track">
                   <div
                     className="prog-fill"
                     style={{
-                      width: rt.available ? '100%' : '35%',
-                      background: rt.available ? 'var(--green)' : 'var(--amber)',
+                      width: rt.status === 'missing' ? '35%' : '100%',
+                      background: rt.status === 'missing' ? 'var(--amber)' : 'var(--green)',
                     }}
                   />
                 </div>
               </div>
             ))}
+            {runtimeRows.length > RUNTIME_PREVIEW && (
+              <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setShowAllRuntimes(!showAllRuntimes)}>
+                {showAllRuntimes ? t('dash.runtime_show_less') : t('dash.runtime_show_all', { n: runtimeRows.length })}
+              </button>
+            )}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Limite Sandbox</span>
