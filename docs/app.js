@@ -14,6 +14,7 @@ const I18N = {
       profiles: "Instâncias & Perfis",
       lifecycle: "Lazy Start",
       aiRegister: "Cadastro IA",
+      secrets: "Cofres",
       features: "Recursos",
       download: "Download",
       cta: "Baixar"
@@ -108,6 +109,27 @@ const I18N = {
       s3Title: "Revise e ative em qualquer perfil",
       s3Desc:
         "Preencha apenas suas credenciais e pronto — ou rode <code>codeway-mcp server add-url &lt;url&gt;</code> no terminal."
+    },
+    secrets: {
+      eyebrow: "Novo · Segredos & Cofres",
+      title: "Tokens fora do arquivo de configuração",
+      subtitle:
+        "Use o Infisical (embutido) ou qualquer cofre com linha de comando. O CodewayMCP guarda só a referência, nunca o valor.",
+      howTitle: "Do cofre ao servidor, sem copiar segredo",
+      howDesc:
+        "Configure em Configurações → Segurança & Cofres e escolha a origem de cada variável direto no editor de Env e Headers.",
+      s1Title: "Cadastre um provedor",
+      s1Desc:
+        "Infisical já vem embutido. Para 1Password, Bitwarden, Vault e outros, use o provedor <code>exec</code>, que roda o seu comando sem shell.",
+      s2Title: "Referencie nos campos do servidor",
+      s2Desc:
+        "Em <code>env</code>, <code>args</code>, <code>headers</code> e <code>url</code>, use <code>${infisical:/pasta/CHAVE}</code>. Variáveis <code>${VAR}</code> continuam funcionando como antes.",
+      s3Title: "Valor só em memória",
+      s3Desc:
+        "O segredo é buscado ao iniciar a instância e fica em cache de memória. Se a referência não resolver, a instância não sobe com valor vazio: o erro aparece no status.",
+      codeTitle: "Exemplo de configuração",
+      codeDesc:
+        "Credenciais do provedor aceitam valor ou <code>${VAR}</code>, nunca outra referência a cofre."
     },
     pillars: {
       eyebrow: "Arquitetura & Novos Recursos",
@@ -282,6 +304,7 @@ docker exec <container> codeway-mcp profile token default`
       profiles: "Instances & Profiles",
       lifecycle: "Lazy Start",
       aiRegister: "AI Setup",
+      secrets: "Vaults",
       features: "Features",
       download: "Download",
       cta: "Download"
@@ -376,6 +399,27 @@ docker exec <container> codeway-mcp profile token default`
       s3Title: "Review and enable in any profile",
       s3Desc:
         "Fill in only your credentials and go — or run <code>codeway-mcp server add-url &lt;url&gt;</code> in your terminal."
+    },
+    secrets: {
+      eyebrow: "New · Secrets & Vaults",
+      title: "Keep tokens out of the config file",
+      subtitle:
+        "Use Infisical (built in) or any vault with a command-line tool. CodewayMCP stores only the reference, never the value.",
+      howTitle: "From the vault to the server, without copying secrets",
+      howDesc:
+        "Set it up in Settings → Security & Vaults and pick the source of each variable right in the Env and Headers editor.",
+      s1Title: "Add a provider",
+      s1Desc:
+        "Infisical is built in. For 1Password, Bitwarden, Vault and others, use the <code>exec</code> provider, which runs your command without a shell.",
+      s2Title: "Reference it in server fields",
+      s2Desc:
+        "In <code>env</code>, <code>args</code>, <code>headers</code> and <code>url</code>, use <code>${infisical:/folder/KEY}</code>. <code>${VAR}</code> variables keep working as before.",
+      s3Title: "Value kept in memory only",
+      s3Desc:
+        "The secret is fetched when the instance starts and cached in memory. If a reference cannot be resolved, the instance does not start with an empty value: the error shows in its status.",
+      codeTitle: "Configuration example",
+      codeDesc:
+        "Provider credentials accept a value or <code>${VAR}</code>, never another vault reference."
     },
     pillars: {
       eyebrow: "Architecture & New Features",
