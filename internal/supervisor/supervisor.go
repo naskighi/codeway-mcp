@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/naskighi/codeway-mcp/internal/config"
@@ -46,8 +47,9 @@ type managedInstance struct {
 	startedAt           *time.Time
 	lastUsedAt          *time.Time
 	consecutiveFailures int
+	inFlight            atomic.Int32
 	stopping            bool
-	startMu             sync.Mutex // serializes ensureStarted without blocking GetStatuses
+	startMu             sync.Mutex // serializes ensureStarted and stopManagedWithState without blocking GetStatuses
 	oauthMu             sync.Mutex // serializes OAuth token refresh for this instance
 	mu                  sync.Mutex // protects status, cfg, client, cmd, catalog fields
 }
@@ -237,9 +239,13 @@ func (s *Supervisor) sweepIdleInstances() {
 	s.mu.RUnlock()
 
 	for _, mi := range list {
+		if mi.inFlight.Load() > 0 {
+			continue
+		}
 		mi.mu.Lock()
 		shouldHibernate := mi.status.State == domain.StateOnline &&
 			mi.cfg.Lifecycle == domain.LifecycleLazy &&
+			mi.inFlight.Load() == 0 &&
 			mi.lastUsedAt != nil &&
 			time.Since(*mi.lastUsedAt) >= time.Duration(mi.cfg.IdleTimeoutSec)*time.Second
 		srvName, instName := mi.cfg.ServerName, mi.cfg.InstanceName
@@ -324,6 +330,8 @@ func withClientRetry[T any](s *Supervisor, ctx context.Context, serverName, inst
 	if !ok {
 		return zero, fmt.Errorf("instance %s/%s not found", serverName, instanceName)
 	}
+	mi.inFlight.Add(1)
+	defer mi.inFlight.Add(-1)
 
 	for attempt := 0; attempt < 2; attempt++ {
 		if err := s.ensureStarted(ctx, mi); err != nil {
@@ -399,6 +407,8 @@ func (s *Supervisor) RefreshCatalog(ctx context.Context, serverName, instanceNam
 	if !ok {
 		return nil, fmt.Errorf("instance %s/%s not found", serverName, instanceName)
 	}
+	mi.inFlight.Add(1)
+	defer mi.inFlight.Add(-1)
 	if err := s.ensureStarted(ctx, mi); err != nil {
 		return nil, err
 	}
@@ -614,7 +624,11 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		if vErr != nil {
 			return s.failStart(mi, vErr)
 		}
-		cmd, err := prepareCommand(cfg.Command, expandedArgs)
+		pathEnv := augmentedPath(os.Getenv("PATH"))
+		if customPath, hasCustom := resolvedEnv["PATH"]; hasCustom && customPath != "" {
+			pathEnv = augmentedPath(customPath)
+		}
+		cmd, err := prepareCommand(cfg.Command, expandedArgs, pathEnv)
 		if err != nil {
 			mi.mu.Lock()
 			mi.status.State = domain.StateOffline
@@ -623,8 +637,15 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			return err
 		}
 		env := os.Environ()
+		hasPathOverride := false
 		for k, v := range resolvedEnv {
+			if strings.EqualFold(k, "PATH") {
+				hasPathOverride = true
+			}
 			env = append(env, fmt.Sprintf("%s=%s", k, v))
+		}
+		if !hasPathOverride && pathEnv != "" {
+			env = append(env, "PATH="+pathEnv)
 		}
 		cmd.Env = env
 
@@ -657,7 +678,7 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			mi.mu.Lock()
 			mi.status.State = domain.StateOffline
 			mi.status.LastError = err.Error()
-			if _, lookErr := exec.LookPath(cfg.Command); lookErr != nil {
+			if _, lookErr := lookPathWithEnv(cfg.Command, pathEnv); lookErr != nil {
 				mi.status.MissingRuntime = runtimeHint(cfg.Command)
 			}
 			mi.mu.Unlock()
@@ -734,13 +755,21 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 	var srvName, srvVer, srvDesc string
 	var hsErr error
 	for attempt := 0; attempt < 3; attempt++ {
+		if ctx.Err() != nil {
+			hsErr = ctx.Err()
+			break
+		}
 		hsCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		srvName, srvVer, srvDesc, hsErr = client.Initialize(hsCtx)
 		cancel()
 		if hsErr == nil {
 			break
 		}
-		time.Sleep(time.Duration(attempt+1) * 400 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			hsErr = ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * 400 * time.Millisecond):
+		}
 	}
 	if hsErr != nil {
 		_ = client.Close()
@@ -855,6 +884,8 @@ func (s *Supervisor) stopManaged(mi *managedInstance) {
 }
 
 func (s *Supervisor) stopManagedWithState(mi *managedInstance, finalState domain.InstanceState) {
+	mi.startMu.Lock()
+	defer mi.startMu.Unlock()
 	mi.mu.Lock()
 	mi.stopping = true
 	if mi.client != nil {

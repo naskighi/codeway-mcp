@@ -24,6 +24,9 @@ func Handler() http.Handler {
 	fileSrv := http.FileServer(http.FS(sub))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
 		clean := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if clean == "" || clean == "." {
 			serveIndex(w, sub)

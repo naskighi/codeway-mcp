@@ -298,7 +298,11 @@ func (s *Server) handleMobileAccessEnable(w http.ResponseWriter, r *http.Request
 		actualPort = tcpAddr.Port
 	}
 
-	srv := &http.Server{Handler: s.Handler()}
+	srv := &http.Server{
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	go func() {
 		_ = srv.Serve(ln)
 	}()

@@ -90,7 +90,10 @@ func ExecuteSelfAdmin(
 		if v, ok := args["server"].(string); ok {
 			f.Server = v
 		}
-		if v, ok := args["profile"].(string); ok {
+		if callerProfile.SelfManagement == domain.SelfMgmtReadOnly {
+			// Read-only profiles can only inspect their own audit trail.
+			f.Profile = callerProfile.Name
+		} else if v, ok := args["profile"].(string); ok {
 			f.Profile = v
 		}
 		if v, ok := args["limit"].(float64); ok && v > 0 {

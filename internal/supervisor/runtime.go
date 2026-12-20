@@ -2,7 +2,7 @@ package supervisor
 
 import (
 	"fmt"
-	"os/exec"
+	"os"
 	"sort"
 
 	"github.com/naskighi/codeway-mcp/internal/domain"
@@ -42,13 +42,14 @@ func CheckRuntimes(servers []domain.ServerConfig) []RuntimeDiagnostic {
 	}
 	sort.Strings(keys)
 
+	pathEnv := augmentedPath(os.Getenv("PATH"))
 	out := make([]RuntimeDiagnostic, 0, len(keys))
 	for _, cmd := range keys {
 		usedBy := byCmd[cmd]
 		if usedBy == nil {
 			usedBy = []string{}
 		}
-		path, err := exec.LookPath(cmd)
+		path, err := lookPathWithEnv(cmd, pathEnv)
 		diag := RuntimeDiagnostic{
 			Command:   cmd,
 			Available: err == nil,

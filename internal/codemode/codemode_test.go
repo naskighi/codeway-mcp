@@ -546,3 +546,57 @@ func TestSandbox_PostAwaitInterruptAbortsImmediately(t *testing.T) {
 		t.Fatalf("expected immediate memory limit exceeded after await, got: %v", err)
 	}
 }
+
+func TestSandbox_DynamicProxyUncachedToolAndReadOnlyLogIsolation(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	// Seed logs for two different profiles
+	logs.Record(logstore.LogEntry{Type: "code_exec", Profile: "admin-prof", Tool: "execute", RequestPayload: `{"apiKey":"super-secret"}`})
+	logs.Record(logstore.LogEntry{Type: "code_exec", Profile: "ro-prof", Tool: "execute", RequestPayload: "safe-query"})
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{Name: "uncached-srv", Command: "nonexistent-binary-xyz"},
+	})
+	sup.SyncFromConfig()
+
+	sb := NewSandbox(store, sup, logs)
+	roProf := domain.Profile{
+		Name:           "ro-prof",
+		SelfManagement: domain.SelfMgmtReadOnly,
+		Access:         map[string]domain.ProfileServerAccess{"uncached-srv": {Enabled: true}},
+	}
+
+	// 1. Dynamic proxy must dispatch uncached_srv.any_tool() to supervisor (not TypeError: not a function)
+	_, err = sb.Execute(context.Background(), roProf, ExecRequest{
+		Code: `return await uncached_srv.some_uncached_tool({ x: 1 });`,
+	})
+	if err == nil || strings.Contains(err.Error(), "not a function") || strings.Contains(err.Error(), "no member") {
+		t.Fatalf("expected dynamic dispatch to reach supervisor, got: %v", err)
+	}
+
+	// 2. Read-only profile calling query_logs({ profile: "admin-prof" }) must only see its own logs
+	out, err := ExecuteSelfAdmin(context.Background(), store, sup, logs, roProf, "query_logs", map[string]any{"profile": "admin-prof"})
+	if err != nil {
+		t.Fatalf("query_logs failed: %v", err)
+	}
+	entries := out.([]domain.LogEntry)
+	for _, e := range entries {
+		if e.Profile != "ro-prof" {
+			t.Fatalf("expected read-only profile log isolation, leaked entry from %q", e.Profile)
+		}
+	}
+}
