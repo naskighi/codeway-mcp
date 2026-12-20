@@ -400,7 +400,7 @@
   "title.explore": "Explorar MCPs",
   "settings.tab_registries": "Registries",
   "registries.title": "Registries MCP",
-  "registries.desc": "Endereços de registries compatíveis com a API oficial do MCP Registry (v0.1). Eles aparecem na tela Explorar para pesquisar e adicionar servidores.",
+  "registries.desc": "Registries compatíveis com a API oficial do MCP Registry (v0.1) e catálogos em arquivo (JSON, YAML ou listas Markdown do GitHub). Eles aparecem na tela Explorar para pesquisar e adicionar servidores.",
   "registries.add": "Adicionar registry",
   "registries.empty": "Nenhum registry configurado.",
   "registries.restore_official": "Restaurar o oficial",
@@ -448,5 +448,16 @@
   "explore.missing_required": "Preencha as variáveis obrigatórias: {names}",
   "explore.no_registries": "Nenhum registry ativo",
   "explore.no_registries_desc": "Cadastre ou ative um registry em Configurações → Registries.",
-  "explore.open_settings": "Abrir Configurações"
+  "explore.open_settings": "Abrir Configurações",
+  "registries.type": "Tipo",
+  "registries.type_registry": "Registry (API MCP v0.1)",
+  "registries.type_catalog": "Catálogo (arquivo JSON, YAML ou Markdown / GitHub)",
+  "registries.type_registry_short": "API v0.1",
+  "registries.type_catalog_short": "Catálogo",
+  "registries.catalog_url": "URL do arquivo",
+  "registries.catalog_url_hint": "Lista de server.json, objeto mcpServers (JSON/YAML) ou lista Markdown (\"awesome\"). Links do GitHub são convertidos para o arquivo bruto; um repositório lê o README.",
+  "explore.catalog_total": "{n} servidores neste catálogo",
+  "explore.ai_hint": "Lê a página com a IA e monta a configuração",
+  "explore.ai_desc": "Este catálogo só traz o link do servidor. O cadastro via IA lê a página (README ou documentação) com a IA configurada em Configurações → IA e monta a configuração para você revisar.",
+  "explore.ai_open": "Abrir cadastro via IA"
 }

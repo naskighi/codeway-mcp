@@ -76,6 +76,7 @@ export default function App() {
   const [selProfile, setSelProfile] = useState('');
 
   const [addOpen, setAddOpen] = useState(false);
+  const [addUrl, setAddUrl] = useState('');
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -400,6 +401,7 @@ export default function App() {
               servers={servers}
               runtimes={runtimes}
               onOpenSettings={() => navigate('settings')}
+              onOpenAiImport={(url) => { setAddUrl(url); setAddOpen(true); }}
               onToast={toast}
               onAdded={async (name) => {
                 await refreshAll();
@@ -447,10 +449,11 @@ export default function App() {
       )}
 
       <AddServerModal
-        key={addOpen ? 'open' : 'closed'}
+        key={addOpen ? `open-${addUrl}` : 'closed'}
         open={addOpen}
+        initialUrl={addUrl}
         hasAiConfigured={hasAi}
-        onClose={() => setAddOpen(false)}
+        onClose={() => { setAddOpen(false); setAddUrl(''); }}
         onCreated={async (name) => {
           await refreshAll();
           if (name) { setSelServer(name); setSelInstance('default'); }
