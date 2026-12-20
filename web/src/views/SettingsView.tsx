@@ -23,6 +23,13 @@ interface UpdateInfo {
 
 const MASK = '••••••••';
 
+const fmtVersion = (v?: string) => {
+  if (!v) return '—';
+  const t = v.trim();
+  if (t.toLowerCase() === 'dev' || t.startsWith('v')) return t;
+  return `v${t}`;
+};
+
 export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, onRefreshAll, onToast }) => {
   const { lang, available, localesDir, setLang, refreshLocales, t } = useI18n();
   const [draft, setDraft] = useState<AppSettings | null>(settings);
@@ -270,14 +277,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
 
       {/* Update Section */}
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
           <strong style={{ fontSize: '15px', display: 'flex', alignItems: 'center', gap: '7px' }}>
             <ArrowUpCircle size={15} color="var(--accent)" /> Atualizações
           </strong>
           {updateInfo && (
-            <span className={`badge ${updateInfo.updateAvailable ? 'badge-amber' : 'badge-green'}`}>
-              {updateInfo.updateAvailable ? `v${updateInfo.latestVersion} disponível` : `v${updateInfo.currentVersion} (atual)`}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span className="mono" style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Atual: <strong style={{ color: 'var(--text-primary)' }}>{fmtVersion(updateInfo.currentVersion)}</strong>
+              </span>
+              <span className={`badge ${updateInfo.updateAvailable ? 'badge-amber' : 'badge-green'}`}>
+                {updateInfo.updateAvailable ? `${fmtVersion(updateInfo.latestVersion)} disponível` : 'Atualizado'}
+              </span>
+            </div>
           )}
         </div>
 
@@ -290,7 +302,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
             {updateInfo.updateAvailable ? (
               <>
                 <p style={{ fontSize: '13px', margin: '0 0 12px' }}>
-                  Nova versão <strong>v{updateInfo.latestVersion}</strong> disponível!
+                  Nova versão <strong>{fmtVersion(updateInfo.latestVersion)}</strong> disponível!
+                  <span style={{ color: 'var(--text-secondary)' }}> (instalada: <span className="mono">{fmtVersion(updateInfo.currentVersion)}</span>)</span>
                   {updateInfo.publishedAt && <span style={{ color: 'var(--text-secondary)' }}> — Publicada em {new Date(updateInfo.publishedAt).toLocaleDateString('pt-BR')}</span>}
                   {updateInfo.assetSize && <span style={{ color: 'var(--text-secondary)' }}> ({(updateInfo.assetSize / 1024 / 1024).toFixed(1)} MB)</span>}
                 </p>
@@ -309,8 +322,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
                 </div>
               </>
             ) : (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Você está na versão mais recente.</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                  Você está na versão mais recente (<strong className="mono" style={{ color: 'var(--text-primary)' }}>{fmtVersion(updateInfo.currentVersion)}</strong>).
+                </span>
                 <button type="button" className="btn btn-sm" onClick={checkUpdate}>
                   <RefreshCw size={13} /> Verificar
                 </button>
