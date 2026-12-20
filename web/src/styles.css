@@ -448,23 +448,95 @@ table.data-table tr.clickable:hover td { background: var(--bg-subtle); cursor: p
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* MOBILE (<= 768px). Everything here is scoped to small screens; desktop styles above are untouched. */
 @media (max-width: 768px) {
-  .app-shell { flex-direction: column; }
+  html, body, #root { width: 100%; height: 100dvh; }
+  body { -webkit-tap-highlight-color: transparent; }
+
+  /* Layout: content on top, navigation as a bottom tab bar. */
+  .app-shell { flex-direction: column; width: 100%; height: 100dvh; }
+  .main-area { order: 1; flex: 1; height: auto; min-height: 0; width: 100%; }
+
   .sidebar, .sidebar.collapsed {
+    order: 2;
     width: 100%;
     height: auto;
     flex-direction: row;
-    flex-wrap: wrap;
-    padding: 8px 10px;
-    gap: 4px;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     border-right: none;
-    border-bottom: 1px solid var(--border);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
   }
-  .sidebar .brand { width: 100%; margin-bottom: 4px; }
-  .sidebar .nav-section-label, .sidebar .collapse-btn { display: none; }
-  .sidebar .nav-btn, .sidebar .theme-row { width: auto; padding: 7px 10px; font-size: 12px; }
-  .topbar { padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
-  .search-wrap { width: 100%; order: 3; }
-  .content-scroll { padding: 14px; }
-  .kpi-grid { grid-template-columns: 1fr; }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar .brand, .sidebar .nav-section-label, .sidebar .collapse-btn { display: none; }
+
+  .sidebar .nav-btn, .sidebar.collapsed .nav-btn,
+  .sidebar .theme-row, .sidebar.collapsed .theme-row {
+    flex: 0 0 auto;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    width: auto;
+    min-width: 68px;
+    margin: 0;
+    padding: 7px 6px;
+    font-size: 10.5px;
+    line-height: 1.2;
+    border-radius: 10px;
+    scroll-snap-align: start;
+  }
+  .sidebar .nav-btn span { max-width: 82px; overflow: hidden; text-overflow: ellipsis; }
+  .sidebar .nav-btn.active::before, .sidebar.collapsed .nav-btn.active::before {
+    left: 24%; right: 24%; top: -6px; bottom: auto; width: auto; height: 3px; border-radius: 0 0 4px 4px;
+  }
+  .sidebar .theme-row > div { flex-direction: column; gap: 3px !important; }
+  .sidebar .theme-row .switch { display: none; }
+
+  /* Top bar: title + bell + gateway on the first row, search below. */
+  .topbar { height: auto; padding: 10px 12px 6px; flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+  .page-title { flex: 1; min-width: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-right { display: contents; }
+  .icon-circle-btn { width: 34px; height: 34px; }
+  .gateway-chip { height: 34px; padding: 0 10px; font-size: 11px; white-space: nowrap; }
+  .search-wrap { order: 3; width: 100%; flex-basis: 100%; }
+  .search-input { height: 36px; }
+
+  /* Content: no horizontal overflow, single column, denser cards. */
+  .content-scroll { padding: 4px 12px 16px; overflow-x: hidden; }
+  .dash-grid, .split-2, .split-pg { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .dash-grid > *, .split-2 > *, .split-pg > * { min-width: 0; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpi-card { padding: 12px; gap: 6px; min-width: 0; }
+  .kpi-card.primary { box-shadow: 0 6px 16px rgba(46, 100, 246, 0.22); }
+  .kpi-icon { width: 30px; height: 30px; }
+  .kpi-value { font-size: 20px; }
+  .card { padding: 14px; max-width: 100%; }
+  pre, .code-block { max-width: 100%; overflow-x: auto; }
+  .tabs-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs-bar::-webkit-scrollbar { display: none; }
+  .tab-btn { white-space: nowrap; flex-shrink: 0; }
+
+  /* Env/Headers rows: key + origin + actions on the first line, the value on its own line. */
+  .kv-row { grid-template-columns: minmax(0, 1fr) 118px 32px 32px !important; }
+  .kv-row .kv-key { grid-column: 1; grid-row: 1; }
+  .kv-row .kv-origin { grid-column: 2; grid-row: 1; }
+  .kv-row .kv-eye { grid-column: 3; grid-row: 1; }
+  .kv-row .kv-del { grid-column: 4; grid-row: 1; }
+  .kv-row .kv-value { grid-column: 1 / -1 !important; grid-row: 2; }
+
+  /* Wide tables scroll inside their card instead of stretching the page. */
+  .card table { display: block; max-width: 100%; overflow-x: auto; }
+
+  /* Overlays sit above the bottom bar and use the full width. */
+  .popover { left: 12px; right: 12px; width: auto; top: 96px; }
+  .modal-backdrop { padding: 8px; }
+  .modal-box { max-height: calc(100dvh - 16px); }
+  .toast-wrap { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
