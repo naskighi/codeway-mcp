@@ -320,6 +320,24 @@ type SecretProviderConfig struct {
 	Args         []string `json:"args,omitempty"`
 }
 
+// OfficialRegistryURL is the base URL of the official MCP Registry (API v0.1).
+const OfficialRegistryURL = "https://registry.modelcontextprotocol.io"
+
+// RegistryConfig is an MCP Registry (API v0.1 compatible) the user can browse to discover servers.
+// Header values accept a literal, ${VAR} or a ${provider:ref} vault reference.
+type RegistryConfig struct {
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	BaseURL  string            `json:"baseUrl"`
+	Disabled bool              `json:"disabled,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
+}
+
+// DefaultRegistries returns the registries configured on a fresh install.
+func DefaultRegistries() []RegistryConfig {
+	return []RegistryConfig{{ID: "official", Name: "MCP Registry (oficial)", BaseURL: OfficialRegistryURL}}
+}
+
 // AppSettings holds global application preferences.
 type AppSettings struct {
 	GatewayPort        int              `json:"gatewayPort"`
@@ -334,8 +352,11 @@ type AppSettings struct {
 	Sandbox            SandboxLimits    `json:"sandbox"`
 	AI                 AIProviderConfig `json:"ai"`
 	// SecretProviders maps a provider name (the prefix in ${name:ref}) to its configuration.
-	SecretProviders   map[string]SecretProviderConfig `json:"secretProviders,omitempty"`
-	AdminPasswordHash string                          `json:"adminPasswordHash,omitempty"`
+	SecretProviders map[string]SecretProviderConfig `json:"secretProviders,omitempty"`
+	// Registries are MCP Registry endpoints shown in the Explore screen. No omitempty: an empty
+	// list must stay empty (a missing key means "use the defaults").
+	Registries        []RegistryConfig `json:"registries"`
+	AdminPasswordHash string           `json:"adminPasswordHash,omitempty"`
 }
 
 // DefaultSettings returns default application settings.
@@ -351,6 +372,7 @@ func DefaultSettings() AppSettings {
 		DefaultIdleMinutes: 15,
 		LogRetentionDays:   30,
 		Sandbox:            DefaultSandboxLimits(),
+		Registries:         DefaultRegistries(),
 		AI: AIProviderConfig{
 			BaseURL: "https://api.openai.com/v1",
 			Model:   "gpt-4o-mini",

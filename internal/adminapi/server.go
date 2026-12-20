@@ -23,6 +23,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/httpguard"
 	"github.com/naskighi/codeway-mcp/internal/i18n"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
+	"github.com/naskighi/codeway-mcp/internal/registry"
 	"github.com/naskighi/codeway-mcp/internal/selfrestart"
 	"github.com/naskighi/codeway-mcp/internal/oauth"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
@@ -58,6 +59,8 @@ type Server struct {
 	lanMu         sync.Mutex
 	lanEnabled    bool
 	lanHTTP       *http.Server
+	regOnce       sync.Once
+	reg           *registry.Client
 	lanIP         string
 	lanPort       int
 	lanPairToken  string
@@ -135,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/secret-providers/", s.handleSecretProviderAction)
+	mux.HandleFunc("/api/registries/", s.handleRegistries)
 	mux.HandleFunc("/api/i18n", s.handleI18n)
 	mux.HandleFunc("/api/config/export", s.handleConfigExport)
 	mux.HandleFunc("/api/config/import", s.handleConfigImport)
@@ -1196,6 +1200,7 @@ func maskSettings(cfg domain.AppSettings) domain.AppSettings {
 		cfg.AI.HasAPIKey = false
 	}
 	cfg.SecretProviders = maskSecretProviders(cfg.SecretProviders)
+	cfg.Registries = maskRegistries(cfg.Registries)
 	return cfg
 }
 
@@ -1326,6 +1331,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		restoreMaskedProviderSecrets(cfg.SecretProviders, prev.SecretProviders)
 		if err := domain.ValidateSecretProviders(cfg.SecretProviders); err != nil {
 			writeErr(w, http.StatusBadRequest, "INVALID_SECRET_PROVIDER", err.Error())
+			return
+		}
+		restoreRegistrySettings(&cfg, prev)
+		if err := domain.ValidateRegistries(cfg.Registries); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_REGISTRY", err.Error())
 			return
 		}
 		// Apply autostart setting to Windows registry
@@ -1574,6 +1584,11 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		restoreMaskedProviderSecrets(cfg.SecretProviders, prev.SecretProviders)
 		if err := domain.ValidateSecretProviders(cfg.SecretProviders); err != nil {
 			writeErr(w, http.StatusBadRequest, "INVALID_SECRET_PROVIDER", err.Error())
+			return
+		}
+		restoreRegistrySettings(&cfg, prev)
+		if err := domain.ValidateRegistries(cfg.Registries); err != nil {
+			writeErr(w, http.StatusBadRequest, "INVALID_REGISTRY", err.Error())
 			return
 		}
 		if err := s.store.SaveSettings(cfg); err != nil {
