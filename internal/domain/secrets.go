@@ -94,6 +94,9 @@ func ValidateRegistries(list []RegistryConfig) error {
 		if strings.TrimSpace(r.Name) == "" {
 			return fmt.Errorf("registry %q: name is required", r.ID)
 		}
+		if r.Type != "" && r.Type != RegistryTypeRegistry && r.Type != RegistryTypeCatalog {
+			return fmt.Errorf("registry %q: unknown type %q", r.ID, r.Type)
+		}
 		u, err := url.Parse(strings.TrimSpace(r.BaseURL))
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("registry %q: baseUrl must be an http(s) URL", r.ID)

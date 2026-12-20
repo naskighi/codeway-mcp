@@ -142,12 +142,15 @@ type Entry struct {
 	Kinds       []string `json:"kinds"` // remote, npm, pypi, oci, ...
 	Status      string   `json:"status,omitempty"`
 	PublishedAt string   `json:"publishedAt,omitempty"`
+	Category    string   `json:"category,omitempty"` // catalogs: section heading
 }
 
 // Page is a page of entries.
 type Page struct {
 	Items      []Entry `json:"items"`
 	NextCursor string  `json:"nextCursor,omitempty"`
+	Total      int     `json:"total,omitempty"`  // catalogs only
+	Format     string  `json:"format,omitempty"` // catalogs only: server.json | mcpServers | markdown
 }
 
 // EnvHint describes a variable/header the user must (or may) fill before using the server.
@@ -189,8 +192,9 @@ type Client struct {
 	hc      *http.Client
 	resolve HeaderResolver
 
-	mu    sync.Mutex
-	cache map[string]cached
+	mu       sync.Mutex
+	cache    map[string]cached
+	catalogs map[string]*parsedCatalog
 }
 
 type cached struct {
@@ -200,7 +204,12 @@ type cached struct {
 
 // NewClient returns a Client. resolve may be nil.
 func NewClient(resolve HeaderResolver) *Client {
-	return &Client{hc: &http.Client{Timeout: 20 * time.Second}, resolve: resolve, cache: make(map[string]cached)}
+	return &Client{
+		hc:       &http.Client{Timeout: 30 * time.Second},
+		resolve:  resolve,
+		cache:    make(map[string]cached),
+		catalogs: make(map[string]*parsedCatalog),
+	}
 }
 
 func base(cfg domain.RegistryConfig) string {
@@ -220,11 +229,30 @@ func (c *Client) get(ctx context.Context, cfg domain.RegistryConfig, path string
 	}
 	c.mu.Unlock()
 
+	body, err := c.fetch(ctx, cfg, u)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.cache[key] = cached{at: time.Now(), body: body}
+	if len(c.cache) > 500 {
+		for k, v := range c.cache {
+			if time.Since(v.at) >= cacheTTL {
+				delete(c.cache, k)
+			}
+		}
+	}
+	c.mu.Unlock()
+	return body, nil
+}
+
+// fetch performs a GET with the registry headers (resolved through the secrets manager).
+func (c *Client) fetch(ctx context.Context, cfg domain.RegistryConfig, u string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "application/json, application/yaml, text/markdown, text/plain;q=0.9, */*;q=0.5")
 	req.Header.Set("User-Agent", "codeway-mcp")
 	for k, v := range cfg.Headers {
 		if c.resolve != nil {
@@ -252,16 +280,6 @@ func (c *Client) get(ctx context.Context, cfg domain.RegistryConfig, path string
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("registry %s: HTTP %d", cfg.ID, resp.StatusCode)
 	}
-	c.mu.Lock()
-	c.cache[key] = cached{at: time.Now(), body: body}
-	if len(c.cache) > 500 {
-		for k, v := range c.cache {
-			if time.Since(v.at) >= cacheTTL {
-				delete(c.cache, k)
-			}
-		}
-	}
-	c.mu.Unlock()
 	return body, nil
 }
 
@@ -272,6 +290,9 @@ func (c *Client) List(ctx context.Context, cfg domain.RegistryConfig, search, cu
 	}
 	if limit > maxLimit {
 		limit = maxLimit
+	}
+	if cfg.Type == domain.RegistryTypeCatalog {
+		return c.listCatalog(ctx, cfg, search, cursor, limit)
 	}
 	q := url.Values{}
 	q.Set("limit", strconv.Itoa(limit))
@@ -316,6 +337,9 @@ func (c *Client) Get(ctx context.Context, cfg domain.RegistryConfig, name, versi
 	if strings.TrimSpace(name) == "" {
 		return Detail{}, fmt.Errorf("server name is required")
 	}
+	if cfg.Type == domain.RegistryTypeCatalog {
+		return c.getCatalog(ctx, cfg, name)
+	}
 	if version == "" {
 		version = "latest"
 	}
@@ -338,6 +362,11 @@ func (c *Client) Test(ctx context.Context, cfg domain.RegistryConfig) error {
 	for k := range c.cache {
 		if strings.HasPrefix(k, cfg.ID+"\x00") {
 			delete(c.cache, k)
+		}
+	}
+	for k := range c.catalogs {
+		if strings.HasPrefix(k, "catalog\x00"+cfg.ID+"\x00") {
+			delete(c.catalogs, k)
 		}
 	}
 	c.mu.Unlock()

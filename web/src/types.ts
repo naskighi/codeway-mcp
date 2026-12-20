@@ -92,6 +92,7 @@ export interface SecretProviderConfig {
 export interface RegistryConfig {
   id: string;
   name: string;
+  type?: 'registry' | 'catalog';
   baseUrl: string;
   disabled?: boolean;
   headers?: Record<string, string>;
@@ -108,11 +109,14 @@ export interface RegistryEntry {
   kinds: string[];
   status?: string;
   publishedAt?: string;
+  category?: string;
 }
 
 export interface RegistryPage {
   items: RegistryEntry[];
   nextCursor?: string;
+  total?: number;
+  format?: string;
 }
 
 export interface RegistryInput {

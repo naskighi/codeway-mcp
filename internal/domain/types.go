@@ -326,12 +326,20 @@ const OfficialRegistryURL = "https://registry.modelcontextprotocol.io"
 // RegistryConfig is an MCP Registry (API v0.1 compatible) the user can browse to discover servers.
 // Header values accept a literal, ${VAR} or a ${provider:ref} vault reference.
 type RegistryConfig struct {
-	ID       string            `json:"id"`
-	Name     string            `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Type is "registry" (default, API v0.1) or "catalog" (static JSON / YAML / Markdown file).
+	Type     string            `json:"type,omitempty"`
 	BaseURL  string            `json:"baseUrl"`
 	Disabled bool              `json:"disabled,omitempty"`
 	Headers  map[string]string `json:"headers,omitempty"`
 }
+
+// Registry source types.
+const (
+	RegistryTypeRegistry = "registry"
+	RegistryTypeCatalog  = "catalog"
+)
 
 // DefaultRegistries returns the registries configured on a fresh install.
 func DefaultRegistries() []RegistryConfig {
