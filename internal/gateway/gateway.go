@@ -442,6 +442,13 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 				TimeoutMs: timeoutMs,
 			})
 			if err != nil {
+				if res != nil && (len(res.Logs) > 0 || len(res.Traces) > 0) {
+					outBytes, _ := json.MarshalIndent(res, "", "  ")
+					return map[string]any{
+						"content": []map[string]any{{"type": "text", "text": string(outBytes)}},
+						"isError": true,
+					}, nil
+				}
 				return map[string]any{
 					"content": []map[string]any{{"type": "text", "text": err.Error()}},
 					"isError": true,

@@ -14,13 +14,13 @@ import (
 
 // StdioTransport communicates with an MCP server over piped stdin/stdout lines (JSON-RPC 2.0).
 type StdioTransport struct {
-	stdin   io.WriteCloser
-	writeMu sync.Mutex
-	nextID  atomic.Int64
-	mu      sync.Mutex
-	pending map[string]chan RPCResponse
-	closed  bool
-	closeCh chan struct{}
+	stdin    io.WriteCloser
+	writeMu  sync.Mutex
+	nextID   atomic.Int64
+	mu       sync.Mutex
+	pending  map[string]chan RPCResponse
+	closed   atomic.Bool
+	closeCh  chan struct{}
 	onNotify func(method string)
 }
 
@@ -75,7 +75,7 @@ func (t *StdioTransport) Call(ctx context.Context, method string, params any) (j
 	ch := make(chan RPCResponse, 1)
 
 	t.mu.Lock()
-	if t.closed {
+	if t.closed.Load() {
 		t.mu.Unlock()
 		return nil, fmt.Errorf("transport closed")
 	}
@@ -130,20 +130,23 @@ func (t *StdioTransport) send(msg RPCRequest) error {
 	data = append(data, '\n')
 	t.writeMu.Lock()
 	defer t.writeMu.Unlock()
-	if t.closed {
+	if t.closed.Load() {
 		return fmt.Errorf("transport closed")
 	}
 	_, err = t.stdin.Write(data)
 	return err
 }
 
+func (t *StdioTransport) IsClosed() bool {
+	return t.closed.Load()
+}
+
 func (t *StdioTransport) Close() error {
 	t.mu.Lock()
-	if t.closed {
+	if !t.closed.CompareAndSwap(false, true) {
 		t.mu.Unlock()
 		return nil
 	}
-	t.closed = true
 	close(t.closeCh)
 	for k, ch := range t.pending {
 		delete(t.pending, k)

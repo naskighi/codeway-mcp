@@ -18,30 +18,50 @@ import (
 type HTTPTransport struct {
 	endpoint  string
 	headers   map[string]string
+	headerFn  HeaderProvider
 	client    *http.Client
 	sessionID string
 	mu        sync.Mutex
 	nextID    atomic.Int64
-	closed    bool
+	closed    atomic.Bool
 }
 
 // NewHTTPTransport creates an HTTP client transport for remote MCP servers.
 func NewHTTPTransport(endpoint string, headers map[string]string) *HTTPTransport {
+	return NewHTTPTransportWithHeaders(endpoint, headers, nil)
+}
+
+// NewHTTPTransportWithHeaders creates an HTTP client transport with an optional dynamic HeaderProvider.
+func NewHTTPTransportWithHeaders(endpoint string, headers map[string]string, headerFn HeaderProvider) *HTTPTransport {
 	return &HTTPTransport{
 		endpoint: endpoint,
 		headers:  headers,
-		client:   &http.Client{Timeout: 60 * time.Second},
+		headerFn: headerFn,
+		client:   &http.Client{}, // per-request timeout governed by caller ctx
 	}
+}
+
+func (t *HTTPTransport) IsClosed() bool {
+	return t.closed.Load()
 }
 
 func (t *HTTPTransport) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	t.mu.Lock()
-	if t.closed {
+	if t.closed.Load() {
 		t.mu.Unlock()
 		return nil, fmt.Errorf("http transport closed")
 	}
 	sid := t.sessionID
 	t.mu.Unlock()
+
+	var dynHeaders map[string]string
+	if t.headerFn != nil {
+		var err error
+		dynHeaders, err = t.headerFn(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	id := t.nextID.Add(1)
 	reqBody, err := json.Marshal(RPCRequest{
@@ -63,6 +83,9 @@ func (t *HTTPTransport) Call(ctx context.Context, method string, params any) (js
 	for k, v := range t.headers {
 		req.Header.Set(k, v)
 	}
+	for k, v := range dynHeaders {
+		req.Header.Set(k, v)
+	}
 	if sid != "" {
 		req.Header.Set("Mcp-Session-Id", sid)
 	}
@@ -81,7 +104,18 @@ func (t *HTTPTransport) Call(ctx context.Context, method string, params any) (js
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
+		msg := strings.TrimSpace(string(bodyBytes))
+		if resp.StatusCode == http.StatusNotFound && sid != "" {
+			t.mu.Lock()
+			t.sessionID = ""
+			t.mu.Unlock()
+			t.closed.Store(true)
+			return nil, fmt.Errorf("%w: http 404: %s", ErrSessionExpired, msg)
+		}
+		if resp.StatusCode == http.StatusUnauthorized {
+			return nil, fmt.Errorf("%w: http 401: %s", ErrUnauthorized, msg)
+		}
+		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, msg)
 	}
 
 	ct := resp.Header.Get("Content-Type")
@@ -108,6 +142,15 @@ func (t *HTTPTransport) Notify(ctx context.Context, method string, params any) e
 	sid := t.sessionID
 	t.mu.Unlock()
 
+	var dynHeaders map[string]string
+	if t.headerFn != nil {
+		var err error
+		dynHeaders, err = t.headerFn(ctx)
+		if err != nil {
+			return err
+		}
+	}
+
 	reqBody, err := json.Marshal(RPCRequest{
 		JSONRPC: "2.0",
 		Method:  method,
@@ -125,6 +168,9 @@ func (t *HTTPTransport) Notify(ctx context.Context, method string, params any) e
 	for k, v := range t.headers {
 		req.Header.Set(k, v)
 	}
+	for k, v := range dynHeaders {
+		req.Header.Set(k, v)
+	}
 	if sid != "" {
 		req.Header.Set("Mcp-Session-Id", sid)
 	}
@@ -138,11 +184,10 @@ func (t *HTTPTransport) Notify(ctx context.Context, method string, params any) e
 
 func (t *HTTPTransport) Close() error {
 	t.mu.Lock()
-	if t.closed {
+	if !t.closed.CompareAndSwap(false, true) {
 		t.mu.Unlock()
 		return nil
 	}
-	t.closed = true
 	sid := t.sessionID
 	t.mu.Unlock()
 

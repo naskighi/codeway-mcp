@@ -39,6 +39,13 @@ type loginFailEntry struct {
 	lockedUntil time.Time
 }
 
+type bearerCacheEntry struct {
+	hashSnapshot string
+	expiresAt    time.Time
+}
+
+const bearerCacheTTL = 5 * time.Minute
+
 // Server exposes the Admin REST API and SSE streams.
 type Server struct {
 	store         *config.Store
@@ -55,6 +62,7 @@ type Server struct {
 	publicOrigin  string
 	authMu        sync.Mutex
 	adminSessions map[string]time.Time
+	bearerCache   map[string]bearerCacheEntry
 	loginFails    map[string]loginFailEntry
 	lanMu         sync.Mutex
 	lanEnabled    bool
@@ -79,6 +87,7 @@ func New(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store, 
 		startedAt:     time.Now(),
 		onStop:        onStop,
 		adminSessions: make(map[string]time.Time),
+		bearerCache:   make(map[string]bearerCacheEntry),
 		loginFails:    make(map[string]loginFailEntry),
 		lanSessions:   make(map[string]time.Time),
 	}
@@ -958,6 +967,13 @@ func (s *Server) handleCodeModeExecute(w http.ResponseWriter, r *http.Request) {
 		TimeoutMs: body.TimeoutMs,
 	})
 	if err != nil {
+		if res != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error":  map[string]string{"code": "EXECUTION_ERROR", "message": err.Error()},
+				"result": res,
+			})
+			return
+		}
 		writeErr(w, http.StatusBadRequest, "EXECUTION_ERROR", err.Error())
 		return
 	}
@@ -1790,11 +1806,71 @@ func (s *Server) isAuthenticated(r *http.Request) bool {
 	if auth := r.Header.Get("Authorization"); strings.HasPrefix(strings.ToLower(auth), "bearer ") {
 		tok := strings.TrimSpace(auth[7:])
 		hash := s.store.GetSettings().AdminPasswordHash
-		if hash != "" && config.VerifyPassword(tok, hash) {
-			return true
+		if hash != "" && tok != "" {
+			ip := clientIP(r)
+			now := time.Now()
+			tokDigest := config.HashToken(tok)
+
+			s.authMu.Lock()
+			if fail, ok := s.loginFails[ip]; ok && now.Before(fail.lockedUntil) {
+				s.authMu.Unlock()
+				return false
+			}
+			if cached, ok := s.bearerCache[tokDigest]; ok && cached.hashSnapshot == hash && now.Before(cached.expiresAt) {
+				s.authMu.Unlock()
+				return true
+			}
+			s.authMu.Unlock()
+
+			if config.VerifyPassword(tok, hash) {
+				s.authMu.Lock()
+				delete(s.loginFails, ip)
+				if len(s.bearerCache) > 256 {
+					for k, v := range s.bearerCache {
+						if now.After(v.expiresAt) {
+							delete(s.bearerCache, k)
+						}
+					}
+				}
+				s.bearerCache[tokDigest] = bearerCacheEntry{
+					hashSnapshot: hash,
+					expiresAt:    now.Add(bearerCacheTTL),
+				}
+				s.authMu.Unlock()
+				return true
+			}
+
+			s.authMu.Lock()
+			s.recordLoginFailLocked(ip, now)
+			s.authMu.Unlock()
 		}
 	}
 	return false
+}
+
+func clientIP(r *http.Request) string {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
+}
+
+func (s *Server) recordLoginFailLocked(ip string, now time.Time) {
+	if len(s.loginFails) > 1024 {
+		for k, v := range s.loginFails {
+			if !v.lockedUntil.IsZero() && now.After(v.lockedUntil) {
+				delete(s.loginFails, k)
+			}
+		}
+	}
+	fail := s.loginFails[ip]
+	fail.count++
+	if fail.count >= 5 {
+		fail.lockedUntil = now.Add(30 * time.Second)
+		fail.count = 0
+	}
+	s.loginFails[ip] = fail
 }
 
 func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {

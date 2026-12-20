@@ -3,10 +3,21 @@ package mcpproto
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/naskighi/codeway-mcp/internal/domain"
 )
+
+var (
+	// ErrSessionExpired indicates the remote MCP server rejected or expired the active session.
+	ErrSessionExpired = errors.New("mcp session expired")
+	// ErrUnauthorized indicates the remote MCP server rejected credentials with HTTP 401.
+	ErrUnauthorized = errors.New("mcp unauthorized")
+)
+
+// HeaderProvider resolves dynamic request headers (e.g., refreshed OAuth tokens) before a call.
+type HeaderProvider func(ctx context.Context) (map[string]string, error)
 
 // RPCRequest represents a JSON-RPC 2.0 request or notification.
 type RPCRequest struct {
@@ -74,6 +85,7 @@ type Transport interface {
 	Call(ctx context.Context, method string, params any) (json.RawMessage, error)
 	Notify(ctx context.Context, method string, params any) error
 	Close() error
+	IsClosed() bool
 }
 
 // Client wraps a Transport with typed MCP protocol operations.
@@ -214,4 +226,9 @@ func (c *Client) GetPrompt(ctx context.Context, name string, args map[string]str
 // Close closes the underlying transport.
 func (c *Client) Close() error {
 	return c.transport.Close()
+}
+
+// IsClosed reports whether the underlying transport has been closed or disconnected.
+func (c *Client) IsClosed() bool {
+	return c == nil || c.transport == nil || c.transport.IsClosed()
 }

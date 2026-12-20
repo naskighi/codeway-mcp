@@ -38,8 +38,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const msg = parsed?.error?.message || (typeof parsed === 'string' ? parsed : `HTTP ${res.status}`);
-    const err = new Error(msg) as Error & { code?: string };
+    const err = new Error(msg) as Error & { code?: string; result?: unknown };
     err.code = parsed?.error?.code;
+    if (parsed?.result !== undefined) {
+      err.result = parsed.result;
+    }
     throw err;
   }
   return parsed as T;

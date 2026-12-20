@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -47,6 +48,7 @@ type managedInstance struct {
 	consecutiveFailures int
 	stopping            bool
 	startMu             sync.Mutex // serializes ensureStarted without blocking GetStatuses
+	oauthMu             sync.Mutex // serializes OAuth token refresh for this instance
 	mu                  sync.Mutex // protects status, cfg, client, cmd, catalog fields
 }
 
@@ -202,11 +204,18 @@ func (s *Supervisor) runHealthChecks() {
 
 	for _, mi := range list {
 		mi.mu.Lock()
-		if mi.status.State == domain.StateOnline && mi.cfg.Transport == domain.TransportStdio {
-			if mi.status.PID > 0 && !isProcessAlive(mi.status.PID) {
+		if mi.status.State == domain.StateOnline {
+			if mi.cfg.Transport == domain.TransportStdio && mi.status.PID > 0 && !isProcessAlive(mi.status.PID) {
 				srv, inst := mi.cfg.ServerName, mi.cfg.InstanceName
 				mi.mu.Unlock()
 				s.handleCrash(mi, "Health check failed: process not running")
+				s.emit(srv, inst, "crashed")
+				continue
+			}
+			if mi.client != nil && mi.client.IsClosed() {
+				srv, inst := mi.cfg.ServerName, mi.cfg.InstanceName
+				mi.mu.Unlock()
+				s.handleCrash(mi, "Remote transport disconnected")
 				s.emit(srv, inst, "crashed")
 				continue
 			}
@@ -290,60 +299,98 @@ func (s *Supervisor) StopInstance(serverName, instanceName string) error {
 
 // CallTool wakes the instance if needed and invokes an MCP tool.
 func (s *Supervisor) CallTool(ctx context.Context, serverName, instanceName, toolName string, args map[string]any) (*mcpproto.ToolCallResult, error) {
-	mi, ok := s.getManaged(serverName, instanceName)
-	if !ok {
-		return nil, fmt.Errorf("instance %s/%s not found", serverName, instanceName)
-	}
-	if err := s.ensureStarted(ctx, mi); err != nil {
-		return nil, err
-	}
-	mi.mu.Lock()
-	client := mi.client
-	now := time.Now()
-	mi.lastUsedAt = &now
-	mi.status.LastUsedAt = &now
-	mi.mu.Unlock()
-
-	if client == nil {
-		return nil, fmt.Errorf("instance %s/%s has no active MCP client", serverName, instanceName)
-	}
-	return client.CallTool(ctx, toolName, args)
+	return withClientRetry(s, ctx, serverName, instanceName, func(client *mcpproto.Client) (*mcpproto.ToolCallResult, error) {
+		return client.CallTool(ctx, toolName, args)
+	})
 }
 
 // ReadResource wakes the instance if needed and reads an MCP resource.
 func (s *Supervisor) ReadResource(ctx context.Context, serverName, instanceName, uri string) (*mcpproto.ReadResourceResult, error) {
-	mi, ok := s.getManaged(serverName, instanceName)
-	if !ok {
-		return nil, fmt.Errorf("instance %s/%s not found", serverName, instanceName)
-	}
-	if err := s.ensureStarted(ctx, mi); err != nil {
-		return nil, err
-	}
-	mi.mu.Lock()
-	client := mi.client
-	now := time.Now()
-	mi.lastUsedAt = &now
-	mi.status.LastUsedAt = &now
-	mi.mu.Unlock()
-	return client.ReadResource(ctx, uri)
+	return withClientRetry(s, ctx, serverName, instanceName, func(client *mcpproto.Client) (*mcpproto.ReadResourceResult, error) {
+		return client.ReadResource(ctx, uri)
+	})
 }
 
 // GetPrompt wakes the instance if needed and fetches an MCP prompt.
 func (s *Supervisor) GetPrompt(ctx context.Context, serverName, instanceName, promptName string, args map[string]string) (*mcpproto.GetPromptResult, error) {
+	return withClientRetry(s, ctx, serverName, instanceName, func(client *mcpproto.Client) (*mcpproto.GetPromptResult, error) {
+		return client.GetPrompt(ctx, promptName, args)
+	})
+}
+
+func withClientRetry[T any](s *Supervisor, ctx context.Context, serverName, instanceName string, fn func(*mcpproto.Client) (T, error)) (T, error) {
+	var zero T
 	mi, ok := s.getManaged(serverName, instanceName)
 	if !ok {
-		return nil, fmt.Errorf("instance %s/%s not found", serverName, instanceName)
+		return zero, fmt.Errorf("instance %s/%s not found", serverName, instanceName)
 	}
-	if err := s.ensureStarted(ctx, mi); err != nil {
-		return nil, err
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := s.ensureStarted(ctx, mi); err != nil {
+			return zero, err
+		}
+		mi.mu.Lock()
+		client := mi.client
+		now := time.Now()
+		mi.lastUsedAt = &now
+		mi.status.LastUsedAt = &now
+		mi.mu.Unlock()
+
+		if client == nil {
+			return zero, fmt.Errorf("instance %s/%s has no active MCP client", serverName, instanceName)
+		}
+
+		res, err := fn(client)
+
+		mi.mu.Lock()
+		endNow := time.Now()
+		mi.lastUsedAt = &endNow
+		mi.status.LastUsedAt = &endNow
+		mi.mu.Unlock()
+
+		if err == nil {
+			return res, nil
+		}
+		if attempt == 0 && ctx.Err() == nil && isReconnectableError(err, client) {
+			s.invalidateClient(mi, client)
+			continue
+		}
+		return zero, err
 	}
+	return zero, fmt.Errorf("instance %s/%s call failed", serverName, instanceName)
+}
+
+func (s *Supervisor) invalidateClient(mi *managedInstance, failedClient *mcpproto.Client) {
 	mi.mu.Lock()
-	client := mi.client
-	now := time.Now()
-	mi.lastUsedAt = &now
-	mi.status.LastUsedAt = &now
+	if mi.client == failedClient {
+		_ = mi.client.Close()
+		mi.client = nil
+		if mi.cmd != nil {
+			terminateProcessGroup(mi.cmd, mi.procHandle)
+			mi.cmd = nil
+			mi.procHandle = nil
+		}
+		mi.startedAt = nil
+		mi.status.PID = 0
+		mi.status.State = domain.StateOffline
+	}
 	mi.mu.Unlock()
-	return client.GetPrompt(ctx, promptName, args)
+}
+
+func isReconnectableError(err error, client *mcpproto.Client) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, mcpproto.ErrSessionExpired) || errors.Is(err, mcpproto.ErrUnauthorized) {
+		return true
+	}
+	if client != nil && client.IsClosed() {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "transport closed") ||
+		strings.Contains(msg, "EOF") ||
+		strings.Contains(msg, "broken pipe")
 }
 
 // RefreshCatalog connects/wakes the instance and refreshes its tool/resource/prompt catalog atomically.
@@ -476,9 +523,13 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		mi.mu.Unlock()
 		return fmt.Errorf("instance %s/%s is disabled", cfg.ServerName, cfg.InstanceName)
 	}
-	if mi.status.State == domain.StateOnline && mi.client != nil {
+	if mi.status.State == domain.StateOnline && mi.client != nil && !mi.client.IsClosed() {
 		mi.mu.Unlock()
 		return nil
+	}
+	if mi.client != nil && mi.client.IsClosed() {
+		_ = mi.client.Close()
+		mi.client = nil
 	}
 
 	mi.stopping = false
@@ -502,8 +553,10 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			}
 			headers[k] = hv
 		}
+		var headerFn mcpproto.HeaderProvider
 		if cfg.OAuth != nil && cfg.OAuth.Enabled {
-			tok, refreshed, err := oauth.EnsureValidToken(ctx, cfg.OAuth)
+			oaCopy := *cfg.OAuth
+			tok, refreshed, err := oauth.EnsureValidToken(ctx, &oaCopy)
 			if err != nil {
 				mi.mu.Lock()
 				mi.status.State = domain.StateOffline
@@ -513,7 +566,19 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			}
 			headers["Authorization"] = "Bearer " + tok
 			if refreshed {
-				s.persistOAuth(cfg.ServerName, cfg.InstanceName, cfg.OAuth)
+				s.persistOAuth(cfg.ServerName, cfg.InstanceName, &oaCopy)
+			}
+			headerFn = func(hCtx context.Context) (map[string]string, error) {
+				mi.oauthMu.Lock()
+				defer mi.oauthMu.Unlock()
+				t, ref, err := oauth.EnsureValidToken(hCtx, &oaCopy)
+				if err != nil {
+					return nil, err
+				}
+				if ref {
+					s.persistOAuth(cfg.ServerName, cfg.InstanceName, &oaCopy)
+				}
+				return map[string]string{"Authorization": "Bearer " + t}, nil
 			}
 		}
 		targetURL, vErr := s.vaultString(ctx, expandBracedEnv(cfg.URL, resolvedEnv))
@@ -522,7 +587,7 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		}
 		var tr mcpproto.Transport
 		if cfg.Transport == domain.TransportSSE {
-			tr = mcpproto.NewSSETransport(targetURL, headers, func(method string) {
+			tr = mcpproto.NewSSETransportWithHeaders(targetURL, headers, headerFn, func(method string) {
 				if method == "notifications/tools/list_changed" {
 					go func() {
 						c, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -532,7 +597,7 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 				}
 			})
 		} else {
-			tr = mcpproto.NewHTTPTransport(targetURL, headers)
+			tr = mcpproto.NewHTTPTransportWithHeaders(targetURL, headers, headerFn)
 		}
 		client = mcpproto.NewClient(tr)
 	} else {
