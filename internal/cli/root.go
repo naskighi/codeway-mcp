@@ -26,6 +26,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/i18n"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/secrets"
+	"github.com/naskighi/codeway-mcp/internal/selfrestart"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
 	"github.com/naskighi/codeway-mcp/internal/updater"
 	"github.com/spf13/cobra"
@@ -105,6 +106,8 @@ func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 		Use:   "serve",
 		Short: i18n.T("cli.serve_short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// After "restart now" the previous process may still hold the ports for a moment.
+			selfrestart.WaitIfRestarted()
 			if !cmd.Flags().Changed("host") {
 				if v := strings.TrimSpace(os.Getenv("CODEWAY_HOST")); v != "" {
 					host = v
@@ -244,6 +247,8 @@ func newDesktopCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 		Use:   "desktop",
 		Short: i18n.T("cli.desktop_short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// After "restart now" the previous process may still hold the ports for a moment.
+			selfrestart.WaitIfRestarted()
 			// The GUI build has no console: keep a small log file for diagnostics.
 			dlog := func(string, ...any) {}
 			if err := os.MkdirAll(filepath.Join(*dataDir, "logs"), 0o755); err == nil {
