@@ -26,6 +26,7 @@
         <a href="#profiles" data-i18n="nav.profiles">Instâncias &amp; Perfis</a>
         <a href="#lifecycle" data-i18n="nav.lifecycle">Lazy Start</a>
         <a href="#ai-register" data-i18n="nav.aiRegister">Cadastro IA</a>
+        <a href="#secrets" data-i18n="nav.secrets">Cofres</a>
         <a href="#features" data-i18n="nav.features">Recursos</a>
         <a href="#quickstart" data-i18n="nav.download">Download</a>
       </nav>
@@ -290,6 +291,71 @@
               <button id="ai-extract-btn" class="btn btn-primary btn-sm" type="button" data-i18n="life.aiBtn">Extrair Config</button>
             </div>
             <pre class="code-block"><code id="ai-extract-output"></code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Secret Providers -->
+    <section id="secrets" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow" data-i18n="secrets.eyebrow">Novo · Segredos &amp; Cofres</div>
+          <h2 data-i18n="secrets.title">Tokens fora do arquivo de configuração</h2>
+          <p data-i18n="secrets.subtitle">Use o Infisical (embutido) ou qualquer cofre com linha de comando. O CodewayMCP guarda só a referência, nunca o valor.</p>
+        </div>
+
+        <div class="dual-grid">
+          <div class="card">
+            <h3 style="margin-top: 0;" data-i18n="secrets.howTitle">Do cofre ao servidor, sem copiar segredo</h3>
+            <p class="inst-meta" data-i18n="secrets.howDesc">Configure em Configurações → Segurança &amp; Cofres e escolha a origem de cada variável direto no editor de Env e Headers.</p>
+            <div class="magic-steps">
+              <div class="magic-step">
+                <span class="magic-step-num">1</span>
+                <div>
+                  <strong data-i18n="secrets.s1Title">Cadastre um provedor</strong>
+                  <span data-i18n-html="secrets.s1Desc">Infisical já vem embutido. Para 1Password, Bitwarden, Vault e outros, use o provedor <code>exec</code>, que roda o seu comando sem shell.</span>
+                </div>
+              </div>
+              <div class="magic-step">
+                <span class="magic-step-num">2</span>
+                <div>
+                  <strong data-i18n="secrets.s2Title">Referencie nos campos do servidor</strong>
+                  <span data-i18n-html="secrets.s2Desc">Em <code>env</code>, <code>args</code>, <code>headers</code> e <code>url</code>, use <code>${infisical:/pasta/CHAVE}</code>. Variáveis <code>${VAR}</code> continuam funcionando como antes.</span>
+                </div>
+              </div>
+              <div class="magic-step">
+                <span class="magic-step-num">3</span>
+                <div>
+                  <strong data-i18n="secrets.s3Title">Valor só em memória</strong>
+                  <span data-i18n="secrets.s3Desc">O segredo é buscado ao iniciar a instância e fica em cache de memória. Se a referência não resolver, a instância não sobe com valor vazio: o erro aparece no status.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top: 0;" data-i18n="secrets.codeTitle">Exemplo de configuração</h3>
+            <p class="inst-meta" data-i18n-html="secrets.codeDesc">Credenciais do provedor aceitam valor ou <code>${VAR}</code>, nunca outra referência a cofre.</p>
+            <pre class="code-block"><code>{
+  "secretProviders": {
+    "infisical": {
+      "type": "infisical",
+      "siteUrl": "https://secrets.exemplo.com",
+      "projectId": "&lt;id-do-projeto&gt;",
+      "environment": "prod",
+      "clientId": "${INFISICAL_CLIENT_ID}",
+      "clientSecret": "${INFISICAL_CLIENT_SECRET}"
+    }
+  }
+}
+
+// servers.json
+"env": {
+  "DB_HOST": "10.0.0.12",
+  "DB_USER": "${DB_USER}",
+  "DB_PASSWORD": "${infisical:/cogna/DB_PASSWORD}"
+}</code></pre>
           </div>
         </div>
       </div>
