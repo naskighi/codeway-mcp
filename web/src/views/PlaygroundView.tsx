@@ -85,7 +85,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
       setTab('json');
       onToast(t('pg.executed_toast', { ms: r.durationMs, calls: r.calls }));
     } catch (e: any) {
-      setResult(null);
+      setResult((e?.result as ExecResult) || null);
       setErrMsg(e?.message || t('pg.exec_failed'));
     } finally {
       setRunning(false);

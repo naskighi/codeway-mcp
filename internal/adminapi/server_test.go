@@ -437,4 +437,39 @@ func TestAdminAPI_RemoteAuthLoginAndProfileTokens(t *testing.T) {
 	if profRec.Code != http.StatusOK || strings.Contains(profRec.Body.String(), "tokenHash") || !strings.Contains(profRec.Body.String(), `"hasToken":true`) {
 		t.Fatalf("expected masked tokenHash and hasToken=true, got %d: %s", profRec.Code, profRec.Body.String())
 	}
+
+	// 6. Bearer auth caches valid token (fast path) and rate-limits repeated invalid Bearer attempts
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodGet, "https://mcp.example.com/api/servers", nil)
+		req.RemoteAddr = "203.0.113.10:50000"
+		req.Host = "mcp.example.com"
+		req.Header.Set("Authorization", "Bearer cloud-pass-123")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 on Bearer auth (iter %d), got %d", i, rec.Code)
+		}
+	}
+
+	for i := 0; i < 6; i++ {
+		req := httptest.NewRequest(http.MethodGet, "https://mcp.example.com/api/servers", nil)
+		req.RemoteAddr = "198.51.100.77:40000"
+		req.Host = "mcp.example.com"
+		req.Header.Set("Authorization", "Bearer wrong-pass")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 on wrong Bearer, got %d", rec.Code)
+		}
+	}
+	// Even with the right password, the locked-out IP must be rejected without running PBKDF2
+	lockedReq := httptest.NewRequest(http.MethodGet, "https://mcp.example.com/api/servers", nil)
+	lockedReq.RemoteAddr = "198.51.100.77:40000"
+	lockedReq.Host = "mcp.example.com"
+	lockedReq.Header.Set("Authorization", "Bearer cloud-pass-123")
+	lockedRec := httptest.NewRecorder()
+	h.ServeHTTP(lockedRec, lockedReq)
+	if lockedRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected locked-out IP to be rejected with 401, got %d", lockedRec.Code)
+	}
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"runtime"
+	"runtime/metrics"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -42,6 +42,7 @@ type ExecResult struct {
 	Traces    []SubCallTrace `json:"traces,omitempty"`
 	Duration  int64          `json:"durationMs"`
 	Truncated bool           `json:"truncated,omitempty"`
+	Error     string         `json:"error,omitempty"`
 }
 
 // Sandbox executes LLM-generated TypeScript/JavaScript in an isolated goja VM
@@ -99,13 +100,12 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	vm := goja.New()
 	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
 
-	// Watchdog: interrupt synchronous infinite loops on timeout/cancel or excessive heap growth
+	// Watchdog: interrupt synchronous infinite loops on timeout/cancel or excessive heap growth.
+	// Uses lock-free runtime/metrics instead of runtime.ReadMemStats to avoid global STW pauses.
 	var baseHeap uint64
 	var memLimitBytes uint64
 	if limits.MaxMemoryMB > 0 {
-		var ms runtime.MemStats
-		runtime.ReadMemStats(&ms)
-		baseHeap = ms.HeapAlloc
+		baseHeap = readLiveHeapBytes()
 		memLimitBytes = uint64(limits.MaxMemoryMB) * 1024 * 1024
 	}
 
@@ -115,7 +115,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		var memTicker *time.Ticker
 		var memTickCh <-chan time.Time
 		if memLimitBytes > 0 {
-			memTicker = time.NewTicker(50 * time.Millisecond)
+			memTicker = time.NewTicker(75 * time.Millisecond)
 			memTickCh = memTicker.C
 			defer memTicker.Stop()
 		}
@@ -125,9 +125,11 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 				vm.Interrupt("execution timeout exceeded")
 				return
 			case <-memTickCh:
-				var ms runtime.MemStats
-				runtime.ReadMemStats(&ms)
-				if ms.HeapAlloc > baseHeap && ms.HeapAlloc-baseHeap > memLimitBytes {
+				cur := readLiveHeapBytes()
+				if cur < baseHeap {
+					baseHeap = cur
+				}
+				if cur-baseHeap > memLimitBytes {
 					vm.Interrupt(fmt.Sprintf("memory limit exceeded (%d MB)", limits.MaxMemoryMB))
 					return
 				}
@@ -140,6 +142,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	var callCount atomic.Int64
 	var logsBuf []string
 	var traces []SubCallTrace
+	var fatalVMErr error
 	taskBuf := 64
 	if limits.MaxToolCalls > taskBuf {
 		taskBuf = limits.MaxToolCalls
@@ -182,7 +185,9 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		p, resolve, reject := vm.NewPromise()
 		n := callCount.Add(1)
 		if int(n) > limits.MaxToolCalls {
-			_ = reject(vm.NewTypeError("Maximum MCP tool call limit (%d) exceeded", limits.MaxToolCalls))
+			if err := reject(vm.NewTypeError("Maximum MCP tool call limit (%d) exceeded", limits.MaxToolCalls)); err != nil && fatalVMErr == nil {
+				fatalVMErr = err
+			}
 			return p
 		}
 		go func() {
@@ -214,10 +219,14 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 					trEntry.Error = callErr.Error()
 				}
 				traces = append(traces, trEntry)
+				var cbErr error
 				if callErr != nil {
-					_ = reject(vm.NewGoError(callErr))
+					cbErr = reject(vm.NewGoError(callErr))
 				} else {
-					_ = resolve(outVal)
+					cbErr = resolve(outVal)
+				}
+				if cbErr != nil && fatalVMErr == nil {
+					fatalVMErr = cbErr
 				}
 			})
 		}()
@@ -241,7 +250,9 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		p, resolve, reject := vm.NewPromise()
 		n := callCount.Add(1)
 		if int(n) > limits.MaxToolCalls {
-			_ = reject(vm.NewTypeError("Maximum MCP tool call limit (%d) exceeded", limits.MaxToolCalls))
+			if err := reject(vm.NewTypeError("Maximum MCP tool call limit (%d) exceeded", limits.MaxToolCalls)); err != nil && fatalVMErr == nil {
+				fatalVMErr = err
+			}
 			return p
 		}
 
@@ -329,10 +340,14 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 					trEntry.Error = callErr.Error()
 				}
 				traces = append(traces, trEntry)
+				var cbErr error
 				if callErr != nil {
-					_ = reject(vm.NewGoError(callErr))
+					cbErr = reject(vm.NewGoError(callErr))
 				} else {
-					_ = resolve(outVal)
+					cbErr = resolve(outVal)
+				}
+				if cbErr != nil && fatalVMErr == nil {
+					fatalVMErr = cbErr
 				}
 			})
 		}()
@@ -479,29 +494,45 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	})
 	_ = vm.Set("mcp", mcpHelper)
 
+	buildPartialResult := func(err error) *ExecResult {
+		return &ExecResult{
+			Logs:     logsBuf,
+			Calls:    int(callCount.Load()),
+			Traces:   traces,
+			Duration: time.Since(startTime).Milliseconds(),
+			Error:    err.Error(),
+		}
+	}
+
 	// Run the script
 	val, err := vm.RunString(execScript)
 	if err != nil {
 		sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
-		return nil, fmt.Errorf("execution error: %w", err)
+		return buildPartialResult(err), fmt.Errorf("execution error: %w", err)
 	}
 
-	// Drain async Promise tasks on VM goroutine until resolved/rejected or timeout
+	// Drain async Promise tasks on VM goroutine until resolved/rejected, uncatchable VM error, or timeout
 	if p, ok := val.Export().(*goja.Promise); ok {
-		for p.State() == goja.PromiseStatePending {
+		for p.State() == goja.PromiseStatePending && fatalVMErr == nil {
 			select {
 			case <-execCtx.Done():
 				err := fmt.Errorf("execution timeout exceeded (%dms)", timeoutMs)
 				sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
-				return nil, err
+				return buildPartialResult(err), err
 			case fn := <-tasks:
 				fn()
 			}
 		}
+		if fatalVMErr != nil {
+			cancel()
+			err := fmt.Errorf("execution error: %w", fatalVMErr)
+			sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+			return buildPartialResult(err), err
+		}
 		if p.State() == goja.PromiseStateRejected {
-			rejErr := fmt.Errorf("%v", p.Result().Export())
+			rejErr := fmt.Errorf("%s", formatJSError(p.Result()))
 			sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, rejErr)
-			return nil, rejErr
+			return buildPartialResult(rejErr), rejErr
 		}
 		val = p.Result()
 	}
@@ -595,10 +626,26 @@ func formatJSValue(v goja.Value) string {
 	if goja.IsNull(v) {
 		return "null"
 	}
+	if obj, ok := v.(*goja.Object); ok && obj.ClassName() == "Error" {
+		return formatJSError(v)
+	}
 	exp := v.Export()
 	switch tv := exp.(type) {
 	case string:
 		return tv
+	case map[string]any:
+		if len(tv) == 0 {
+			if obj, ok := v.(*goja.Object); ok {
+				if s := extractErrorString(obj); s != "" {
+					return s
+				}
+			}
+		}
+		b, err := json.Marshal(tv)
+		if err == nil {
+			return string(b)
+		}
+		return fmt.Sprintf("%v", tv)
 	default:
 		b, err := json.Marshal(tv)
 		if err == nil {
@@ -606,6 +653,69 @@ func formatJSValue(v goja.Value) string {
 		}
 		return fmt.Sprintf("%v", tv)
 	}
+}
+
+func formatJSError(v goja.Value) string {
+	if v == nil || goja.IsUndefined(v) {
+		return "undefined"
+	}
+	if goja.IsNull(v) {
+		return "null"
+	}
+	if obj, ok := v.(*goja.Object); ok {
+		if s := extractErrorString(obj); s != "" {
+			return s
+		}
+	}
+	exp := v.Export()
+	switch tv := exp.(type) {
+	case string:
+		return tv
+	case error:
+		return tv.Error()
+	default:
+		if b, err := json.Marshal(tv); err == nil && string(b) != "{}" {
+			return string(b)
+		}
+		return v.String()
+	}
+}
+
+func extractErrorString(obj *goja.Object) string {
+	if obj == nil {
+		return ""
+	}
+	if stackVal := obj.Get("stack"); stackVal != nil && !goja.IsUndefined(stackVal) && !goja.IsNull(stackVal) {
+		if stackStr := strings.TrimSpace(stackVal.String()); stackStr != "" {
+			return stackStr
+		}
+	}
+	var name, msg string
+	if nv := obj.Get("name"); nv != nil && !goja.IsUndefined(nv) && !goja.IsNull(nv) {
+		name = nv.String()
+	}
+	if mv := obj.Get("message"); mv != nil && !goja.IsUndefined(mv) && !goja.IsNull(mv) {
+		msg = mv.String()
+	}
+	if name != "" && msg != "" {
+		return name + ": " + msg
+	}
+	if msg != "" {
+		return msg
+	}
+	if name != "" {
+		return name
+	}
+	return ""
+}
+
+func readLiveHeapBytes() uint64 {
+	s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(s)
+	if s[0].Value.Kind() == metrics.KindUint64 {
+		return s[0].Value.Uint64()
+	}
+	return 0
 }
 
 func firstNonEmpty(a, b string) string {

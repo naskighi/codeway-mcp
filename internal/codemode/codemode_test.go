@@ -445,3 +445,104 @@ func TestSandbox_MemoryLimitInterruptsRunawayAllocation(t *testing.T) {
 		t.Fatalf("expected memory limit exceeded error, got: %v", err)
 	}
 }
+
+func TestSandbox_JSErrorFormattingAndPartialTelemetry(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	sb := NewSandbox(store, sup, logs)
+	prof := domain.Profile{
+		Name:           "errtest",
+		SelfManagement: domain.SelfMgmtReadOnly,
+	}
+
+	// 1. Native JS Error / TypeError must not render as "map[]" and must preserve logs/traces
+	res, err := sb.Execute(context.Background(), prof, ExecRequest{
+		Code: `
+			const profs = await codeway_mcp.list_profiles();
+			console.log("before-error", profs.length);
+			try {
+				(null as any).boom();
+			} catch (e) {
+				console.error(e);
+			}
+			throw new Error("saldo divergente na conta X");
+		`,
+	})
+	if err == nil {
+		t.Fatalf("expected error from thrown Error")
+	}
+	if strings.Contains(err.Error(), "map[]") || !strings.Contains(err.Error(), "saldo divergente na conta X") {
+		t.Fatalf("expected formatted JS error message, got: %v", err)
+	}
+	if res == nil || len(res.Logs) < 2 || len(res.Traces) != 1 {
+		t.Fatalf("expected partial logs and traces on error, got: %+v", res)
+	}
+	if !strings.Contains(res.Logs[0], "before-error") {
+		t.Fatalf("expected first console.log preserved, got: %+v", res.Logs)
+	}
+	if strings.TrimSpace(res.Logs[1]) == "[error] {}" || !strings.Contains(res.Logs[1], "TypeError") {
+		t.Fatalf("expected console.error(e) to include TypeError details, got: %q", res.Logs[1])
+	}
+}
+
+func TestSandbox_PostAwaitInterruptAbortsImmediately(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	sb := NewSandbox(store, sup, logs)
+	prof := domain.Profile{
+		Name:           "postawait",
+		SelfManagement: domain.SelfMgmtReadOnly,
+		SandboxLimits: &domain.SandboxLimits{
+			ScriptTimeoutMs: 15000,
+			ToolTimeoutMs:   2000,
+			MaxMemoryMB:     4,
+			MaxToolCalls:    10,
+			MaxOutputBytes:  65536,
+		},
+	}
+
+	// Post-await runaway allocation must abort with memory limit exceeded instead of hanging 15s
+	_, err = sb.Execute(context.Background(), prof, ExecRequest{
+		Code: `
+			await codeway_mcp.list_profiles();
+			const chunks: Uint8Array[] = [];
+			while (true) {
+				const buf = new Uint8Array(128 * 1024);
+				buf[0] = chunks.length & 0xff;
+				chunks.push(buf);
+				for (let j = 0; j < 10000; j++) {}
+			}
+		`,
+	})
+	if err == nil || !strings.Contains(err.Error(), "memory limit exceeded") {
+		t.Fatalf("expected immediate memory limit exceeded after await, got: %v", err)
+	}
+}

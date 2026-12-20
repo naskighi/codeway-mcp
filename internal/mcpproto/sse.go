@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 )
 
 // SSETransport implements the legacy MCP HTTP+SSE transport (2024-11-05):
@@ -21,6 +20,7 @@ import (
 type SSETransport struct {
 	sseURL       string
 	headers      map[string]string
+	headerFn     HeaderProvider
 	streamClient *http.Client
 	postClient   *http.Client
 	onNotify     func(method string)
@@ -34,18 +34,24 @@ type SSETransport struct {
 
 	mu      sync.Mutex
 	pending map[string]chan RPCResponse
-	closed  bool
+	closed  atomic.Bool
 	closeCh chan struct{}
 	nextID  atomic.Int64
 }
 
 // NewSSETransport creates a legacy SSE client transport for remote MCP servers.
 func NewSSETransport(sseURL string, headers map[string]string, onNotify func(method string)) *SSETransport {
+	return NewSSETransportWithHeaders(sseURL, headers, nil, onNotify)
+}
+
+// NewSSETransportWithHeaders creates an SSE client transport with an optional dynamic HeaderProvider.
+func NewSSETransportWithHeaders(sseURL string, headers map[string]string, headerFn HeaderProvider, onNotify func(method string)) *SSETransport {
 	return &SSETransport{
 		sseURL:       sseURL,
 		headers:      headers,
+		headerFn:     headerFn,
 		streamClient: &http.Client{}, // persistent SSE stream, cancelled via streamCancel
-		postClient:   &http.Client{Timeout: 60 * time.Second},
+		postClient:   &http.Client{}, // per-request timeout governed by caller ctx
 		onNotify:     onNotify,
 		readyCh:      make(chan struct{}),
 		pending:      make(map[string]chan RPCResponse),
@@ -53,15 +59,29 @@ func NewSSETransport(sseURL string, headers map[string]string, onNotify func(met
 	}
 }
 
+func (t *SSETransport) IsClosed() bool {
+	return t.closed.Load()
+}
+
 func (t *SSETransport) ensureConnected(ctx context.Context) error {
 	t.connMu.Lock()
-	if t.closed {
+	if t.closed.Load() {
 		t.connMu.Unlock()
 		return fmt.Errorf("sse transport closed")
 	}
 	if t.connected {
 		t.connMu.Unlock()
 		return nil
+	}
+
+	var dynHeaders map[string]string
+	if t.headerFn != nil {
+		var err error
+		dynHeaders, err = t.headerFn(ctx)
+		if err != nil {
+			t.connMu.Unlock()
+			return err
+		}
 	}
 
 	streamCtx, cancel := context.WithCancel(context.Background())
@@ -76,6 +96,9 @@ func (t *SSETransport) ensureConnected(ctx context.Context) error {
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Cache-Control", "no-cache")
 	for k, v := range t.headers {
+		req.Header.Set(k, v)
+	}
+	for k, v := range dynHeaders {
 		req.Header.Set(k, v)
 	}
 
@@ -119,16 +142,24 @@ func (t *SSETransport) ensureConnected(ctx context.Context) error {
 
 	select {
 	case <-t.readyCh:
-		if t.initErr != nil {
-			return t.initErr
+		t.connMu.Lock()
+		initErr := t.initErr
+		t.connMu.Unlock()
+		if initErr != nil {
+			_ = t.Close()
+			return initErr
 		}
 		return nil
 	case <-t.closeCh:
-		if t.initErr != nil {
-			return t.initErr
+		t.connMu.Lock()
+		initErr := t.initErr
+		t.connMu.Unlock()
+		if initErr != nil {
+			return initErr
 		}
 		return fmt.Errorf("sse stream closed before receiving endpoint event")
 	case <-ctx.Done():
+		_ = t.Close()
 		return ctx.Err()
 	}
 }
@@ -158,13 +189,13 @@ func (t *SSETransport) readLoop(body io.ReadCloser) {
 
 		if ev == "endpoint" {
 			resolved, err := resolveEndpointURL(t.sseURL, strings.TrimSpace(payload))
+			t.connMu.Lock()
 			if err != nil {
 				t.initErr = err
 			} else {
-				t.connMu.Lock()
 				t.postEndpoint = resolved
-				t.connMu.Unlock()
 			}
+			t.connMu.Unlock()
 			if !readyOnce {
 				readyOnce = true
 				close(t.readyCh)
@@ -237,7 +268,7 @@ func (t *SSETransport) Call(ctx context.Context, method string, params any) (jso
 	ch := make(chan RPCResponse, 1)
 
 	t.mu.Lock()
-	if t.closed {
+	if t.closed.Load() {
 		t.mu.Unlock()
 		return nil, fmt.Errorf("sse transport closed")
 	}
@@ -263,7 +294,16 @@ func (t *SSETransport) Call(ctx context.Context, method string, params any) (jso
 		t.mu.Lock()
 		delete(t.pending, idKey)
 		t.mu.Unlock()
-		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
+		msg := strings.TrimSpace(string(bodyBytes))
+		if resp.StatusCode == http.StatusNotFound {
+			_ = t.Close()
+			return nil, fmt.Errorf("%w: http 404: %s", ErrSessionExpired, msg)
+		}
+		if resp.StatusCode == http.StatusUnauthorized {
+			_ = t.Close()
+			return nil, fmt.Errorf("%w: http 401: %s", ErrUnauthorized, msg)
+		}
+		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, msg)
 	}
 
 	// Support servers that also return direct JSON on POST 200 OK
@@ -323,6 +363,15 @@ func (t *SSETransport) postJSON(ctx context.Context, payload RPCRequest) (*http.
 		return nil, fmt.Errorf("sse endpoint not initialized")
 	}
 
+	var dynHeaders map[string]string
+	if t.headerFn != nil {
+		var err error
+		dynHeaders, err = t.headerFn(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	reqBody, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
@@ -336,16 +385,18 @@ func (t *SSETransport) postJSON(ctx context.Context, payload RPCRequest) (*http.
 	for k, v := range t.headers {
 		req.Header.Set(k, v)
 	}
+	for k, v := range dynHeaders {
+		req.Header.Set(k, v)
+	}
 	return t.postClient.Do(req)
 }
 
 func (t *SSETransport) Close() error {
 	t.mu.Lock()
-	if t.closed {
+	if !t.closed.CompareAndSwap(false, true) {
 		t.mu.Unlock()
 		return nil
 	}
-	t.closed = true
 	close(t.closeCh)
 	for k, ch := range t.pending {
 		delete(t.pending, k)
