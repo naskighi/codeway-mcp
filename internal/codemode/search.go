@@ -108,17 +108,27 @@ func SearchToolsDetailed(
 	}
 
 	if len(toIndex) > 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		// Use a 60s detached context so slow npx/uvx cold-starts aren't killed mid-download
+		// if search_tools returns after the 12s wait window.
+		bgCtx, bgCancel := context.WithTimeout(context.Background(), 60*time.Second)
 		var wg sync.WaitGroup
 		for _, tgt := range toIndex {
 			wg.Add(1)
 			go func(sName, iName string) {
 				defer wg.Done()
-				_, _ = sup.RefreshCatalog(ctx, sName, iName)
+				_, _ = sup.RefreshCatalog(bgCtx, sName, iName)
 			}(tgt.server, tgt.instance)
 		}
-		wg.Wait()
-		cancel()
+		doneCh := make(chan struct{})
+		go func() {
+			wg.Wait()
+			bgCancel()
+			close(doneCh)
+		}()
+		select {
+		case <-doneCh:
+		case <-time.After(12 * time.Second):
+		}
 
 		statusMap = make(map[string]domain.InstanceStatus)
 		for _, st := range sup.GetStatuses() {

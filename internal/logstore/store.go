@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -39,7 +40,7 @@ type Store struct {
 
 // Open opens (or creates) logs.db inside logDir with WAL mode and indexes.
 func Open(logDir string) (*Store, error) {
-	if err := os.MkdirAll(logDir, 0o755); err != nil {
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create log dir: %w", err)
 	}
 	dbPath := filepath.Join(logDir, "logs.db")
@@ -47,6 +48,7 @@ func Open(logDir string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
+	_ = os.Chmod(dbPath, 0o600)
 	db.SetMaxOpenConns(1) // avoid SQLITE_BUSY on single-writer embedded workload
 
 	for _, pragma := range []string{
@@ -101,6 +103,9 @@ func (s *Store) Record(entry domain.LogEntry) {
 	if entry.Timestamp == "" {
 		entry.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
 	}
+
+	entry.RequestPayload = sanitizePayload(entry.RequestPayload, 32*1024)
+	entry.ResponsePayload = sanitizePayload(entry.ResponsePayload, 32*1024)
 
 	s.mu.RLock()
 	if s.closed {
@@ -429,4 +434,17 @@ func nullInt64(v int64) any {
 		return nil
 	}
 	return v
+}
+
+var secretKeyValRe = regexp.MustCompile(`(?i)("(?:password|passwd|secret|token|apiKey|api_key|access_token|refresh_token|authorization|clientSecret|client_secret)"\s*:\s*)"([^"\\]|\\.)*"`)
+
+func sanitizePayload(s string, maxBytes int) string {
+	if s == "" {
+		return ""
+	}
+	s = secretKeyValRe.ReplaceAllString(s, `$1"[REDACTED]"`)
+	if maxBytes > 0 && len(s) > maxBytes {
+		return s[:maxBytes] + "... [truncated]"
+	}
+	return s
 }

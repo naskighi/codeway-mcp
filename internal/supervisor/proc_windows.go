@@ -4,11 +4,14 @@ package supervisor
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows/registry"
 )
 
 var (
@@ -63,13 +66,15 @@ var windowsShellCmds = map[string]bool{
 	"pip": true, "pip3": true, "uvx": true, "uv": true,
 }
 
-func prepareCommand(command string, args []string) (*exec.Cmd, error) {
+func prepareCommand(command string, args []string, pathEnv string) (*exec.Cmd, error) {
 	base := strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(filepath.Base(command), ".cmd"), ".exe"))
 	var cmd *exec.Cmd
 	useShell := windowsShellCmds[base]
-	if useShell {
-		// Prefer native .exe directly when available (e.g. uv.exe, uvx.exe, pip.exe) to avoid cmd.exe.
-		if resolved, err := exec.LookPath(command); err == nil && strings.EqualFold(filepath.Ext(resolved), ".exe") {
+	resolvedCmd := command
+	if resolved, err := lookPathWithEnv(command, pathEnv); err == nil {
+		resolvedCmd = resolved
+		if useShell && strings.EqualFold(filepath.Ext(resolved), ".exe") {
+			// Prefer native .exe directly when available (e.g. uv.exe, uvx.exe, pip.exe) to avoid cmd.exe.
 			useShell = false
 		}
 	}
@@ -85,13 +90,117 @@ func prepareCommand(command string, args []string) (*exec.Cmd, error) {
 		fullArgs := append([]string{"/c", command}, args...)
 		cmd = exec.Command("cmd.exe", fullArgs...)
 	} else {
-		cmd = exec.Command(command, args...)
+		cmd = exec.Command(resolvedCmd, args...)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
 		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
 	}
 	return cmd, nil
+}
+
+// augmentedPath merges the current process PATH with fresh HKLM/HKCU Windows registry PATH entries
+// and common runtime directories (nvm4w, uv, cargo) so Desktop apps launched at login still find node/npx/uvx.
+func augmentedPath(basePath string) string {
+	seen := make(map[string]bool)
+	var parts []string
+	addParts := func(raw string) {
+		for _, p := range strings.Split(raw, string(os.PathListSeparator)) {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			p = expandWindowsPercEnv(p)
+			norm := strings.ToLower(filepath.Clean(p))
+			if !seen[norm] {
+				seen[norm] = true
+				parts = append(parts, p)
+			}
+		}
+	}
+
+	addParts(basePath)
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`, registry.QUERY_VALUE); err == nil {
+		if v, _, err := k.GetStringValue("Path"); err == nil {
+			addParts(v)
+		}
+		_ = k.Close()
+	}
+	if k, err := registry.OpenKey(registry.CURRENT_USER, `Environment`, registry.QUERY_VALUE); err == nil {
+		if v, _, err := k.GetStringValue("Path"); err == nil {
+			addParts(v)
+		}
+		_ = k.Close()
+	}
+
+	var extra []string
+	if nvm := strings.TrimSpace(os.Getenv("NVM_SYMLINK")); nvm != "" {
+		extra = append(extra, nvm)
+	}
+	extra = append(extra, `C:\nvm4w\nodejs`)
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		extra = append(extra, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".cargo", "bin"))
+	}
+	for _, dir := range extra {
+		norm := strings.ToLower(filepath.Clean(dir))
+		if seen[norm] {
+			continue
+		}
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			seen[norm] = true
+			parts = append(parts, dir)
+		}
+	}
+	return strings.Join(parts, string(os.PathListSeparator))
+}
+
+func expandWindowsPercEnv(s string) string {
+	for {
+		start := strings.IndexByte(s, '%')
+		if start < 0 {
+			return s
+		}
+		end := strings.IndexByte(s[start+1:], '%')
+		if end < 0 {
+			return s
+		}
+		key := s[start+1 : start+1+end]
+		if key == "" {
+			return s
+		}
+		val := os.Getenv(key)
+		s = s[:start] + val + s[start+1+end+1:]
+	}
+}
+
+func lookPathWithEnv(command, pathEnv string) (string, error) {
+	if p, err := exec.LookPath(command); err == nil {
+		return p, nil
+	}
+	if pathEnv == "" || strings.ContainsAny(command, `/\`) {
+		return "", exec.ErrNotFound
+	}
+	exts := []string{""}
+	if filepath.Ext(command) == "" {
+		if pe := os.Getenv("PATHEXT"); pe != "" {
+			exts = strings.Split(pe, ";")
+		} else {
+			exts = []string{".COM", ".EXE", ".BAT", ".CMD"}
+		}
+	}
+	for _, dir := range strings.Split(pathEnv, string(os.PathListSeparator)) {
+		dir = strings.TrimSpace(dir)
+		if dir == "" {
+			continue
+		}
+		for _, ext := range exts {
+			cand := filepath.Join(dir, command+ext)
+			if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+				return cand, nil
+			}
+		}
+	}
+	return "", exec.ErrNotFound
 }
 
 func validateWindowsShellToken(s string) error {

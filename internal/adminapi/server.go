@@ -177,7 +177,11 @@ func (s *Server) StartAt(host string, port int) error {
 	if err != nil {
 		return err
 	}
-	s.httpSrv = &http.Server{Handler: s.Handler()}
+	s.httpSrv = &http.Server{
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	go func() {
 		_ = s.httpSrv.Serve(ln)
 	}()

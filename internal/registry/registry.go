@@ -17,9 +17,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/netguard"
 )
 
 const (
@@ -205,7 +207,7 @@ type cached struct {
 // NewClient returns a Client. resolve may be nil.
 func NewClient(resolve HeaderResolver) *Client {
 	return &Client{
-		hc:       &http.Client{Timeout: 30 * time.Second},
+		hc:       netguard.NewSafeExternalClient(30*time.Second, netguard.Options{AllowLoopback: testing.Testing()}),
 		resolve:  resolve,
 		cache:    make(map[string]cached),
 		catalogs: make(map[string]*parsedCatalog),

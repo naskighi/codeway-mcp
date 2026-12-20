@@ -360,11 +360,20 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	defaultIdle := settings.DefaultIdleMinutes * 60
 
 	buildServerProxy := func(srvName string, defaultInst string, tools []domain.ToolInfo) *goja.Object {
-		makeInstObj := func(instName string) *goja.Object {
-			obj := vm.NewObject()
+		var makeInstObj func(instName string, isRoot bool) *goja.Object
+		makeInstObj = func(instName string, isRoot bool) *goja.Object {
+			known := make(map[string]goja.Value, len(tools)*2+4)
+			var keys []string
+			addKnown := func(k string, v goja.Value) {
+				if _, exists := known[k]; !exists {
+					keys = append(keys, k)
+				}
+				known[k] = v
+			}
+
 			for _, t := range tools {
 				toolName := t.Name
-				_ = obj.Set(SafeIdent(toolName), func(call goja.FunctionCall) goja.Value {
+				fn := vm.ToValue(func(call goja.FunctionCall) goja.Value {
 					var args map[string]any
 					if len(call.Arguments) > 0 && !goja.IsUndefined(call.Arguments[0]) && !goja.IsNull(call.Arguments[0]) {
 						exported := call.Arguments[0].Export()
@@ -374,15 +383,21 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 					}
 					return vm.ToValue(dispatchMCPCall(srvName, instName, toolName, args))
 				})
+				addKnown(toolName, fn)
+				if safe := SafeIdent(toolName); safe != toolName {
+					if _, collision := known[safe]; !collision {
+						addKnown(safe, fn)
+					}
+				}
 			}
 			if srvName != "codeway_mcp" {
-				_ = obj.Set("$readResource", func(call goja.FunctionCall) goja.Value {
+				addKnown("$readResource", vm.ToValue(func(call goja.FunctionCall) goja.Value {
 					if len(call.Arguments) == 0 {
 						panic(vm.NewTypeError("$readResource(uri) requires a URI"))
 					}
 					return vm.ToValue(dispatchResourceRead(srvName, instName, call.Arguments[0].String()))
-				})
-				_ = obj.Set("$getPrompt", func(call goja.FunctionCall) goja.Value {
+				}))
+				addKnown("$getPrompt", vm.ToValue(func(call goja.FunctionCall) goja.Value {
 					if len(call.Arguments) == 0 {
 						panic(vm.NewTypeError("$getPrompt(name, args?) requires a prompt name"))
 					}
@@ -395,26 +410,38 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 						}
 					}
 					return vm.ToValue(dispatchPromptGet(srvName, instName, call.Arguments[0].String(), pArgs))
-				})
+				}))
 			}
-			return obj
+			if isRoot {
+				addKnown("with", vm.ToValue(func(call goja.FunctionCall) goja.Value {
+					if len(call.Arguments) == 0 {
+						panic(vm.NewTypeError("with(instance) requires an instance name"))
+					}
+					return makeInstObj(call.Arguments[0].String(), false)
+				}))
+			}
+
+			return vm.NewDynamicObject(&dynamicServerProxy{
+				vm:       vm,
+				srvName:  srvName,
+				instName: instName,
+				known:    known,
+				keys:     keys,
+				dispatch: dispatchMCPCall,
+			})
 		}
 
-		root := makeInstObj(defaultInst)
-		_ = root.Set("with", func(call goja.FunctionCall) goja.Value {
-			if len(call.Arguments) == 0 {
-				panic(vm.NewTypeError("with(instance) requires an instance name"))
-			}
-			instName := call.Arguments[0].String()
-			return makeInstObj(instName)
-		})
-		return root
+		return makeInstObj(defaultInst, true)
 	}
 
 	// Inject authorized servers
 	for _, srv := range sb.store.GetServers() {
 		if srv.Disabled {
 			continue
+		}
+		ident := SafeIdent(srv.Name)
+		if ident == "console" || ident == "mcp" || ident == "codeway_mcp" {
+			continue // reserved sandbox globals; still reachable via mcp.call(srv.Name, ...)
 		}
 		effs := srv.ResolveInstances(defaultIdle)
 		var allowedInsts []string
@@ -431,7 +458,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		if len(allowedInsts) == 0 {
 			continue
 		}
-		_ = vm.Set(SafeIdent(srv.Name), buildServerProxy(srv.Name, allowedInsts[0], tools))
+		_ = vm.Set(ident, buildServerProxy(srv.Name, allowedInsts[0], tools))
 	}
 
 	// Inject codeway_mcp if enabled on profile
@@ -717,6 +744,42 @@ func readLiveHeapBytes() uint64 {
 	}
 	return 0
 }
+
+type dynamicServerProxy struct {
+	vm       *goja.Runtime
+	srvName  string
+	instName string
+	known    map[string]goja.Value
+	keys     []string
+	dispatch func(srvName, instName, toolName string, args map[string]any) *goja.Promise
+}
+
+func (d *dynamicServerProxy) Get(key string) goja.Value {
+	if v, ok := d.known[key]; ok {
+		return v
+	}
+	switch key {
+	case "then", "toJSON", "valueOf", "toString", "inspect", "constructor":
+		return nil
+	}
+	if d.srvName == "codeway_mcp" {
+		return nil
+	}
+	return d.vm.ToValue(func(call goja.FunctionCall) goja.Value {
+		var args map[string]any
+		if len(call.Arguments) > 0 && !goja.IsUndefined(call.Arguments[0]) && !goja.IsNull(call.Arguments[0]) {
+			if m, ok := call.Arguments[0].Export().(map[string]any); ok {
+				args = m
+			}
+		}
+		return d.vm.ToValue(d.dispatch(d.srvName, d.instName, key, args))
+	})
+}
+
+func (d *dynamicServerProxy) Set(string, goja.Value) bool { return false }
+func (d *dynamicServerProxy) Has(key string) bool         { _, ok := d.known[key]; return ok }
+func (d *dynamicServerProxy) Delete(string) bool          { return false }
+func (d *dynamicServerProxy) Keys() []string              { return d.keys }
 
 func firstNonEmpty(a, b string) string {
 	if a != "" {

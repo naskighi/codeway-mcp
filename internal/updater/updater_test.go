@@ -64,4 +64,16 @@ func TestDownloadUpdate_VerifiesSHA256Checksum(t *testing.T) {
 		}
 		t.Fatalf("expected checksum mismatch error, got: %v", err)
 	}
+
+	// 3. Missing checksum fails closed (never installs unverified binary)
+	pNoSum, err := DownloadUpdate(context.Background(), &UpdateInfo{
+		DownloadURL: srv.URL + "/bin",
+		AssetName:   "codeway-mcp-windows-amd64.exe",
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "checksum verification required") {
+		if pNoSum != "" {
+			_ = os.Remove(pNoSum)
+		}
+		t.Fatalf("expected checksum verification required error, got: %v", err)
+	}
 }

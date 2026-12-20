@@ -179,12 +179,14 @@ func DownloadUpdate(ctx context.Context, info *UpdateInfo, progressFn func(downl
 			return "", fmt.Errorf("checksum lookup failed: %w", csErr)
 		}
 	}
-	if expectedHex != "" {
-		actualHex := hex.EncodeToString(hasher.Sum(nil))
-		if actualHex != expectedHex {
-			os.Remove(tmpPath)
-			return "", fmt.Errorf("checksum mismatch for %s: expected %s, got %s", info.AssetName, expectedHex, actualHex)
-		}
+	if expectedHex == "" {
+		os.Remove(tmpPath)
+		return "", fmt.Errorf("checksum verification required: no SHA-256 checksum available for %s", info.AssetName)
+	}
+	actualHex := hex.EncodeToString(hasher.Sum(nil))
+	if actualHex != expectedHex {
+		os.Remove(tmpPath)
+		return "", fmt.Errorf("checksum mismatch for %s: expected %s, got %s", info.AssetName, expectedHex, actualHex)
 	}
 
 	return tmpPath, nil

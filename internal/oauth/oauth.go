@@ -12,9 +12,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/netguard"
 )
 
 // Metadata holds discovered OAuth 2.1 authorization server endpoints.
@@ -44,7 +46,7 @@ func DiscoverMetadata(ctx context.Context, mcpURL string) (Metadata, error) {
 		return Metadata{}, fmt.Errorf("invalid MCP server URL %q", mcpURL)
 	}
 	origin := u.Scheme + "://" + u.Host
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := netguard.NewSafeExternalClient(10*time.Second, netguard.Options{AllowLoopback: testing.Testing()})
 
 	authServerBase := origin
 	// 1. Try RFC 9728 Protected Resource Metadata
@@ -225,7 +227,11 @@ func StartPKCEFlow(
 
 	doneCh := make(chan error, 1)
 	mux := http.NewServeMux()
-	srv := &http.Server{Handler: mux}
+	srv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
 		rq := r.URL.Query()
