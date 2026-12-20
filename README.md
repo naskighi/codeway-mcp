@@ -145,6 +145,49 @@ codeway-mcp update check       # Verifica nova versão no GitHub Releases
 codeway-mcp update apply       # Baixa e substitui o executável
 ```
 
+## 🔐 Segredos em cofres (Infisical e outros)
+
+Em vez de gravar tokens no `servers.json`, use **referências** nos valores de `env`, `args`, `headers` e `url`:
+
+| Sintaxe | Origem |
+| :--- | :--- |
+| `${VAR}` | Variável de ambiente do processo (comportamento original, vazio se não existir) |
+| `${infisical:/pasta/CHAVE}` | Cofre `infisical`, ambiente padrão do provedor |
+| `${infisical:dev@/pasta/CHAVE}` | Cofre `infisical`, ambiente `dev` |
+
+`${VAR}` continua resolvendo **somente** pelo ambiente do processo. Apenas a forma `${provedor:...}` consulta um cofre. Uma referência a cofre que não resolve (provedor ausente, segredo inexistente, cofre fora do ar) **impede a instância de iniciar** e aparece no status dela, em vez de subir com valor vazio.
+
+### Configurar um provedor
+Em **Configurações → Segurança & Cofres** (ou no `settings.json`, chave `secretProviders`):
+
+```json
+{
+  "secretProviders": {
+    "infisical": {
+      "type": "infisical",
+      "siteUrl": "https://secrets.exemplo.com",
+      "projectId": "<id-do-projeto>",
+      "environment": "prod",
+      "clientId": "${INFISICAL_CLIENT_ID}",
+      "clientSecret": "${INFISICAL_CLIENT_SECRET}"
+    },
+    "op": { "type": "exec", "command": "op", "args": ["read", "{ref}"] }
+  }
+}
+```
+
+- O **nome** do provedor é o prefixo da referência (`${infisical:...}`, `${op:...}`).
+- `clientId`/`clientSecret` do Infisical aceitam valor literal (mascarado na API e na UI) ou `${VAR}`. **Não** aceitam referência a cofre (seria circular), e a validação rejeita isso.
+- `type: "exec"` roda o comando configurado **sem shell**, troca `{ref}` nos argumentos pela referência e lê o valor da saída padrão. Serve para 1Password (`op`), Bitwarden (`bw`), Vault, Azure etc. Tem o mesmo nível de confiança de cadastrar um servidor `stdio`.
+- Os valores resolvidos ficam só em memória (cache de 5 min por padrão, `cacheTtlSec`). Se o cofre cair, o último valor lido há menos de 1 hora continua valendo.
+- A chave da IA de cadastro (`ai.apiKey`) também aceita `${VAR}` e `${provedor:...}`.
+- Referências aparecem em texto claro na UI e na API. Valores literais continuam mascarados.
+- Para aplicar um segredo alterado no cofre, reinicie a instância depois do fim do cache.
+
+API: `POST /api/secret-providers/{nome}/test` (testa a conexão) e `GET /api/secret-providers/{nome}/keys?path=/pasta&env=prod` (lista **apenas nomes** de chaves).
+
+---
+
 ## 🏷️ Release
 
 O workflow `.github/workflows/release.yml` publica uma versão sempre que uma tag `vX.Y.Z` é enviada:
