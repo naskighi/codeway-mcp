@@ -8,11 +8,13 @@ export interface InstanceConfig {
   description?: string;
   args?: string[];
   env?: Record<string, string>;
+  publicEnv?: string[];
   url?: string;
   headers?: Record<string, string>;
   disabled?: boolean;
   lifecycle?: LifecycleMode;
   idleTimeoutSec?: number;
+  startupTimeoutSec?: number;
 }
 
 export interface InstanceStatus {
@@ -36,11 +38,13 @@ export interface ServerConfig {
   command?: string;
   args?: string[];
   env?: Record<string, string>;
+  publicEnv?: string[];
   url?: string;
   headers?: Record<string, string>;
   disabled?: boolean;
   lifecycle?: LifecycleMode;
   idleTimeoutSec?: number;
+  startupTimeoutSec?: number;
   instances?: InstanceConfig[];
   instanceStatuses?: InstanceStatus[];
 }

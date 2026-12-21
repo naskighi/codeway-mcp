@@ -60,9 +60,10 @@ type OAuthConfig struct {
 type InstanceConfig struct {
 	Name           string            `json:"name"`
 	Description    string            `json:"description,omitempty"`
-	Args           []string          `json:"args,omitempty"`
-	Env            map[string]string `json:"env,omitempty"`
-	URL            string            `json:"url,omitempty"`
+	Args              []string          `json:"args,omitempty"`
+	Env               map[string]string `json:"env,omitempty"`
+	PublicEnv         []string          `json:"publicEnv,omitempty"`
+	URL               string            `json:"url,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
 	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
@@ -79,9 +80,10 @@ type ServerConfig struct {
 	SourceURL      string            `json:"sourceUrl,omitempty"`
 	Type           TransportType     `json:"type,omitempty"`
 	Command        string            `json:"command,omitempty"`
-	Args           []string          `json:"args,omitempty"`
-	Env            map[string]string `json:"env,omitempty"`
-	URL            string            `json:"url,omitempty"`
+	Args              []string          `json:"args,omitempty"`
+	Env               map[string]string `json:"env,omitempty"`
+	PublicEnv         []string          `json:"publicEnv,omitempty"`
+	URL               string            `json:"url,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
 	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
@@ -100,9 +102,10 @@ type EffectiveInstance struct {
 	SourceURL      string            `json:"sourceUrl,omitempty"`
 	Transport      TransportType     `json:"transport"`
 	Command        string            `json:"command,omitempty"`
-	Args           []string          `json:"args,omitempty"`
-	Env            map[string]string `json:"env,omitempty"`
-	URL            string            `json:"url,omitempty"`
+	Args              []string          `json:"args,omitempty"`
+	Env               map[string]string `json:"env,omitempty"`
+	PublicEnv         []string          `json:"publicEnv,omitempty"`
+	URL               string            `json:"url,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
 	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled"`
