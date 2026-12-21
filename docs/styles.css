@@ -291,12 +291,32 @@ code, pre {
 }
 
 /* Showcase / Real Screenshot */
+.showcase-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 20px;
+  align-items: center;
+}
+
 .showcase-wrap {
   position: relative;
   border-radius: 18px;
   padding: 10px;
   background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(99, 102, 241, 0.22));
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+}
+
+.showcase-mobile-wrap {
+  padding: 10px;
+  border-radius: 26px;
+  background: linear-gradient(160deg, rgba(34, 211, 238, 0.25), rgba(99, 102, 241, 0.28));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  max-width: 260px;
+  margin: 0 auto;
+}
+
+.showcase-mobile-wrap .showcase-frame {
+  border-radius: 18px;
 }
 
 .showcase-frame {
@@ -1180,7 +1200,8 @@ code, pre {
   .sim-grid,
   .lab-grid,
   .dual-grid,
-  .cta-grid {
+  .cta-grid,
+  .showcase-stage {
     grid-template-columns: 1fr;
   }
 
