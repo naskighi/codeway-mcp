@@ -833,3 +833,83 @@ func TestSelfAdmin_InstanceLifecycleTools(t *testing.T) {
 		t.Fatalf("expected error removing non-existent instance")
 	}
 }
+
+func TestSelfAdmin_UpdateServerPreservesInstancesAndSecrets(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{
+			Name:              "sqlserver",
+			Description:       "MSSQL server",
+			Command:           "npx",
+			Args:              []string{"-y", "@piyapat/mssql-mcp-server"},
+			Env:               map[string]string{"MASTER_KEY": "secret-123", "OLD_VAR": "drop"},
+			StartupTimeoutSec: 30,
+			Instances: []domain.InstanceConfig{
+				{Name: "db1", Env: map[string]string{"DB": "db1"}},
+				{Name: "db2", Env: map[string]string{"DB": "db2"}},
+			},
+		},
+	})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	roProf := domain.Profile{Name: "ro", SelfManagement: domain.SelfMgmtReadOnly}
+	admProf := domain.Profile{Name: "adm", SelfManagement: domain.SelfMgmtAdmin}
+	ctx := context.Background()
+
+	if _, err := ExecuteSelfAdmin(ctx, store, sup, logs, roProf, "update_server", map[string]any{"name": "sqlserver", "command": "node"}); err == nil {
+		t.Fatalf("expected ACCESS_DENIED for readonly update_server")
+	}
+
+	out, err := ExecuteSelfAdmin(ctx, store, sup, logs, admProf, "update_server", map[string]any{
+		"name":              "sqlserver",
+		"command":           "node",
+		"args":              []any{"C:/global/mssql/index.js"},
+		"startupTimeoutSec": float64(120),
+		"env": map[string]any{
+			"MASTER_KEY": domain.MaskedSecret,
+			"OLD_VAR":    nil,
+			"NEW_VAR":    "kept",
+		},
+	})
+	if err != nil {
+		t.Fatalf("update_server failed: %v", err)
+	}
+	maskedSrv := out.(domain.ServerConfig)
+	if maskedSrv.Env["MASTER_KEY"] != domain.MaskedSecret || maskedSrv.Env["NEW_VAR"] != domain.MaskedSecret {
+		t.Fatalf("expected masked env in update_server output, got %+v", maskedSrv.Env)
+	}
+
+	srv, ok := store.GetServer("sqlserver")
+	if !ok {
+		t.Fatalf("sqlserver missing after update")
+	}
+	if srv.Command != "node" || len(srv.Args) != 1 || srv.Args[0] != "C:/global/mssql/index.js" {
+		t.Fatalf("unexpected command/args: %s %+v", srv.Command, srv.Args)
+	}
+	if srv.StartupTimeoutSec != 120 || srv.Description != "MSSQL server" {
+		t.Fatalf("expected startupTimeoutSec=120 and preserved description, got %d %q", srv.StartupTimeoutSec, srv.Description)
+	}
+	if len(srv.Instances) != 2 || srv.Instances[0].Name != "db1" || srv.Instances[1].Name != "db2" {
+		t.Fatalf("expected instances to be preserved, got %+v", srv.Instances)
+	}
+	if srv.Env["MASTER_KEY"] != "secret-123" || srv.Env["NEW_VAR"] != "kept" {
+		t.Fatalf("expected real secret preserved and NEW_VAR set, got %+v", srv.Env)
+	}
+	if _, hasOld := srv.Env["OLD_VAR"]; hasOld {
+		t.Fatalf("expected OLD_VAR to be deleted via nil")
+	}
+}
