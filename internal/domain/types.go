@@ -466,7 +466,7 @@ type SessionInfo struct {
 type LogEntry struct {
 	ID              string `json:"id"`
 	Timestamp       string `json:"timestamp"`
-	Type            string `json:"type"` // code_exec | tool_call | connection | process | self_admin
+	Type            string `json:"type"` // code_exec | search_tools | tool_call | connection | process | self_admin
 	Profile         string `json:"profile,omitempty"`
 	Server          string `json:"server,omitempty"`
 	Instance        string `json:"instance,omitempty"`
