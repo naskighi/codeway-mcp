@@ -682,3 +682,154 @@ func TestSandbox_BatteriesIncludedAndBM25Search(t *testing.T) {
 		}
 	}
 }
+
+func TestSelfAdmin_InstanceLifecycleTools(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{
+			Name:    "svc",
+			Command: "npx",
+			Instances: []domain.InstanceConfig{
+				{Name: "keep-me", Description: "Untouched sibling", Env: map[string]string{"KEEP": "1"}},
+			},
+		},
+	})
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	// 1. Schema exposure check
+	adminTools := SelfAdminTools(domain.SelfMgmtAdmin)
+	toolMap := make(map[string]domain.ToolInfo, len(adminTools))
+	for _, tl := range adminTools {
+		toolMap[tl.Name] = tl
+	}
+	for _, reqName := range []string{"add_instance", "update_instance", "remove_instance"} {
+		if _, ok := toolMap[reqName]; !ok {
+			t.Fatalf("expected %s in admin SelfAdminTools", reqName)
+		}
+	}
+	if props, ok := toolMap["add_instance"].InputSchema["properties"].(map[string]any); !ok || props["env"] == nil {
+		t.Fatalf("expected add_instance InputSchema to advertise env property")
+	}
+	for _, tl := range SelfAdminTools(domain.SelfMgmtReadOnly) {
+		if tl.Name == "update_instance" || tl.Name == "remove_instance" || tl.Name == "add_instance" {
+			t.Fatalf("write tool %s must not be exposed to readonly profile", tl.Name)
+		}
+	}
+
+	roProf := domain.Profile{Name: "ro", SelfManagement: domain.SelfMgmtReadOnly}
+	admProf := domain.Profile{Name: "adm", SelfManagement: domain.SelfMgmtAdmin}
+	ctx := context.Background()
+
+	// 2. Read-only rejection
+	if _, err := ExecuteSelfAdmin(ctx, store, sup, logs, roProf, "update_instance", map[string]any{"server": "svc", "instance": "keep-me"}); err == nil {
+		t.Fatalf("expected ACCESS_DENIED for readonly update_instance")
+	}
+	if _, err := ExecuteSelfAdmin(ctx, store, sup, logs, roProf, "remove_instance", map[string]any{"server": "svc", "instance": "keep-me"}); err == nil {
+		t.Fatalf("expected ACCESS_DENIED for readonly remove_instance")
+	}
+
+	// 3. add_instance with env/args/description/lifecycle + secret masking
+	addOut, err := ExecuteSelfAdmin(ctx, store, sup, logs, admProf, "add_instance", map[string]any{
+		"server":      "svc",
+		"instance":    "prod",
+		"description": "Production instance",
+		"args":        []any{"-y", "@org/mcp"},
+		"lifecycle":   "lazy",
+		"env": map[string]any{
+			"API_TOKEN": "super-secret-value",
+			"MODE":      "production",
+		},
+	})
+	if err != nil {
+		t.Fatalf("add_instance failed: %v", err)
+	}
+	addMap := addOut.(map[string]any)
+	instMasked := addMap["instance"].(domain.InstanceConfig)
+	if instMasked.Env["API_TOKEN"] != domain.MaskedSecret || instMasked.Env["MODE"] != domain.MaskedSecret {
+		t.Fatalf("expected masked env in add_instance output, got %+v", instMasked.Env)
+	}
+
+	// 4. update_instance partial merge, nil-delete, and secret preservation
+	updOut, err := ExecuteSelfAdmin(ctx, store, sup, logs, admProf, "update_instance", map[string]any{
+		"server":   "svc",
+		"instance": "prod",
+		"env": map[string]any{
+			"API_TOKEN": domain.MaskedSecret,
+			"MODE":      nil,
+			"REGION":    "us-east-1",
+		},
+	})
+	if err != nil {
+		t.Fatalf("update_instance merge failed: %v", err)
+	}
+	updMap := updOut.(map[string]any)
+	updMasked := updMap["instance"].(domain.InstanceConfig)
+	if updMasked.Description != "Production instance" || updMasked.Lifecycle != domain.LifecycleLazy {
+		t.Fatalf("expected omitted fields to be preserved, got %+v", updMasked)
+	}
+	if _, hasMode := updMasked.Env["MODE"]; hasMode {
+		t.Fatalf("expected MODE to be deleted via nil")
+	}
+	if updMasked.Env["REGION"] != domain.MaskedSecret || updMasked.Env["API_TOKEN"] != domain.MaskedSecret {
+		t.Fatalf("unexpected masked env after update_instance: %+v", updMasked.Env)
+	}
+
+	// Verify real secret and merged env values are stored intact in config
+	srv, ok := store.GetServer("svc")
+	if !ok || len(srv.Instances) != 2 {
+		t.Fatalf("expected 2 instances on svc, got %+v", srv.Instances)
+	}
+	if srv.Instances[1].Env["API_TOKEN"] != "super-secret-value" || srv.Instances[1].Env["REGION"] != "us-east-1" {
+		t.Fatalf("expected real API_TOKEN and REGION to be preserved, got %+v", srv.Instances[1].Env)
+	}
+
+	// 5. update_instance replaceEnv: true
+	if _, err := ExecuteSelfAdmin(ctx, store, sup, logs, admProf, "update_instance", map[string]any{
+		"server":     "svc",
+		"instance":   "prod",
+		"replaceEnv": true,
+		"env": map[string]any{
+			"ONLY_THIS": "yes",
+		},
+	}); err != nil {
+		t.Fatalf("update_instance replaceEnv failed: %v", err)
+	}
+	srv, _ = store.GetServer("svc")
+	if len(srv.Instances[1].Env) != 1 || srv.Instances[1].Env["ONLY_THIS"] != "yes" {
+		t.Fatalf("expected replaced env, got %+v", srv.Instances[1].Env)
+	}
+
+	// 6. remove_instance removes prod while keeping keep-me intact
+	if _, err := ExecuteSelfAdmin(ctx, store, sup, logs, admProf, "remove_instance", map[string]any{
+		"server":   "svc",
+		"instance": "prod",
+	}); err != nil {
+		t.Fatalf("remove_instance failed: %v", err)
+	}
+	srv, _ = store.GetServer("svc")
+	if len(srv.Instances) != 1 || srv.Instances[0].Name != "keep-me" || srv.Instances[0].Env["KEEP"] != "1" {
+		t.Fatalf("expected keep-me to remain intact, got %+v", srv.Instances)
+	}
+
+	// 7. Missing server / instance errors
+	if _, err := ExecuteSelfAdmin(ctx, store, sup, logs, admProf, "remove_instance", map[string]any{
+		"server":   "svc",
+		"instance": "prod",
+	}); err == nil {
+		t.Fatalf("expected error removing non-existent instance")
+	}
+}
