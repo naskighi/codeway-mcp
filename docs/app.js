@@ -687,6 +687,12 @@ function applyLanguage(lang, { persist = false, animateSim = false } = {}) {
 
   document.documentElement.lang = currentLang;
   document.title = dict.meta.title;
+
+  const previewSrc = currentLang === "en" ? "assets/dashboard-preview-en.jpg" : "assets/dashboard-preview.jpg";
+  const showcaseImg = document.getElementById("showcase-img");
+  const lightboxImg = document.getElementById("showcase-lightbox-img");
+  if (showcaseImg) showcaseImg.src = previewSrc;
+  if (lightboxImg) lightboxImg.src = previewSrc;
   const metaDesc = document.querySelector('meta[name="description"]');
   if (metaDesc) metaDesc.setAttribute("content", dict.meta.description);
 
