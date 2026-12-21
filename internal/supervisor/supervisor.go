@@ -24,6 +24,7 @@ import (
 
 const (
 	maxConsecutiveFailures = 5
+	maxConcurrentStarts    = 6
 	healthCheckInterval    = 30 * time.Second
 	idleSweepInterval      = 30 * time.Second
 	stableUptimeReset      = 60 * time.Second
@@ -63,6 +64,7 @@ type Supervisor struct {
 	subsMu    sync.RWMutex
 	subs      map[string]chan ServerEvent
 	stopCh    chan struct{}
+	startSem  chan struct{}
 	secrets   *secrets.Manager
 }
 
@@ -74,6 +76,7 @@ func New(store *config.Store, logs *logstore.Store) *Supervisor {
 		instances: make(map[string]*managedInstance),
 		subs:      make(map[string]chan ServerEvent),
 		stopCh:    make(chan struct{}),
+		startSem:  make(chan struct{}, maxConcurrentStarts),
 		secrets: secrets.NewManager(func() map[string]domain.SecretProviderConfig {
 			return store.GetSettings().SecretProviders
 		}),
@@ -541,7 +544,28 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		_ = mi.client.Close()
 		mi.client = nil
 	}
+	mi.mu.Unlock()
 
+	if s.startSem != nil {
+		select {
+		case s.startSem <- struct{}{}:
+			defer func() { <-s.startSem }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	mi.mu.Lock()
+	// Re-check after waiting on semaphore in case state changed while queued.
+	if mi.cfg.Disabled {
+		cfg := mi.cfg
+		mi.mu.Unlock()
+		return fmt.Errorf("instance %s/%s is disabled", cfg.ServerName, cfg.InstanceName)
+	}
+	if mi.status.State == domain.StateOnline && mi.client != nil && !mi.client.IsClosed() {
+		mi.mu.Unlock()
+		return nil
+	}
 	mi.stopping = false
 	mi.status.State = domain.StateStarting
 	mi.status.LastError = ""
@@ -752,6 +776,10 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 	}
 
 	// MCP handshake + tool discovery with retries for slow npx/uvx startups
+	attemptTimeout := 15 * time.Second
+	if cfg.StartupTimeoutSec > 0 {
+		attemptTimeout = time.Duration(cfg.StartupTimeoutSec) * time.Second
+	}
 	var srvName, srvVer, srvDesc string
 	var hsErr error
 	for attempt := 0; attempt < 3; attempt++ {
@@ -759,7 +787,7 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			hsErr = ctx.Err()
 			break
 		}
-		hsCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		hsCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
 		srvName, srvVer, srvDesc, hsErr = client.Initialize(hsCtx)
 		cancel()
 		if hsErr == nil {

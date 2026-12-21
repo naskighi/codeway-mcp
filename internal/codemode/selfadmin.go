@@ -31,7 +31,24 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 
 	admin := []domain.ToolInfo{
 		{Name: "install_server", Description: "Install/register a new MCP server", InputSchema: objSchema(map[string]any{
-			"name": strProp("Unique server slug"), "command": strProp("Command for stdio"), "args": arrProp("Arguments"), "url": strProp("URL for http/sse"), "type": strProp("stdio|sse|streamable-http"), "description": strProp("Description"), "lifecycle": strProp("lazy|always-on"),
+			"name": strProp("Unique server slug"), "command": strProp("Command for stdio"), "args": arrProp("Arguments"), "url": strProp("URL for http/sse"), "type": strProp("stdio|sse|streamable-http"), "description": strProp("Description"), "lifecycle": strProp("lazy|always-on"), "startupTimeoutSec": numProp("Optional handshake/startup timeout in seconds"),
+		}, []string{"name"})},
+		{Name: "update_server", Description: "Update an existing MCP server without removing its instances or profile permissions (partial update; env/headers merge by default)", InputSchema: objSchema(map[string]any{
+			"name":              strProp("Existing server slug"),
+			"description":       strProp("Server description"),
+			"sourceUrl":         strProp("Source repository or homepage URL"),
+			"type":              strProp("Transport type (stdio|sse|streamable-http)"),
+			"command":           strProp("Command for stdio"),
+			"args":              arrProp("Command arguments"),
+			"env":               objProp("Environment variables to set or update (merges with existing; set a key to null to remove it, or pass replaceEnv: true to replace all)"),
+			"replaceEnv":        boolProp("If true, replace env entirely instead of merging with existing keys"),
+			"url":               strProp("URL for http/sse"),
+			"headers":           objProp("HTTP headers to set or update (merges with existing; set a key to null to remove it, or pass replaceHeaders: true to replace all)"),
+			"replaceHeaders":    boolProp("If true, replace headers entirely instead of merging with existing keys"),
+			"lifecycle":         strProp("Lifecycle mode (lazy|always-on)"),
+			"idleTimeoutSec":    numProp("Idle timeout in seconds"),
+			"startupTimeoutSec": numProp("Handshake/startup timeout in seconds"),
+			"disabled":          boolProp("Disable or enable the entire server"),
 		}, []string{"name"})},
 		{Name: "import_servers_json", Description: "Import one or more MCP servers from flexible JSON", InputSchema: objSchema(map[string]any{"rawJson": strProp("Raw JSON config")}, []string{"rawJson"})},
 		{Name: "remove_server", Description: "Remove an MCP server", InputSchema: objSchema(map[string]any{"name": strProp("Server name")}, []string{"name"})},
@@ -45,9 +62,10 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 			"env":            objProp("Optional environment variables map"),
 			"url":            strProp("Optional URL override for http/sse"),
 			"headers":        objProp("Optional HTTP headers map"),
-			"lifecycle":      strProp("Optional lifecycle override (lazy|always-on)"),
-			"idleTimeoutSec": numProp("Optional idle timeout in seconds"),
-			"disabled":       boolProp("Whether the instance starts disabled"),
+			"lifecycle":         strProp("Optional lifecycle override (lazy|always-on)"),
+			"idleTimeoutSec":    numProp("Optional idle timeout in seconds"),
+			"startupTimeoutSec": numProp("Optional handshake/startup timeout in seconds"),
+			"disabled":          boolProp("Whether the instance starts disabled"),
 		}, []string{"server", "instance"})},
 		{Name: "update_instance", Description: "Update an existing named instance on a server (partial update; env/headers merge by default)", InputSchema: objSchema(map[string]any{
 			"server":         strProp("Server name"),
@@ -59,9 +77,10 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 			"url":            strProp("URL override for http/sse"),
 			"headers":        objProp("HTTP headers to set or update (merges with existing; set a key to null to remove it, or pass replaceHeaders: true to replace all)"),
 			"replaceHeaders": boolProp("If true, replace headers entirely instead of merging with existing keys"),
-			"lifecycle":      strProp("Lifecycle override (lazy|always-on)"),
-			"idleTimeoutSec": numProp("Idle timeout in seconds"),
-			"disabled":       boolProp("Disable or enable this instance"),
+			"lifecycle":         strProp("Lifecycle override (lazy|always-on)"),
+			"idleTimeoutSec":    numProp("Idle timeout in seconds"),
+			"startupTimeoutSec": numProp("Handshake/startup timeout in seconds"),
+			"disabled":          boolProp("Disable or enable this instance"),
 		}, []string{"server", "instance"})},
 		{Name: "remove_instance", Description: "Remove a named configuration instance from an existing server", InputSchema: objSchema(map[string]any{
 			"server":   strProp("Server name"),
@@ -157,6 +176,28 @@ func ExecuteSelfAdmin(
 		}
 		sup.SyncFromConfig()
 		return srv, nil
+
+	case "update_server":
+		srvName, _ := args["name"].(string)
+		var updated domain.ServerConfig
+		if err := store.UpdateServers(func(servers []domain.ServerConfig) ([]domain.ServerConfig, error) {
+			for i, s := range servers {
+				if s.Name != srvName {
+					continue
+				}
+				next := s
+				applyServerFields(&next, args)
+				next = domain.MergeMaskedServerSecrets(next, s)
+				servers[i] = next
+				updated = next
+				return servers, nil
+			}
+			return nil, fmt.Errorf("server %q not found", srvName)
+		}); err != nil {
+			return nil, err
+		}
+		sup.SyncFromConfig()
+		return domain.MaskServerConfig(updated), nil
 
 	case "import_servers_json":
 		rawJSON, _ := args["rawJson"].(string)
@@ -466,6 +507,41 @@ func boolProp(desc string) map[string]any { return map[string]any{"type": "boole
 func arrProp(desc string) map[string]any  { return map[string]any{"type": "array", "description": desc} }
 func objProp(desc string) map[string]any  { return map[string]any{"type": "object", "description": desc} }
 
+func applyServerFields(srv *domain.ServerConfig, args map[string]any) {
+	if d, ok := args["description"].(string); ok {
+		srv.Description = d
+	}
+	if su, ok := args["sourceUrl"].(string); ok {
+		srv.SourceURL = su
+	}
+	if tp, ok := args["type"].(string); ok {
+		srv.Type = domain.TransportType(tp)
+	}
+	if cmd, ok := args["command"].(string); ok {
+		srv.Command = cmd
+	}
+	if u, ok := args["url"].(string); ok {
+		srv.URL = u
+	}
+	if lc, ok := args["lifecycle"].(string); ok {
+		srv.Lifecycle = domain.LifecycleMode(lc)
+	}
+	if dis, ok := args["disabled"].(bool); ok {
+		srv.Disabled = dis
+	}
+	if sec, ok := args["idleTimeoutSec"].(float64); ok {
+		srv.IdleTimeoutSec = int(sec)
+	}
+	if sec, ok := args["startupTimeoutSec"].(float64); ok {
+		srv.StartupTimeoutSec = int(sec)
+	}
+	if parsedArgs, ok := extractStringSlice(args["args"]); ok {
+		srv.Args = parsedArgs
+	}
+	srv.Env = applyMapArg(srv.Env, args, "env", "replaceEnv", false)
+	srv.Headers = applyMapArg(srv.Headers, args, "headers", "replaceHeaders", false)
+}
+
 func applyInstanceFields(inst *domain.InstanceConfig, args map[string]any, replaceAll bool) {
 	if d, ok := args["description"].(string); ok {
 		inst.Description = d
@@ -482,7 +558,18 @@ func applyInstanceFields(inst *domain.InstanceConfig, args map[string]any, repla
 	if sec, ok := args["idleTimeoutSec"].(float64); ok {
 		inst.IdleTimeoutSec = int(sec)
 	}
-	if rawArgs, ok := args["args"].([]any); ok {
+	if sec, ok := args["startupTimeoutSec"].(float64); ok {
+		inst.StartupTimeoutSec = int(sec)
+	}
+	if parsedArgs, ok := extractStringSlice(args["args"]); ok {
+		inst.Args = parsedArgs
+	}
+	inst.Env = applyMapArg(inst.Env, args, "env", "replaceEnv", replaceAll)
+	inst.Headers = applyMapArg(inst.Headers, args, "headers", "replaceHeaders", replaceAll)
+}
+
+func extractStringSlice(raw any) ([]string, bool) {
+	if rawArgs, ok := raw.([]any); ok {
 		out := make([]string, 0, len(rawArgs))
 		for _, item := range rawArgs {
 			if s, ok := item.(string); ok {
@@ -491,24 +578,24 @@ func applyInstanceFields(inst *domain.InstanceConfig, args map[string]any, repla
 				out = append(out, fmt.Sprintf("%v", item))
 			}
 		}
-		inst.Args = out
-	} else if strArgs, ok := args["args"].([]string); ok {
-		inst.Args = append([]string(nil), strArgs...)
+		return out, true
 	}
-	if envRaw, ok := args["env"].(map[string]any); ok {
-		replaceEnv, _ := args["replaceEnv"].(bool)
-		inst.Env = mergeStringMap(inst.Env, envRaw, replaceAll || replaceEnv)
-	} else if envStr, ok := args["env"].(map[string]string); ok {
-		replaceEnv, _ := args["replaceEnv"].(bool)
-		inst.Env = mergeStringMapDirect(inst.Env, envStr, replaceAll || replaceEnv)
+	if strArgs, ok := raw.([]string); ok {
+		return append([]string(nil), strArgs...), true
 	}
-	if hdrRaw, ok := args["headers"].(map[string]any); ok {
-		replaceHdr, _ := args["replaceHeaders"].(bool)
-		inst.Headers = mergeStringMap(inst.Headers, hdrRaw, replaceAll || replaceHdr)
-	} else if hdrStr, ok := args["headers"].(map[string]string); ok {
-		replaceHdr, _ := args["replaceHeaders"].(bool)
-		inst.Headers = mergeStringMapDirect(inst.Headers, hdrStr, replaceAll || replaceHdr)
+	return nil, false
+}
+
+func applyMapArg(existing map[string]string, args map[string]any, key, replaceKey string, replaceAll bool) map[string]string {
+	replaceFlag, _ := args[replaceKey].(bool)
+	replace := replaceAll || replaceFlag
+	if raw, ok := args[key].(map[string]any); ok {
+		return mergeStringMap(existing, raw, replace)
 	}
+	if strMap, ok := args[key].(map[string]string); ok {
+		return mergeStringMapDirect(existing, strMap, replace)
+	}
+	return existing
 }
 
 func mergeStringMap(existing map[string]string, incoming map[string]any, replace bool) map[string]string {
