@@ -50,6 +50,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
   const [sourceUrl, setSourceUrl] = useState('');
   const [lifecycle, setLifecycle] = useState<LifecycleMode>('lazy');
   const [envRows, setEnvRows] = useState<KVRow[]>([]);
+  const [publicEnv, setPublicEnv] = useState<string[]>([]);
   const [headerRows, setHeaderRows] = useState<KVRow[]>([]);
   const [syncedJson, setSyncedJson] = useState('');
 
@@ -70,6 +71,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
       args: transport === 'stdio' && parsedArgs.length > 0 ? parsedArgs : undefined,
       url: transport !== 'stdio' ? remoteUrl.trim() : undefined,
       env: transport === 'stdio' ? rowsToMap(envRows) : undefined,
+      publicEnv: transport === 'stdio' && publicEnv.length > 0 ? publicEnv : undefined,
       headers: transport !== 'stdio' ? rowsToMap(headerRows) : undefined,
       lifecycle,
     };
@@ -85,6 +87,7 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
     setSourceUrl(srv.sourceUrl || '');
     setLifecycle(srv.lifecycle || 'lazy');
     setEnvRows(mapToRows(srv.env));
+    setPublicEnv(srv.publicEnv || []);
     setHeaderRows(mapToRows(srv.headers));
   };
 
@@ -524,6 +527,8 @@ export const AddServerModal: React.FC<AddServerModalProps> = ({
                       valuePlaceholder="Value"
                       rows={envRows}
                       onChange={setEnvRows}
+                      publicKeys={publicEnv}
+                      onPublicKeysChange={setPublicEnv}
                       emptyHint={t('add.env_empty')}
                     />
                   ) : (
