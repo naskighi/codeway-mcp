@@ -123,7 +123,13 @@ jobs:
           $checksumLines | Set-Content -Path "bin/checksums.txt" -Encoding ASCII
           $assets += "bin/checksums.txt"
           $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null)
-          if ($prevTag) {
+          $tagNotes = (git tag -l --format='%(contents)' $tag | Out-String).Trim()
+          if ($tagNotes) {
+            $notes = $tagNotes
+            if ($prevTag -and ($notes -notmatch [regex]::Escape("/compare/"))) {
+              $notes += "`n`n**Full Changelog**: https://github.com/$($env:GITHUB_REPOSITORY)/compare/$prevTag...$tag"
+            }
+          } elseif ($prevTag) {
             $commits = git log "$prevTag..$tag" --no-merges --pretty=format:"- %s (%h)"
             $notes = "## What's Changed in $tag`n`n" + ($commits -join "`n") + "`n`n**Full Changelog**: https://github.com/$($env:GITHUB_REPOSITORY)/compare/$prevTag...$tag"
           } else {
