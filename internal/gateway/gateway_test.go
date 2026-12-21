@@ -374,6 +374,15 @@ func TestGateway_DelegableProfilesAndIsolation(t *testing.T) {
 	if !strings.Contains(string(unlistedBytes), "ACCESS_DENIED") {
 		t.Fatalf("expected ACCESS_DENIED for unlisted profile, got: %s", string(unlistedBytes))
 	}
+
+	// 8. search_tools calls are recorded in logstore (both success and error)
+	searchEntries, err := logs.Query(logstore.QueryFilters{Type: "search_tools", Limit: 20})
+	if err != nil {
+		t.Fatalf("logs.Query(search_tools) failed: %v", err)
+	}
+	if len(searchEntries) < 2 {
+		t.Fatalf("expected search_tools log entries for both success and error calls, got %d", len(searchEntries))
+	}
 }
 
 func TestGateway_RemoteBearerAuth(t *testing.T) {

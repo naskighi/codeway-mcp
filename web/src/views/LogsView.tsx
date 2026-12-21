@@ -83,7 +83,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, se
           </select>
           <select className="input-field" style={{ width: '140px', height: '32px' }} value={fType} onChange={(e) => setFType(e.target.value)}>
             <option value="">{t('logs.filter_type')}: {t('logs.filter_all')}</option>
-            {['code_exec', 'tool_call', 'self_admin', 'connection', 'process'].map((tp) => <option key={tp} value={tp}>{tp}</option>)}
+            {['code_exec', 'search_tools', 'tool_call', 'self_admin', 'connection', 'process'].map((tp) => <option key={tp} value={tp}>{tp}</option>)}
           </select>
           <select className="input-field" style={{ width: '130px', height: '32px' }} value={fResult} onChange={(e) => setFResult(e.target.value)}>
             <option value="">{t('logs.col_result')}: {t('logs.filter_all')}</option>

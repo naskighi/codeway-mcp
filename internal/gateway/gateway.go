@@ -406,9 +406,23 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 
 		switch params.Name {
 		case "search_tools":
+			start := time.Now()
+			reqBytes, _ := json.Marshal(params.Arguments)
 			requestedProf, _ := params.Arguments["profile"].(string)
 			targetProf, errMsg := s.resolveTargetProfile(profile, requestedProf)
 			if errMsg != "" {
+				if s.logs != nil {
+					s.logs.Record(logstore.LogEntry{
+						Type:            "search_tools",
+						Profile:         profile.Name,
+						Tool:            "search_tools",
+						Event:           "access_denied",
+						Result:          "error",
+						DurationMs:      time.Since(start).Milliseconds(),
+						RequestPayload:  string(reqBytes),
+						ResponsePayload: errMsg,
+					})
+				}
 				return map[string]any{
 					"content": []map[string]any{{"type": "text", "text": errMsg}},
 					"isError": true,
@@ -422,6 +436,19 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 				limit = int(l)
 			}
 			res := codemode.SearchToolsDetailed(s.store, s.sup, targetProf, query, srvFilter, limit, detail)
+			if s.logs != nil {
+				s.logs.Record(logstore.LogEntry{
+					Type:            "search_tools",
+					Profile:         targetProf.Name,
+					Server:          srvFilter,
+					Tool:            "search_tools",
+					Event:           fmt.Sprintf("matches=%d servers=%d", res.MatchCount, res.Servers),
+					Result:          "success",
+					DurationMs:      time.Since(start).Milliseconds(),
+					RequestPayload:  string(reqBytes),
+					ResponsePayload: res.Signatures,
+				})
+			}
 			return map[string]any{
 				"content": []map[string]any{
 					{"type": "text", "text": res.Signatures},
