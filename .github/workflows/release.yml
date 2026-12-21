@@ -122,11 +122,20 @@ jobs:
           }
           $checksumLines | Set-Content -Path "bin/checksums.txt" -Encoding ASCII
           $assets += "bin/checksums.txt"
+          $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null)
+          if ($prevTag) {
+            $commits = git log "$prevTag..$tag" --no-merges --pretty=format:"- %s (%h)"
+            $notes = "## What's Changed in $tag`n`n" + ($commits -join "`n") + "`n`n**Full Changelog**: https://github.com/$($env:GITHUB_REPOSITORY)/compare/$prevTag...$tag"
+          } else {
+            $commits = git log $tag -n 20 --no-merges --pretty=format:"- %s (%h)"
+            $notes = "## Release $tag`n`n" + ($commits -join "`n")
+          }
+          $notes | Set-Content -Path "bin/release_notes.md" -Encoding UTF8
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             Write-Host "Release $tag ja existe: substituindo assets"
             gh release upload $tag @assets --clobber
           } else {
-            gh release create $tag @assets --title $tag --generate-notes --verify-tag
+            gh release create $tag @assets --title $tag --notes-file "bin/release_notes.md" --verify-tag
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release falhou" }
