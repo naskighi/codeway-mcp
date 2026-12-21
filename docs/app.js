@@ -10,6 +10,7 @@ const I18N = {
     },
     nav: {
       aria: "Navegação principal",
+      interface: "Interface",
       codemode: "Code Mode",
       profiles: "Instâncias & Perfis",
       lifecycle: "Lazy Start",
@@ -214,6 +215,17 @@ docker exec <container> codeway-mcp profile token default`
     footer: {
       text: "Open-source sob licença MIT · Repositório <code>naskighi/codeway-mcp</code>"
     },
+    showcase: {
+      eyebrow: "Interface Real",
+      title: "Painel Desktop nativo + Bandeja do Sistema",
+      subtitle: "Acompanhe instâncias ativas, ferramentas indexadas, economia real de tokens e saúde dos runtimes em um único painel leve embutido no binário.",
+      zoomAria: "Ampliar print do Dashboard",
+      zoomHint: "🔍 Clique para ampliar",
+      c1: "Instâncias em Lazy Start (RAM zero em repouso)",
+      c2: "Indexadas sob demanda sem poluir o prompt",
+      c3: "Economizados com Code Mode (-54% payload)",
+      c4: "Idas e vindas à LLM evitadas na prática"
+    },
     scenarios: {
       sql: {
         premise:
@@ -300,6 +312,7 @@ docker exec <container> codeway-mcp profile token default`
     },
     nav: {
       aria: "Main navigation",
+      interface: "Interface",
       codemode: "Code Mode",
       profiles: "Instances & Profiles",
       lifecycle: "Lazy Start",
@@ -503,6 +516,17 @@ docker exec <container> codeway-mcp profile token default`
     },
     footer: {
       text: "Open-source under MIT license · Repository <code>naskighi/codeway-mcp</code>"
+    },
+    showcase: {
+      eyebrow: "Real Interface",
+      title: "Native Desktop Dashboard + System Tray",
+      subtitle: "Monitor active instances, indexed tools, real token savings, and runtime health in a single lightweight panel embedded in the binary.",
+      zoomAria: "Zoom Dashboard screenshot",
+      zoomHint: "🔍 Click to zoom",
+      c1: "Instances in Lazy Start (zero idle RAM)",
+      c2: "Indexed on demand without bloating prompts",
+      c3: "Saved with Code Mode (-54% payload)",
+      c4: "LLM round-trips avoided in real usage"
     },
     scenarios: {
       sql: {
@@ -931,6 +955,24 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("hero-cli-btn")?.addEventListener("click", () => {
     document.querySelector('[data-qs="cli"]')?.click();
   });
+
+  const openBox = document.getElementById("showcase-open");
+  const lightbox = document.getElementById("showcase-lightbox");
+  if (openBox && lightbox) {
+    const show = () => lightbox.classList.add("open");
+    const hide = () => lightbox.classList.remove("open");
+    openBox.addEventListener("click", show);
+    openBox.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        show();
+      }
+    });
+    lightbox.addEventListener("click", hide);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hide();
+    });
+  }
 
   syncLatestRelease();
 });
