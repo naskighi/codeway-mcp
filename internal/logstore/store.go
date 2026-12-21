@@ -32,10 +32,14 @@ type QueryFilters struct {
 
 // Store persists structured audit logs in pure-Go SQLite and streams live events.
 type Store struct {
-	db     *sql.DB
-	mu     sync.RWMutex
-	subs   map[string]chan domain.LogEntry
-	closed bool
+	db      *sql.DB
+	mu      sync.RWMutex
+	subs    map[string]chan domain.LogEntry
+	closed  bool
+	queue   chan domain.LogEntry
+	flushCh chan chan struct{}
+	stopCh  chan struct{}
+	wg      sync.WaitGroup
 }
 
 // Open opens (or creates) logs.db inside logDir with WAL mode and indexes.
@@ -89,10 +93,106 @@ func Open(logDir string) (*Store, error) {
 		return nil, fmt.Errorf("create logs schema: %w", err)
 	}
 
-	return &Store{
-		db:   db,
-		subs: make(map[string]chan domain.LogEntry),
-	}, nil
+	st := &Store{
+		db:      db,
+		subs:    make(map[string]chan domain.LogEntry),
+		queue:   make(chan domain.LogEntry, 1024),
+		flushCh: make(chan chan struct{}, 16),
+		stopCh:  make(chan struct{}),
+	}
+	st.wg.Add(1)
+	go st.writerLoop()
+	return st, nil
+}
+
+func (s *Store) writerLoop() {
+	defer s.wg.Done()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+
+	batch := make([]domain.LogEntry, 0, 64)
+	commitBatch := func() {
+		if len(batch) == 0 {
+			return
+		}
+		tx, err := s.db.Begin()
+		if err != nil {
+			batch = batch[:0]
+			return
+		}
+		stmt, err := tx.Prepare(`
+			INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, details, request_payload, response_payload)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		if err != nil {
+			_ = tx.Rollback()
+			batch = batch[:0]
+			return
+		}
+		for _, entry := range batch {
+			_, _ = stmt.Exec(
+				entry.ID, entry.Timestamp, entry.Type,
+				nullStr(entry.Profile), nullStr(entry.Server), nullStr(entry.Instance),
+				nullStr(entry.Tool), nullStr(entry.Event), nullStr(entry.Result),
+				nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.Details),
+				nullStr(entry.RequestPayload), nullStr(entry.ResponsePayload),
+			)
+		}
+		_ = stmt.Close()
+		_ = tx.Commit()
+		batch = batch[:0]
+	}
+
+	drainQueue := func() {
+		for {
+			select {
+			case entry := <-s.queue:
+				batch = append(batch, entry)
+				if len(batch) >= 64 {
+					commitBatch()
+				}
+			default:
+				commitBatch()
+				return
+			}
+		}
+	}
+
+	for {
+		select {
+		case entry := <-s.queue:
+			batch = append(batch, entry)
+			if len(batch) >= 64 {
+				commitBatch()
+			}
+		case <-ticker.C:
+			commitBatch()
+		case done := <-s.flushCh:
+			drainQueue()
+			close(done)
+		case <-s.stopCh:
+			drainQueue()
+			return
+		}
+	}
+}
+
+// Flush blocks until all queued log entries have been committed to SQLite.
+func (s *Store) Flush() {
+	s.mu.RLock()
+	closed := s.closed
+	s.mu.RUnlock()
+	if closed {
+		return
+	}
+	done := make(chan struct{})
+	select {
+	case s.flushCh <- done:
+		select {
+		case <-done:
+		case <-s.stopCh:
+		}
+	case <-s.stopCh:
+	}
 }
 
 // Record inserts a log entry and broadcasts it to live subscribers.
@@ -112,15 +212,20 @@ func (s *Store) Record(entry domain.LogEntry) {
 		s.mu.RUnlock()
 		return
 	}
-	_, _ = s.db.Exec(`
-		INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, details, request_payload, response_payload)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		entry.ID, entry.Timestamp, entry.Type,
-		nullStr(entry.Profile), nullStr(entry.Server), nullStr(entry.Instance),
-		nullStr(entry.Tool), nullStr(entry.Event), nullStr(entry.Result),
-		nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.Details),
-		nullStr(entry.RequestPayload), nullStr(entry.ResponsePayload),
-	)
+	select {
+	case s.queue <- entry:
+	default:
+		// Queue full under extreme burst: fallback to direct insert
+		_, _ = s.db.Exec(`
+			INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, details, request_payload, response_payload)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			entry.ID, entry.Timestamp, entry.Type,
+			nullStr(entry.Profile), nullStr(entry.Server), nullStr(entry.Instance),
+			nullStr(entry.Tool), nullStr(entry.Event), nullStr(entry.Result),
+			nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.Details),
+			nullStr(entry.RequestPayload), nullStr(entry.ResponsePayload),
+		)
+	}
 	for _, ch := range s.subs {
 		select {
 		case ch <- entry:
@@ -132,6 +237,7 @@ func (s *Store) Record(entry domain.LogEntry) {
 
 // Query returns matching log entries ordered newest-first.
 func (s *Store) Query(f QueryFilters) ([]domain.LogEntry, error) {
+	s.Flush()
 	var conds []string
 	var args []any
 	if f.Profile != "" {
@@ -202,6 +308,7 @@ func (s *Store) Query(f QueryFilters) ([]domain.LogEntry, error) {
 
 // GetByID fetches a single log entry by ID.
 func (s *Store) GetByID(id string) (*domain.LogEntry, error) {
+	s.Flush()
 	row := s.db.QueryRow(`
 		SELECT id, timestamp, type, COALESCE(profile,''), COALESCE(server,''), COALESCE(instance,''),
 		       COALESCE(tool,''), COALESCE(event,''), COALESCE(result,''), COALESCE(duration_ms,0),
@@ -288,6 +395,7 @@ type ActivityMetrics struct {
 
 // QueryActivityMetrics aggregates code_exec vs tool_call counts across hour, day, week, or month.
 func (s *Store) QueryActivityMetrics(rangeName string) (ActivityMetrics, error) {
+	s.Flush()
 	now := time.Now()
 	var (
 		numBuckets int
@@ -410,15 +518,21 @@ func (s *Store) QueryActivityMetrics(rangeName string) (ActivityMetrics, error) 
 	}, nil
 }
 
-// Close closes the database and subscriber channels.
+// Close flushes pending logs, closes the database and subscriber channels.
 func (s *Store) Close() error {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
 	s.closed = true
+	close(s.stopCh)
 	for id, ch := range s.subs {
 		delete(s.subs, id)
 		close(ch)
 	}
 	s.mu.Unlock()
+	s.wg.Wait()
 	return s.db.Close()
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/naskighi/codeway-mcp/internal/domain"
+	"github.com/naskighi/codeway-mcp/internal/updater"
 )
 
 var (
@@ -105,7 +106,7 @@ func (c *Client) Initialize(ctx context.Context) (serverName, version, descripti
 		"capabilities":    map[string]any{},
 		"clientInfo": map[string]any{
 			"name":    "codeway-mcp",
-			"version": "0.1.0",
+			"version": updater.Version,
 		},
 	}
 	raw, err := c.transport.Call(ctx, "initialize", params)

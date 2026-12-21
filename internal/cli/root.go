@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -190,6 +191,8 @@ func newServeCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
 
+			go startLogPruneLoop(ctx, store, logs)
+
 			adm := adminapi.New(store, sup, logs, gw, cancel)
 			if allowRemote {
 				gw.SetRemoteConfig(true, publicOrigin)
@@ -302,6 +305,8 @@ func newDesktopCmd(dataDir *string, gwPort, admPort *int) *cobra.Command {
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
 
+			go startLogPruneLoop(ctx, store, logs)
+
 			adm := adminapi.New(store, sup, logs, gw, cancel)
 			store.OnExternalChange(func(file string) {
 				if file == "servers" {
@@ -363,17 +368,81 @@ func newConnectCmd(gwPort *int) *cobra.Command {
 				token = strings.TrimSpace(os.Getenv("CODEWAY_MCP_TOKEN"))
 			}
 			endpoint := fmt.Sprintf("http://127.0.0.1:%d/mcp/%s", *gwPort, profile)
-			httpClient := &http.Client{Timeout: 90 * time.Second}
+			httpClient := &http.Client{}
 
 			scanner := bufio.NewScanner(os.Stdin)
 			scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 
+			var sessMu sync.Mutex
+			var outMu sync.Mutex
+			var reinitMu sync.Mutex
 			var sessionID string
+			var initLine string
+
+			doPost := func(payload string, sid string) (*http.Response, []byte, error) {
+				req, err := http.NewRequest(http.MethodPost, endpoint, strings.NewReader(payload))
+				if err != nil {
+					return nil, nil, err
+				}
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Accept", "application/json, text/event-stream")
+				if token != "" {
+					req.Header.Set("Authorization", "Bearer "+token)
+				}
+				if sid != "" {
+					req.Header.Set("Mcp-Session-Id", sid)
+				}
+				resp, err := httpClient.Do(req)
+				if err != nil {
+					return nil, nil, err
+				}
+				body, _ := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				return resp, body, nil
+			}
+
+			reinitSession := func(failedSid string) (string, error) {
+				reinitMu.Lock()
+				defer reinitMu.Unlock()
+				sessMu.Lock()
+				curSid := sessionID
+				savedInit := initLine
+				sessMu.Unlock()
+				if curSid != "" && curSid != failedSid {
+					return curSid, nil
+				}
+				if savedInit == "" {
+					return "", fmt.Errorf("sessão expirada e initialize original ausente")
+				}
+				var lastErr error
+				for attempt := 0; attempt < 5; attempt++ {
+					resp, _, err := doPost(savedInit, "")
+					if err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+						newSid := resp.Header.Get("Mcp-Session-Id")
+						sessMu.Lock()
+						sessionID = newSid
+						sessMu.Unlock()
+						_, _, _ = doPost(`{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`, newSid)
+						return newSid, nil
+					}
+					if err != nil {
+						lastErr = err
+					} else {
+						lastErr = fmt.Errorf("http %d", resp.StatusCode)
+					}
+					time.Sleep(time.Duration(attempt+1) * 400 * time.Millisecond)
+				}
+				return "", lastErr
+			}
+
 			defer func() {
-				if sessionID != "" {
+				sessMu.Lock()
+				sid := sessionID
+				sessMu.Unlock()
+				if sid != "" {
 					req, err := http.NewRequest(http.MethodDelete, endpoint, nil)
 					if err == nil {
-						req.Header.Set("Mcp-Session-Id", sessionID)
+						req.Header.Set("Mcp-Session-Id", sid)
 						if token != "" {
 							req.Header.Set("Authorization", "Bearer "+token)
 						}
@@ -384,46 +453,63 @@ func newConnectCmd(gwPort *int) *cobra.Command {
 				}
 			}()
 
+			var wg sync.WaitGroup
 			for scanner.Scan() {
 				line := strings.TrimSpace(scanner.Text())
 				if line == "" {
 					continue
 				}
-				req, err := http.NewRequest(http.MethodPost, endpoint, strings.NewReader(line))
-				if err != nil {
-					return err
+				var probe struct {
+					Method string `json:"method"`
 				}
-				req.Header.Set("Content-Type", "application/json")
-				req.Header.Set("Accept", "application/json, text/event-stream")
-				if token != "" {
-					req.Header.Set("Authorization", "Bearer "+token)
-				}
-				if sessionID != "" {
-					req.Header.Set("Mcp-Session-Id", sessionID)
+				isInit := json.Unmarshal([]byte(line), &probe) == nil && probe.Method == "initialize"
+				if isInit {
+					sessMu.Lock()
+					initLine = line
+					sessMu.Unlock()
 				}
 
-				resp, err := httpClient.Do(req)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "[codeway-mcp connect] Erro de conexão com Gateway (%s): %v\n", endpoint, err)
-					return err
-				}
-				if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
-					sessionID = sid
-				}
-				body, _ := io.ReadAll(resp.Body)
-				_ = resp.Body.Close()
+				wg.Add(1)
+				go func(rawLine string, initCall bool) {
+					defer wg.Done()
+					sessMu.Lock()
+					sid := sessionID
+					sessMu.Unlock()
+					if initCall {
+						sid = ""
+					}
 
-				if resp.StatusCode == http.StatusNotFound {
-					return fmt.Errorf("perfil %q não encontrado no Gateway", profile)
-				}
-				if resp.StatusCode == http.StatusAccepted {
-					continue // notification accepted, no response body
-				}
-				trimmed := strings.TrimSpace(string(body))
-				if trimmed != "" {
-					fmt.Println(trimmed)
-				}
+					resp, body, err := doPost(rawLine, sid)
+					if !initCall && (err != nil || (resp != nil && resp.StatusCode == http.StatusNotFound && sid != "")) {
+						if newSid, rErr := reinitSession(sid); rErr == nil {
+							resp, body, err = doPost(rawLine, newSid)
+						}
+					}
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "[codeway-mcp connect] Erro de conexão com Gateway (%s): %v\n", endpoint, err)
+						return
+					}
+					if newSid := resp.Header.Get("Mcp-Session-Id"); newSid != "" {
+						sessMu.Lock()
+						sessionID = newSid
+						sessMu.Unlock()
+					}
+					if resp.StatusCode == http.StatusNotFound {
+						fmt.Fprintf(os.Stderr, "[codeway-mcp connect] perfil %q não encontrado no Gateway\n", profile)
+						return
+					}
+					if resp.StatusCode == http.StatusAccepted {
+						return // notification accepted, no response body
+					}
+					trimmed := strings.TrimSpace(string(body))
+					if trimmed != "" {
+						outMu.Lock()
+						fmt.Println(trimmed)
+						outMu.Unlock()
+					}
+				}(line, isInit)
 			}
+			wg.Wait()
 			return scanner.Err()
 		},
 	}
@@ -1277,4 +1363,17 @@ func newUpdateCmd(admPort *int) *cobra.Command {
 	updateCmd.AddCommand(applyCmd)
 
 	return updateCmd
+}
+
+func startLogPruneLoop(ctx context.Context, store *config.Store, logs *logstore.Store) {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_, _ = logs.Prune(store.GetSettings().LogRetentionDays)
+		}
+	}
 }

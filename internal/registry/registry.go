@@ -197,6 +197,13 @@ type Client struct {
 	mu       sync.Mutex
 	cache    map[string]cached
 	catalogs map[string]*parsedCatalog
+	inflight map[string]*inflightFetch
+}
+
+type inflightFetch struct {
+	wg   sync.WaitGroup
+	body []byte
+	err  error
 }
 
 type cached struct {
@@ -211,6 +218,7 @@ func NewClient(resolve HeaderResolver) *Client {
 		resolve:  resolve,
 		cache:    make(map[string]cached),
 		catalogs: make(map[string]*parsedCatalog),
+		inflight: make(map[string]*inflightFetch),
 	}
 }
 
@@ -229,23 +237,33 @@ func (c *Client) get(ctx context.Context, cfg domain.RegistryConfig, path string
 		c.mu.Unlock()
 		return hit.body, nil
 	}
+	if call, active := c.inflight[key]; active {
+		c.mu.Unlock()
+		call.wg.Wait()
+		return call.body, call.err
+	}
+	call := &inflightFetch{}
+	call.wg.Add(1)
+	c.inflight[key] = call
 	c.mu.Unlock()
 
 	body, err := c.fetch(ctx, cfg, u)
-	if err != nil {
-		return nil, err
-	}
 	c.mu.Lock()
-	c.cache[key] = cached{at: time.Now(), body: body}
-	if len(c.cache) > 500 {
-		for k, v := range c.cache {
-			if time.Since(v.at) >= cacheTTL {
-				delete(c.cache, k)
+	delete(c.inflight, key)
+	if err == nil {
+		c.cache[key] = cached{at: time.Now(), body: body}
+		if len(c.cache) > 500 {
+			for k, v := range c.cache {
+				if time.Since(v.at) >= cacheTTL {
+					delete(c.cache, k)
+				}
 			}
 		}
 	}
 	c.mu.Unlock()
-	return body, nil
+	call.body, call.err = body, err
+	call.wg.Done()
+	return body, err
 }
 
 // fetch performs a GET with the registry headers (resolved through the secrets manager).

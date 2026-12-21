@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
-	"github.com/evanw/esbuild/pkg/api"
 	"github.com/naskighi/codeway-mcp/internal/config"
 	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
@@ -51,11 +50,12 @@ type Sandbox struct {
 	store *config.Store
 	sup   *supervisor.Supervisor
 	logs  *logstore.Store
+	cache *programCache
 }
 
 // NewSandbox creates a Sandbox bound to store, supervisor and logstore.
 func NewSandbox(store *config.Store, sup *supervisor.Supervisor, logs *logstore.Store) *Sandbox {
-	return &Sandbox{store: store, sup: sup, logs: logs}
+	return &Sandbox{store: store, sup: sup, logs: logs, cache: newProgramCache()}
 }
 
 // Execute transpiles TypeScript to ES2020 JS via esbuild and runs it in an isolated sandbox.
@@ -73,25 +73,10 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		timeoutMs = 60000
 	}
 
-	// Wrap user code in async IIFE so top-level await and return work naturally.
-	wrappedTS := fmt.Sprintf("export default (async function __main__() {\n%s\n})();", req.Code)
-	tr := api.Transform(wrappedTS, api.TransformOptions{
-		Loader: api.LoaderTS,
-		Target: api.ES2020,
-		Format: api.FormatCommonJS,
-	})
-	if len(tr.Errors) > 0 {
-		e := tr.Errors[0]
-		loc := ""
-		if e.Location != nil {
-			loc = fmt.Sprintf(" (line %d, col %d)", maxInt(1, e.Location.Line-1), e.Location.Column)
-		}
-		return nil, fmt.Errorf("TypeScript syntax error%s: %s", loc, e.Text)
+	prog, err := sb.cache.compile(req.Code)
+	if err != nil {
+		return nil, err
 	}
-
-	// Transform exports.default = (...) into __resultPromise = (...)
-	jsCode := string(tr.Code)
-	execScript := fmt.Sprintf("var module = { exports: {} }; var exports = module.exports;\n%s\nmodule.exports.default;", jsCode)
 
 	startTime := time.Now()
 	execCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
@@ -155,11 +140,14 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		}
 	}
 
-	// Inject isolated console
+	// Inject isolated console (capped at 200 lines, 8 KiB/line, 64 KiB total)
+	const maxLogLineBytes = 8 * 1024
+	const maxTotalLogBytes = 64 * 1024
+	totalLogBytes := 0
 	consoleObj := vm.NewObject()
 	captureLog := func(level string) func(goja.FunctionCall) goja.Value {
 		return func(call goja.FunctionCall) goja.Value {
-			if len(logsBuf) >= 200 {
+			if len(logsBuf) >= 200 || totalLogBytes >= maxTotalLogBytes {
 				return goja.Undefined()
 			}
 			var parts []string
@@ -170,7 +158,12 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 			if level != "log" {
 				prefix = "[" + level + "] "
 			}
-			logsBuf = append(logsBuf, prefix+strings.Join(parts, " "))
+			line := prefix + strings.Join(parts, " ")
+			if len(line) > maxLogLineBytes {
+				line = truncateUTF8Bytes([]byte(line), maxLogLineBytes)
+			}
+			totalLogBytes += len(line)
+			logsBuf = append(logsBuf, line)
 			return goja.Undefined()
 		}
 	}
@@ -179,6 +172,12 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	_ = consoleObj.Set("warn", captureLog("warn"))
 	_ = consoleObj.Set("error", captureLog("error"))
 	_ = vm.Set("console", consoleObj)
+
+	installWebAPIs(vm, execCtx, enqueueTask, func(err error) {
+		if fatalVMErr == nil {
+			fatalVMErr = err
+		}
+	})
 
 	// Helper to settle an async MCP operation as a goja.Promise on the VM goroutine
 	dispatchPromise := func(serverName, instanceName, traceName string, fn func(tCtx context.Context) (any, error)) *goja.Promise {
@@ -302,6 +301,13 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 						callErr = fmt.Errorf("%v", outVal)
 					} else {
 						outVal = extractToolValue(res)
+					}
+					if callErr != nil {
+						if cat, ok := sb.sup.GetCatalog(serverName, instanceName); ok {
+							if sugg := suggestSimilarTools(cat.Tools, toolName); len(sugg) > 0 {
+								callErr = fmt.Errorf("%w (similar tools on %s: %s)", callErr, serverName, strings.Join(sugg, ", "))
+							}
+						}
 					}
 				}
 				if sb.logs != nil {
@@ -520,6 +526,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		return vm.ToValue(dispatchPromptGet(srv, inst, name, pArgs))
 	})
 	_ = vm.Set("mcp", mcpHelper)
+	_, _ = vm.RunString(mcpPreludeJS)
 
 	buildPartialResult := func(err error) *ExecResult {
 		return &ExecResult{
@@ -531,8 +538,8 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		}
 	}
 
-	// Run the script
-	val, err := vm.RunString(execScript)
+	// Run the compiled script
+	val, err := vm.RunProgram(prog)
 	if err != nil {
 		sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
 		return buildPartialResult(err), fmt.Errorf("execution error: %w", err)
@@ -573,7 +580,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	if limits.MaxOutputBytes > 0 && exported != nil {
 		if b, err := json.Marshal(exported); err == nil && len(b) > limits.MaxOutputBytes {
 			truncated = true
-			exported = string(b[:limits.MaxOutputBytes]) + "... [truncated]"
+			exported = truncateUTF8Bytes(b, limits.MaxOutputBytes)
 		}
 	}
 

@@ -18,6 +18,7 @@ import (
 	"github.com/naskighi/codeway-mcp/internal/logstore"
 	"github.com/naskighi/codeway-mcp/internal/mcpproto"
 	"github.com/naskighi/codeway-mcp/internal/supervisor"
+	"github.com/naskighi/codeway-mcp/internal/updater"
 )
 
 const defaultSessionTTL = 30 * time.Minute
@@ -339,7 +340,7 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 			},
 			"serverInfo": map[string]any{
 				"name":    "codeway-mcp",
-				"version": "0.1.0",
+				"version": updater.Version,
 			},
 			"instructions": instructions,
 		}, nil
