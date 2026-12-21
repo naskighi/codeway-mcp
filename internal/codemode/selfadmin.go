@@ -37,7 +37,36 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 		{Name: "remove_server", Description: "Remove an MCP server", InputSchema: objSchema(map[string]any{"name": strProp("Server name")}, []string{"name"})},
 		{Name: "set_server_enabled", Description: "Enable or disable a server or specific instance", InputSchema: objSchema(map[string]any{"name": strProp("Server name"), "instance": strProp("Optional instance name"), "enabled": boolProp("Enable state")}, []string{"name", "enabled"})},
 		{Name: "restart_server", Description: "Start or restart a server instance", InputSchema: objSchema(map[string]any{"name": strProp("Server name"), "instance": strProp("Instance name (default: default)")}, []string{"name"})},
-		{Name: "add_instance", Description: "Add a named configuration instance to an existing server", InputSchema: objSchema(map[string]any{"server": strProp("Server name"), "instance": strProp("New instance slug"), "description": strProp("Instance context description")}, []string{"server", "instance"})},
+		{Name: "add_instance", Description: "Add a named configuration instance to an existing server", InputSchema: objSchema(map[string]any{
+			"server":         strProp("Server name"),
+			"instance":       strProp("New instance slug"),
+			"description":    strProp("Instance context description"),
+			"args":           arrProp("Optional command arguments override"),
+			"env":            objProp("Optional environment variables map"),
+			"url":            strProp("Optional URL override for http/sse"),
+			"headers":        objProp("Optional HTTP headers map"),
+			"lifecycle":      strProp("Optional lifecycle override (lazy|always-on)"),
+			"idleTimeoutSec": numProp("Optional idle timeout in seconds"),
+			"disabled":       boolProp("Whether the instance starts disabled"),
+		}, []string{"server", "instance"})},
+		{Name: "update_instance", Description: "Update an existing named instance on a server (partial update; env/headers merge by default)", InputSchema: objSchema(map[string]any{
+			"server":         strProp("Server name"),
+			"instance":       strProp("Existing instance slug"),
+			"description":    strProp("Instance context description"),
+			"args":           arrProp("Command arguments override"),
+			"env":            objProp("Environment variables to set or update (merges with existing; set a key to null to remove it, or pass replaceEnv: true to replace all)"),
+			"replaceEnv":     boolProp("If true, replace env entirely instead of merging with existing keys"),
+			"url":            strProp("URL override for http/sse"),
+			"headers":        objProp("HTTP headers to set or update (merges with existing; set a key to null to remove it, or pass replaceHeaders: true to replace all)"),
+			"replaceHeaders": boolProp("If true, replace headers entirely instead of merging with existing keys"),
+			"lifecycle":      strProp("Lifecycle override (lazy|always-on)"),
+			"idleTimeoutSec": numProp("Idle timeout in seconds"),
+			"disabled":       boolProp("Disable or enable this instance"),
+		}, []string{"server", "instance"})},
+		{Name: "remove_instance", Description: "Remove a named configuration instance from an existing server", InputSchema: objSchema(map[string]any{
+			"server":   strProp("Server name"),
+			"instance": strProp("Instance slug to remove"),
+		}, []string{"server", "instance"})},
 		{Name: "create_profile", Description: "Create a new access profile", InputSchema: objSchema(map[string]any{"name": strProp("Profile slug"), "description": strProp("Description"), "selfManagement": strProp("disabled|readonly|admin")}, []string{"name"})},
 		{Name: "update_profile", Description: "Update an existing profile", InputSchema: objSchema(map[string]any{"name": strProp("Profile name")}, []string{"name"})},
 		{Name: "delete_profile", Description: "Delete an access profile (cannot delete active session profile)", InputSchema: objSchema(map[string]any{"name": strProp("Profile name")}, []string{"name"})},
@@ -226,44 +255,88 @@ func ExecuteSelfAdmin(
 		if err := domain.ValidateSlug(instName); err != nil {
 			return nil, err
 		}
-		servers := store.GetServers()
-		found := false
-		for i, s := range servers {
-			if s.Name == srvName {
-				found = true
+		var created domain.InstanceConfig
+		if err := store.UpdateServers(func(servers []domain.ServerConfig) ([]domain.ServerConfig, error) {
+			for i, s := range servers {
+				if s.Name != srvName {
+					continue
+				}
 				for _, existing := range s.Instances {
 					if existing.Name == instName {
 						return nil, fmt.Errorf("instance %q already exists on %q", instName, srvName)
 					}
 				}
 				inst := domain.InstanceConfig{Name: instName}
-				if d, ok := args["description"].(string); ok {
-					inst.Description = d
-				}
-				if u, ok := args["url"].(string); ok {
-					inst.URL = u
-				}
-				if lc, ok := args["lifecycle"].(string); ok {
-					inst.Lifecycle = domain.LifecycleMode(lc)
-				}
-				if envRaw, ok := args["env"].(map[string]any); ok {
-					inst.Env = make(map[string]string, len(envRaw))
-					for k, v := range envRaw {
-						inst.Env[k] = fmt.Sprintf("%v", v)
-					}
-				}
+				applyInstanceFields(&inst, args, true)
 				servers[i].Instances = append(servers[i].Instances, inst)
-				break
+				created = inst
+				return servers, nil
 			}
-		}
-		if !found {
 			return nil, fmt.Errorf("server %q not found", srvName)
-		}
-		if err := store.SaveServers(servers); err != nil {
+		}); err != nil {
 			return nil, err
 		}
 		sup.SyncFromConfig()
-		return map[string]any{"server": srvName, "instance": instName}, nil
+		return map[string]any{"server": srvName, "instance": domain.MaskInstanceConfig(created)}, nil
+
+	case "update_instance":
+		srvName, _ := args["server"].(string)
+		instName, _ := args["instance"].(string)
+		var updated domain.InstanceConfig
+		if err := store.UpdateServers(func(servers []domain.ServerConfig) ([]domain.ServerConfig, error) {
+			for i, s := range servers {
+				if s.Name != srvName {
+					continue
+				}
+				for j, existing := range s.Instances {
+					if existing.Name != instName {
+						continue
+					}
+					next := existing
+					applyInstanceFields(&next, args, false)
+					next = domain.MergeMaskedInstanceSecrets(next, existing)
+					servers[i].Instances[j] = next
+					updated = next
+					return servers, nil
+				}
+				return nil, fmt.Errorf("instance %q not found on server %q", instName, srvName)
+			}
+			return nil, fmt.Errorf("server %q not found", srvName)
+		}); err != nil {
+			return nil, err
+		}
+		sup.SyncFromConfig()
+		return map[string]any{"server": srvName, "instance": domain.MaskInstanceConfig(updated)}, nil
+
+	case "remove_instance":
+		srvName, _ := args["server"].(string)
+		instName, _ := args["instance"].(string)
+		if err := store.UpdateServers(func(servers []domain.ServerConfig) ([]domain.ServerConfig, error) {
+			for i, s := range servers {
+				if s.Name != srvName {
+					continue
+				}
+				var next []domain.InstanceConfig
+				found := false
+				for _, existing := range s.Instances {
+					if existing.Name == instName {
+						found = true
+						continue
+					}
+					next = append(next, existing)
+				}
+				if !found {
+					return nil, fmt.Errorf("instance %q not found on server %q", instName, srvName)
+				}
+				servers[i].Instances = next
+				return servers, nil
+			}
+			return nil, fmt.Errorf("server %q not found", srvName)
+		}); err != nil {
+			return nil, err
+		}
+		sup.SyncFromConfig()
+		return map[string]any{"server": srvName, "removed": instName}, nil
 
 	case "create_profile":
 		rawBytes, _ := json.Marshal(args)
@@ -391,3 +464,85 @@ func strProp(desc string) map[string]any  { return map[string]any{"type": "strin
 func numProp(desc string) map[string]any  { return map[string]any{"type": "number", "description": desc} }
 func boolProp(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
 func arrProp(desc string) map[string]any  { return map[string]any{"type": "array", "description": desc} }
+func objProp(desc string) map[string]any  { return map[string]any{"type": "object", "description": desc} }
+
+func applyInstanceFields(inst *domain.InstanceConfig, args map[string]any, replaceAll bool) {
+	if d, ok := args["description"].(string); ok {
+		inst.Description = d
+	}
+	if u, ok := args["url"].(string); ok {
+		inst.URL = u
+	}
+	if lc, ok := args["lifecycle"].(string); ok {
+		inst.Lifecycle = domain.LifecycleMode(lc)
+	}
+	if dis, ok := args["disabled"].(bool); ok {
+		inst.Disabled = dis
+	}
+	if sec, ok := args["idleTimeoutSec"].(float64); ok {
+		inst.IdleTimeoutSec = int(sec)
+	}
+	if rawArgs, ok := args["args"].([]any); ok {
+		out := make([]string, 0, len(rawArgs))
+		for _, item := range rawArgs {
+			if s, ok := item.(string); ok {
+				out = append(out, s)
+			} else if item != nil {
+				out = append(out, fmt.Sprintf("%v", item))
+			}
+		}
+		inst.Args = out
+	} else if strArgs, ok := args["args"].([]string); ok {
+		inst.Args = append([]string(nil), strArgs...)
+	}
+	if envRaw, ok := args["env"].(map[string]any); ok {
+		replaceEnv, _ := args["replaceEnv"].(bool)
+		inst.Env = mergeStringMap(inst.Env, envRaw, replaceAll || replaceEnv)
+	} else if envStr, ok := args["env"].(map[string]string); ok {
+		replaceEnv, _ := args["replaceEnv"].(bool)
+		inst.Env = mergeStringMapDirect(inst.Env, envStr, replaceAll || replaceEnv)
+	}
+	if hdrRaw, ok := args["headers"].(map[string]any); ok {
+		replaceHdr, _ := args["replaceHeaders"].(bool)
+		inst.Headers = mergeStringMap(inst.Headers, hdrRaw, replaceAll || replaceHdr)
+	} else if hdrStr, ok := args["headers"].(map[string]string); ok {
+		replaceHdr, _ := args["replaceHeaders"].(bool)
+		inst.Headers = mergeStringMapDirect(inst.Headers, hdrStr, replaceAll || replaceHdr)
+	}
+}
+
+func mergeStringMap(existing map[string]string, incoming map[string]any, replace bool) map[string]string {
+	var out map[string]string
+	if replace || existing == nil {
+		out = make(map[string]string, len(incoming))
+	} else {
+		out = make(map[string]string, len(existing)+len(incoming))
+		for k, v := range existing {
+			out[k] = v
+		}
+	}
+	for k, v := range incoming {
+		if v == nil {
+			delete(out, k)
+			continue
+		}
+		out[k] = fmt.Sprintf("%v", v)
+	}
+	return out
+}
+
+func mergeStringMapDirect(existing map[string]string, incoming map[string]string, replace bool) map[string]string {
+	var out map[string]string
+	if replace || existing == nil {
+		out = make(map[string]string, len(incoming))
+	} else {
+		out = make(map[string]string, len(existing)+len(incoming))
+		for k, v := range existing {
+			out[k] = v
+		}
+	}
+	for k, v := range incoming {
+		out[k] = v
+	}
+	return out
+}
