@@ -61,3 +61,25 @@ func TestMaskAndMergeServerSecrets(t *testing.T) {
 		t.Fatalf("expected OAuth/instance secrets preserved, got %+v / %+v", merged.OAuth, merged.Instances[0])
 	}
 }
+
+func TestMaskPublicEnv(t *testing.T) {
+	srv := ServerConfig{
+		Name:      "mssql",
+		Env:       map[string]string{"SERVER_NAME": "db.local", "PASSWORD": "pw"},
+		PublicEnv: []string{"SERVER_NAME"},
+		Instances: []InstanceConfig{
+			{
+				Name:      "fin",
+				Env:       map[string]string{"DATABASE_NAME": "financas", "PASSWORD": "pw2"},
+				PublicEnv: []string{"DATABASE_NAME"},
+			},
+		},
+	}
+	masked := MaskServerConfig(srv)
+	if masked.Env["SERVER_NAME"] != "db.local" || masked.Env["PASSWORD"] != MaskedSecret {
+		t.Fatalf("unexpected server masked env: %+v", masked.Env)
+	}
+	if masked.Instances[0].Env["DATABASE_NAME"] != "financas" || masked.Instances[0].Env["PASSWORD"] != MaskedSecret {
+		t.Fatalf("unexpected instance masked env: %+v", masked.Instances[0].Env)
+	}
+}

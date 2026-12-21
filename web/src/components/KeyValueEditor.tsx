@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Plus, Search, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Lock, Plus, Search, Trash2, Unlock } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { api } from '../api';
 
@@ -310,6 +310,8 @@ interface KeyValueEditorProps {
   valuePlaceholder?: string;
   rows: KVRow[];
   onChange: (next: KVRow[]) => void;
+  publicKeys?: string[];
+  onPublicKeysChange?: (next: string[]) => void;
   emptyHint?: string;
 }
 
@@ -319,6 +321,8 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   valuePlaceholder = 'Valor',
   rows,
   onChange,
+  publicKeys,
+  onPublicKeysChange,
   emptyHint,
 }) => {
   const { t } = useI18n();
@@ -340,7 +344,27 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   };
 
   const removeRow = (id: string) => {
+    const target = rows.find((r) => r.id === id);
     onChange(rows.filter((r) => r.id !== id));
+    if (target && onPublicKeysChange && publicKeys) {
+      const k = target.key.trim();
+      if (k && publicKeys.includes(k)) {
+        onPublicKeysChange(publicKeys.filter((x) => x !== k));
+      }
+    }
+  };
+
+  const togglePublicKey = (row: KVRow) => {
+    if (!onPublicKeysChange) return;
+    const k = row.key.trim();
+    if (!k) return;
+    const list = publicKeys ?? [];
+    if (list.includes(k)) {
+      onPublicKeysChange(list.filter((x) => x !== k));
+    } else {
+      onPublicKeysChange([...list, k]);
+      setRevealedIds((prev) => ({ ...prev, [row.id]: true }));
+    }
   };
 
   const handlePasteKey = (id: string, e: React.ClipboardEvent<HTMLInputElement>) => {
@@ -414,14 +438,18 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
           {rows.map((r) => {
             const origin = origins[r.id] ?? deriveOrigin(r.value);
             const isSensitive = SENSITIVE_KEY_RE.test(r.key);
-            const showPlain = !isSensitive || !!revealedIds[r.id];
+            const keyTrimmed = r.key.trim();
+            const isPublic = !!onPublicKeysChange && keyTrimmed !== '' && (publicKeys ?? []).includes(keyTrimmed);
+            const showPlain = onPublicKeysChange ? (isPublic || !!revealedIds[r.id]) : (!isSensitive || !!revealedIds[r.id]);
             return (
               <div
                 key={r.id}
                 className="kv-row"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'minmax(105px, 24%) 122px minmax(0, 1fr) auto auto',
+                  gridTemplateColumns: onPublicKeysChange
+                    ? 'minmax(105px, 24%) 122px minmax(0, 1fr) auto auto auto'
+                    : 'minmax(105px, 24%) 122px minmax(0, 1fr) auto auto',
                   gap: '6px',
                   alignItems: 'center',
                 }}
@@ -445,7 +473,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                   <option value="env">{t('kv.origin_env')}</option>
                   {(providers.length > 0 || origin === 'vault') && <option value="vault">{t('kv.origin_vault')}</option>}
                 </select>
-                <div className="kv-value" style={{ gridColumn: origin === 'value' ? undefined : 'span 2', minWidth: 0 }}>
+                <div className="kv-value" style={{ gridColumn: origin === 'value' ? undefined : onPublicKeysChange ? 'span 3' : 'span 2', minWidth: 0 }}>
                   <ValueCell
                     rowId={r.id}
                     value={r.value}
@@ -465,6 +493,22 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                     onClick={() => toggleReveal(r.id)}
                   >
                     {showPlain ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                ) : null}
+                {origin === 'value' && onPublicKeysChange ? (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${isPublic ? 'btn-primary' : ''}`}
+                    style={{ width: '32px', padding: 0 }}
+                    disabled={!keyTrimmed}
+                    title={
+                      isPublic
+                        ? 'Visível (não ofuscada ao salvar/ler) — clique para ofuscar'
+                        : 'Ofuscada ao salvar/ler — clique para deixar visível'
+                    }
+                    onClick={() => togglePublicKey(r)}
+                  >
+                    {isPublic ? <Unlock size={13} /> : <Lock size={13} />}
                   </button>
                 ) : null}
                 <button

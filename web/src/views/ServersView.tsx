@@ -68,12 +68,14 @@ export const ServersView: React.FC<ServersViewProps> = ({
   const [baseUrl, setBaseUrl] = useState('');
   const [baseDesc, setBaseDesc] = useState('');
   const [baseKV, setBaseKV] = useState<KVRow[]>([]);
+  const [basePublicEnv, setBasePublicEnv] = useState<string[]>([]);
 
   // Instance editable state
   const [instDesc, setInstDesc] = useState('');
   const [instArgs, setInstArgs] = useState('');
   const [instUrl, setInstUrl] = useState('');
   const [instKV, setInstKV] = useState<KVRow[]>([]);
+  const [instPublicEnv, setInstPublicEnv] = useState<string[]>([]);
 
   // Raw JSON & Rename
   const [rawServerJson, setRawServerJson] = useState('');
@@ -85,6 +87,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
   const [newInstDesc, setNewInstDesc] = useState('');
   const [newInstLifecycle, setNewInstLifecycle] = useState<LifecycleMode>('lazy');
   const [newInstKV, setNewInstKV] = useState<KVRow[]>([]);
+  const [newInstPublicEnv, setNewInstPublicEnv] = useState<string[]>([]);
 
   const filteredServers = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -144,11 +147,13 @@ export const ServersView: React.FC<ServersViewProps> = ({
     setBaseUrl(srv.url || '');
     setBaseDesc(srv.description || '');
     setBaseKV(mapToRows(transport === 'stdio' ? srv.env : srv.headers));
+    setBasePublicEnv(srv.publicEnv || []);
 
     setInstDesc(inst.description || '');
     setInstArgs((inst.args || []).join(' '));
     setInstUrl(inst.url || '');
     setInstKV(mapToRows(transport === 'stdio' ? inst.env : inst.headers));
+    setInstPublicEnv(inst.publicEnv || []);
 
     const { instanceStatuses: _st, ...cleanSrv } = srv;
     setRawServerJson(JSON.stringify(cleanSrv, null, 2));
@@ -268,6 +273,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
       args: transport === 'stdio' && argsArr.length > 0 ? argsArr : undefined,
       url: transport !== 'stdio' ? baseUrl.trim() : undefined,
       env: transport === 'stdio' ? rowsToMap(baseKV) : clean.env,
+      publicEnv: transport === 'stdio' ? (basePublicEnv.length > 0 ? basePublicEnv : undefined) : clean.publicEnv,
       headers: transport !== 'stdio' ? rowsToMap(baseKV) : clean.headers,
     });
     onToast(`Configuração base de "${srv.name}" salva!`);
@@ -282,6 +288,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
       args: transport === 'stdio' && argsArr.length > 0 ? argsArr : undefined,
       url: transport !== 'stdio' ? instUrl.trim() || undefined : undefined,
       env: transport === 'stdio' ? rowsToMap(instKV) : inst.env,
+      publicEnv: transport === 'stdio' ? (instPublicEnv.length > 0 ? instPublicEnv : undefined) : inst.publicEnv,
       headers: transport !== 'stdio' ? rowsToMap(instKV) : inst.headers,
     });
     onToast(`Overrides da instância "${srv.name}/${inst.name}" salvos!`);
@@ -304,6 +311,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
         description: newInstDesc.trim() || undefined,
         lifecycle: newInstLifecycle,
         env: transport === 'stdio' ? rowsToMap(newInstKV) : undefined,
+        publicEnv: transport === 'stdio' && newInstPublicEnv.length > 0 ? newInstPublicEnv : undefined,
         headers: transport !== 'stdio' ? rowsToMap(newInstKV) : undefined,
       });
       setAddInstOpen(false);
@@ -729,6 +737,8 @@ export const ServersView: React.FC<ServersViewProps> = ({
                   label={transport === 'stdio' ? 'Variáveis Base (Env)' : 'Headers Base'}
                   rows={baseKV}
                   onChange={setBaseKV}
+                  publicKeys={transport === 'stdio' ? basePublicEnv : undefined}
+                  onPublicKeysChange={transport === 'stdio' ? setBasePublicEnv : undefined}
                 />
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveBase}>
@@ -776,6 +786,8 @@ export const ServersView: React.FC<ServersViewProps> = ({
                     label={transport === 'stdio' ? 'Overrides de Env' : 'Overrides de Headers'}
                     rows={instKV}
                     onChange={setInstKV}
+                    publicKeys={transport === 'stdio' ? instPublicEnv : undefined}
+                    onPublicKeysChange={transport === 'stdio' ? setInstPublicEnv : undefined}
                   />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <button type="button" className="btn btn-sm btn-danger" onClick={handleDeleteInstance}>
@@ -1106,6 +1118,8 @@ export const ServersView: React.FC<ServersViewProps> = ({
                 label={transport === 'stdio' ? 'Overrides de Env desta Instância' : 'Overrides de Headers'}
                 rows={newInstKV}
                 onChange={setNewInstKV}
+                publicKeys={transport === 'stdio' ? newInstPublicEnv : undefined}
+                onPublicKeysChange={transport === 'stdio' ? setNewInstPublicEnv : undefined}
               />
             </div>
             <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'flex-end', gap: '8px', background: 'var(--bg-subtle)' }}>
