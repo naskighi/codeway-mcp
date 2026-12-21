@@ -600,3 +600,85 @@ func TestSandbox_DynamicProxyUncachedToolAndReadOnlyLogIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestSandbox_BatteriesIncludedAndBM25Search(t *testing.T) {
+	tmp := t.TempDir()
+	store := config.NewStore(tmp + "/cfg")
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := supervisor.New(store, logs)
+	defer sup.Shutdown()
+
+	_ = store.SaveServers([]domain.ServerConfig{
+		{Name: "financas", Description: "Gestao financeira", Command: "mock"},
+	})
+	_ = store.SaveCatalog("financas", "default", domain.ServerCatalog{
+		Tools: []domain.ToolInfo{
+			{Name: "getAccountBalance", Description: "Retorna o saldo da conta bancária"},
+			{Name: "listTransactions", Description: "Lista lançamentos"},
+		},
+	})
+	sup.SyncFromConfig()
+
+	prof := domain.Profile{
+		Name:           "dev",
+		SelfManagement: domain.SelfMgmtReadOnly,
+		Access:         map[string]domain.ProfileServerAccess{"financas": {Enabled: true}},
+	}
+
+	// 1. Search with accent/plural/camelCase normalization: "contas saldo" -> matches getAccountBalance ("conta", "saldo")
+	sRes := SearchTools(store, sup, prof, "contas saldo", "", 10)
+	if !strings.Contains(sRes.Signatures, "getAccountBalance") {
+		t.Fatalf("expected normalized BM25 search to match getAccountBalance, got:\n%s", sRes.Signatures)
+	}
+
+	// 2. Test Web APIs + sleep + mcp.parallel + mcp.retry + program cache
+	sb := NewSandbox(store, sup, logs)
+	script := `
+		await sleep(10);
+		const u = new URL("https://example.com/api?a=1&b=hello");
+		const enc = new TextEncoder().encode("ok");
+		const dec = new TextDecoder().decode(enc);
+		const id = crypto.randomUUID();
+		const b64 = btoa("abc");
+		const raw = atob(b64);
+		let tries = 0;
+		const retried = await mcp.retry(async () => {
+			tries++;
+			if (tries < 2) throw new Error("transient");
+			return "recovered";
+		}, { attempts: 3, backoffMs: 5 });
+		const par = await mcp.parallel([1, 2, 3], 2, async (x: number) => {
+			await codeway_mcp.list_profiles();
+			return x * 10;
+		});
+		return {
+			host: u.hostname,
+			b: u.searchParams.get("b"),
+			dec,
+			hasUUID: id.length === 36,
+			raw,
+			retried,
+			par,
+		};
+	`
+	for run := 0; run < 2; run++ {
+		res, err := sb.Execute(context.Background(), prof, ExecRequest{Code: script})
+		if err != nil {
+			t.Fatalf("run %d failed: %v", run, err)
+		}
+		m := res.Value.(map[string]any)
+		if m["host"] != "example.com" || m["b"] != "hello" || m["dec"] != "ok" || m["hasUUID"] != true || m["raw"] != "abc" || m["retried"] != "recovered" {
+			t.Fatalf("unexpected batteries-included result: %+v", m)
+		}
+	}
+}

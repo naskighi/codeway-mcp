@@ -22,10 +22,12 @@ type Store struct {
 	profiles   []domain.Profile
 	settings   domain.AppSettings
 	catalogs   map[string]domain.ServerCatalog // key: "server/instance"
-	watcher    *fsnotify.Watcher
-	writing    map[string]bool
-	onExternal func(file string)
-	stopCh     chan struct{}
+	watcher      *fsnotify.Watcher
+	writing      map[string]bool
+	onExternal   func(file string)
+	stopCh       chan struct{}
+	catalogTimer *time.Timer
+	catalogDirty bool
 }
 
 // NewStore creates a new Store rooted at dir.
@@ -77,7 +79,7 @@ func (s *Store) onExternalChangeSafe(fn func(file string)) {
 	s.onExternal = fn
 }
 
-// Close stops file watchers.
+// Close flushes pending catalog writes and stops file watchers.
 func (s *Store) Close() {
 	select {
 	case <-s.stopCh:
@@ -85,6 +87,15 @@ func (s *Store) Close() {
 	default:
 		close(s.stopCh)
 	}
+	s.mu.Lock()
+	if s.catalogTimer != nil {
+		s.catalogTimer.Stop()
+		s.catalogTimer = nil
+	}
+	if s.catalogDirty {
+		_ = s.flushCatalogsLocked()
+	}
+	s.mu.Unlock()
 	if s.watcher != nil {
 		_ = s.watcher.Close()
 	}
@@ -240,10 +251,27 @@ func (s *Store) SaveCatalog(serverName, instanceName string, cat domain.ServerCa
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.catalogs[catalogKey(serverName, instanceName)] = cat
+	s.catalogDirty = true
+	if s.catalogTimer != nil {
+		s.catalogTimer.Stop()
+	}
+	s.catalogTimer = time.AfterFunc(400*time.Millisecond, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.catalogDirty {
+			return
+		}
+		_ = s.flushCatalogsLocked()
+	})
+	return nil
+}
+
+func (s *Store) flushCatalogsLocked() error {
 	data, err := json.MarshalIndent(s.catalogs, "", "  ")
 	if err != nil {
 		return err
 	}
+	s.catalogDirty = false
 	return s.atomicWrite(filepath.Join(s.dir, "catalog_cache.json"), data)
 }
 

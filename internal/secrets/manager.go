@@ -48,21 +48,29 @@ type cacheItem struct {
 	fetchedAt time.Time
 }
 
+type inflightGet struct {
+	wg  sync.WaitGroup
+	val string
+	err error
+}
+
 // Manager builds providers from settings on demand and caches resolved values in memory only.
 type Manager struct {
 	cfg func() map[string]domain.SecretProviderConfig
 
-	mu    sync.Mutex
-	provs map[string]*providerEntry
-	cache map[string]cacheItem
+	mu       sync.Mutex
+	provs    map[string]*providerEntry
+	cache    map[string]cacheItem
+	inflight map[string]*inflightGet
 }
 
 // NewManager creates a Manager reading provider configuration lazily through cfg.
 func NewManager(cfg func() map[string]domain.SecretProviderConfig) *Manager {
 	return &Manager{
-		cfg:   cfg,
-		provs: make(map[string]*providerEntry),
-		cache: make(map[string]cacheItem),
+		cfg:      cfg,
+		provs:    make(map[string]*providerEntry),
+		cache:    make(map[string]cacheItem),
+		inflight: make(map[string]*inflightGet),
 	}
 }
 
@@ -119,21 +127,39 @@ func (m *Manager) Get(ctx context.Context, name, ref string) (string, error) {
 	key := name + "\x00" + ref
 	m.mu.Lock()
 	item, hit := m.cache[key]
-	m.mu.Unlock()
 	if hit && time.Since(item.fetchedAt) < e.ttl {
+		m.mu.Unlock()
 		return item.value, nil
 	}
+	if call, active := m.inflight[key]; active {
+		m.mu.Unlock()
+		call.wg.Wait()
+		return call.val, call.err
+	}
+	call := &inflightGet{}
+	call.wg.Add(1)
+	m.inflight[key] = call
+	m.mu.Unlock()
+
 	val, err := e.p.Get(ctx, ref)
 	if err != nil {
 		if hit && time.Since(item.fetchedAt) < maxStale {
-			return item.value, nil
+			val, err = item.value, nil
+		} else {
+			err = fmt.Errorf("secret ${%s:%s}: %w", name, ref, err)
 		}
-		return "", fmt.Errorf("secret ${%s:%s}: %w", name, ref, err)
+	} else {
+		m.mu.Lock()
+		m.cache[key] = cacheItem{value: val, fetchedAt: time.Now()}
+		m.mu.Unlock()
 	}
+
 	m.mu.Lock()
-	m.cache[key] = cacheItem{value: val, fetchedAt: time.Now()}
+	delete(m.inflight, key)
 	m.mu.Unlock()
-	return val, nil
+	call.val, call.err = val, err
+	call.wg.Done()
+	return val, err
 }
 
 // Test checks the named provider.

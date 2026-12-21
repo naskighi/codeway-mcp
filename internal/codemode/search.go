@@ -3,9 +3,11 @@ package codemode
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/naskighi/codeway-mcp/internal/config"
 	"github.com/naskighi/codeway-mcp/internal/domain"
@@ -328,36 +330,131 @@ func filterTools(serverName, serverDesc string, tools []domain.ToolInfo, tokens 
 	if len(tokens) == 0 {
 		return tools
 	}
-	srvLower := strings.ToLower(serverName + " " + serverDesc)
-	var matched []domain.ToolInfo
+	srvNorm := normalizeSearchText(serverName + " " + serverDesc)
+	type scoredTool struct {
+		tool  domain.ToolInfo
+		hits  int
+		score int
+	}
+	var allMatched []scoredTool
+	var partialMatched []scoredTool
+
 	for _, t := range tools {
-		haystack := srvLower + " " + strings.ToLower(t.Name+" "+t.Description)
+		nameNorm := normalizeSearchText(t.Name)
+		descNorm := normalizeSearchText(t.Description)
+		var propBuf strings.Builder
 		if props, ok := t.InputSchema["properties"].(map[string]any); ok {
 			for k := range props {
-				haystack += " " + strings.ToLower(k)
+				propBuf.WriteByte(' ')
+				propBuf.WriteString(normalizeSearchText(k))
 			}
 		}
-		allHit := true
+		propNorm := propBuf.String()
+
+		hits := 0
+		score := 0
 		for _, tok := range tokens {
-			if !strings.Contains(haystack, tok) {
-				allHit = false
-				break
+			tokHits := 0
+			if strings.Contains(nameNorm, tok) {
+				score += 8
+				tokHits++
+				if nameNorm == tok {
+					score += 6
+				}
+			}
+			if strings.Contains(srvNorm, tok) {
+				score += 4
+				tokHits++
+			}
+			if strings.Contains(descNorm, tok) {
+				score += 2
+				tokHits++
+			}
+			if strings.Contains(propNorm, tok) {
+				score += 2
+				tokHits++
+			}
+			if tokHits > 0 {
+				hits++
 			}
 		}
-		if allHit {
-			matched = append(matched, t)
+		if hits == len(tokens) {
+			allMatched = append(allMatched, scoredTool{tool: t, hits: hits, score: score})
+		} else if hits > 0 && len(tokens) > 1 {
+			partialMatched = append(partialMatched, scoredTool{tool: t, hits: hits, score: score})
 		}
 	}
-	return matched
+
+	chosen := allMatched
+	if len(chosen) == 0 {
+		chosen = partialMatched
+	}
+	sort.SliceStable(chosen, func(i, j int) bool {
+		if chosen[i].hits != chosen[j].hits {
+			return chosen[i].hits > chosen[j].hits
+		}
+		return chosen[i].score > chosen[j].score
+	})
+	out := make([]domain.ToolInfo, len(chosen))
+	for i, c := range chosen {
+		out[i] = c.tool
+	}
+	return out
 }
 
 func tokenize(q string) []string {
-	q = strings.TrimSpace(strings.ToLower(q))
+	q = strings.TrimSpace(q)
 	if q == "" || q == "*" {
 		return nil
 	}
-	fields := strings.Fields(q)
+	norm := normalizeSearchText(q)
+	fields := strings.Fields(norm)
+	for i, f := range fields {
+		if len(f) >= 4 && strings.HasSuffix(f, "s") && !strings.HasSuffix(f, "ss") {
+			fields[i] = f[:len(f)-1]
+		}
+	}
 	return fields
+}
+
+func normalizeSearchText(s string) string {
+	var b strings.Builder
+	b.Grow(len(s) + 8)
+	var prev rune
+	for _, r := range s {
+		if unicode.IsUpper(r) && prev != 0 && unicode.IsLower(prev) {
+			b.WriteByte(' ')
+		}
+		prev = r
+		switch r {
+		case '_', '-', '/', '.':
+			b.WriteByte(' ')
+			continue
+		}
+		b.WriteRune(foldDiacritic(unicode.ToLower(r)))
+	}
+	return b.String()
+}
+
+func foldDiacritic(r rune) rune {
+	switch r {
+	case 'á', 'à', 'â', 'ã', 'ä', 'å':
+		return 'a'
+	case 'é', 'è', 'ê', 'ë':
+		return 'e'
+	case 'í', 'ì', 'î', 'ï':
+		return 'i'
+	case 'ó', 'ò', 'ô', 'õ', 'ö':
+		return 'o'
+	case 'ú', 'ù', 'û', 'ü':
+		return 'u'
+	case 'ç':
+		return 'c'
+	case 'ñ':
+		return 'n'
+	default:
+		return r
+	}
 }
 
 func mergeUniqueTools(dst, src []domain.ToolInfo) []domain.ToolInfo {
