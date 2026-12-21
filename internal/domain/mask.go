@@ -13,11 +13,13 @@ func MaskServers(servers []ServerConfig) []ServerConfig {
 }
 
 // MaskServerConfig returns a copy of srv with Env, Headers, and OAuth secrets masked.
+// Keys listed in srv.PublicEnv are left unmasked.
 func MaskServerConfig(srv ServerConfig) ServerConfig {
 	cp := srv
 	cp.Args = append([]string(nil), srv.Args...)
-	cp.Env = maskMap(srv.Env)
-	cp.Headers = maskMap(srv.Headers)
+	cp.PublicEnv = append([]string(nil), srv.PublicEnv...)
+	cp.Env = maskMap(srv.Env, srv.PublicEnv)
+	cp.Headers = maskMap(srv.Headers, nil)
 	cp.OAuth = maskOAuth(srv.OAuth)
 	if len(srv.Instances) > 0 {
 		cp.Instances = make([]InstanceConfig, len(srv.Instances))
@@ -29,11 +31,13 @@ func MaskServerConfig(srv ServerConfig) ServerConfig {
 }
 
 // MaskInstanceConfig returns a copy of inst with Env, Headers, and OAuth secrets masked.
+// Keys listed in inst.PublicEnv are left unmasked.
 func MaskInstanceConfig(inst InstanceConfig) InstanceConfig {
 	cp := inst
 	cp.Args = append([]string(nil), inst.Args...)
-	cp.Env = maskMap(inst.Env)
-	cp.Headers = maskMap(inst.Headers)
+	cp.PublicEnv = append([]string(nil), inst.PublicEnv...)
+	cp.Env = maskMap(inst.Env, inst.PublicEnv)
+	cp.Headers = maskMap(inst.Headers, nil)
 	cp.OAuth = maskOAuth(inst.OAuth)
 	return cp
 }
@@ -66,12 +70,23 @@ func MergeMaskedInstanceSecrets(incoming, existing InstanceConfig) InstanceConfi
 	return incoming
 }
 
-func maskMap(m map[string]string) map[string]string {
+func maskMap(m map[string]string, publicKeys []string) map[string]string {
 	if m == nil {
 		return nil
 	}
+	var pub map[string]bool
+	if len(publicKeys) > 0 {
+		pub = make(map[string]bool, len(publicKeys))
+		for _, k := range publicKeys {
+			pub[k] = true
+		}
+	}
 	out := make(map[string]string, len(m))
 	for k, v := range m {
+		if pub[k] {
+			out[k] = v
+			continue
+		}
 		out[k] = MaskSecretValue(v)
 	}
 	return out

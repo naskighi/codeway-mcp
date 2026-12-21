@@ -31,7 +31,7 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 
 	admin := []domain.ToolInfo{
 		{Name: "install_server", Description: "Install/register a new MCP server", InputSchema: objSchema(map[string]any{
-			"name": strProp("Unique server slug"), "command": strProp("Command for stdio"), "args": arrProp("Arguments"), "url": strProp("URL for http/sse"), "type": strProp("stdio|sse|streamable-http"), "description": strProp("Description"), "lifecycle": strProp("lazy|always-on"), "startupTimeoutSec": numProp("Optional handshake/startup timeout in seconds"),
+			"name": strProp("Unique server slug"), "command": strProp("Command for stdio"), "args": arrProp("Arguments"), "publicEnv": arrProp("Env keys that should remain visible (unmasked)"), "url": strProp("URL for http/sse"), "type": strProp("stdio|sse|streamable-http"), "description": strProp("Description"), "lifecycle": strProp("lazy|always-on"), "startupTimeoutSec": numProp("Optional handshake/startup timeout in seconds"),
 		}, []string{"name"})},
 		{Name: "update_server", Description: "Update an existing MCP server without removing its instances or profile permissions (partial update; env/headers merge by default)", InputSchema: objSchema(map[string]any{
 			"name":              strProp("Existing server slug"),
@@ -42,6 +42,7 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 			"args":              arrProp("Command arguments"),
 			"env":               objProp("Environment variables to set or update (merges with existing; set a key to null to remove it, or pass replaceEnv: true to replace all)"),
 			"replaceEnv":        boolProp("If true, replace env entirely instead of merging with existing keys"),
+			"publicEnv":         arrProp("Env keys that should remain visible (unmasked) in API/UI responses"),
 			"url":               strProp("URL for http/sse"),
 			"headers":           objProp("HTTP headers to set or update (merges with existing; set a key to null to remove it, or pass replaceHeaders: true to replace all)"),
 			"replaceHeaders":    boolProp("If true, replace headers entirely instead of merging with existing keys"),
@@ -59,7 +60,8 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 			"instance":       strProp("New instance slug"),
 			"description":    strProp("Instance context description"),
 			"args":           arrProp("Optional command arguments override"),
-			"env":            objProp("Optional environment variables map"),
+			"env":               objProp("Optional environment variables map"),
+			"publicEnv":         arrProp("Optional env keys that should remain visible (unmasked)"),
 			"url":            strProp("Optional URL override for http/sse"),
 			"headers":        objProp("Optional HTTP headers map"),
 			"lifecycle":         strProp("Optional lifecycle override (lazy|always-on)"),
@@ -72,8 +74,9 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 			"instance":       strProp("Existing instance slug"),
 			"description":    strProp("Instance context description"),
 			"args":           arrProp("Command arguments override"),
-			"env":            objProp("Environment variables to set or update (merges with existing; set a key to null to remove it, or pass replaceEnv: true to replace all)"),
+			"env":               objProp("Environment variables to set or update (merges with existing; set a key to null to remove it, or pass replaceEnv: true to replace all)"),
 			"replaceEnv":     boolProp("If true, replace env entirely instead of merging with existing keys"),
+			"publicEnv":      arrProp("Env keys that should remain visible (unmasked) in API/UI responses"),
 			"url":            strProp("URL override for http/sse"),
 			"headers":        objProp("HTTP headers to set or update (merges with existing; set a key to null to remove it, or pass replaceHeaders: true to replace all)"),
 			"replaceHeaders": boolProp("If true, replace headers entirely instead of merging with existing keys"),
@@ -538,6 +541,9 @@ func applyServerFields(srv *domain.ServerConfig, args map[string]any) {
 	if parsedArgs, ok := extractStringSlice(args["args"]); ok {
 		srv.Args = parsedArgs
 	}
+	if pubEnv, ok := extractStringSlice(args["publicEnv"]); ok {
+		srv.PublicEnv = pubEnv
+	}
 	srv.Env = applyMapArg(srv.Env, args, "env", "replaceEnv", false)
 	srv.Headers = applyMapArg(srv.Headers, args, "headers", "replaceHeaders", false)
 }
@@ -563,6 +569,9 @@ func applyInstanceFields(inst *domain.InstanceConfig, args map[string]any, repla
 	}
 	if parsedArgs, ok := extractStringSlice(args["args"]); ok {
 		inst.Args = parsedArgs
+	}
+	if pubEnv, ok := extractStringSlice(args["publicEnv"]); ok {
+		inst.PublicEnv = pubEnv
 	}
 	inst.Env = applyMapArg(inst.Env, args, "env", "replaceEnv", replaceAll)
 	inst.Headers = applyMapArg(inst.Headers, args, "headers", "replaceHeaders", replaceAll)
