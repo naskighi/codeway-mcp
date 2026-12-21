@@ -66,8 +66,9 @@ type InstanceConfig struct {
 	Headers        map[string]string `json:"headers,omitempty"`
 	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
-	Lifecycle      LifecycleMode     `json:"lifecycle,omitempty"`
-	IdleTimeoutSec int               `json:"idleTimeoutSec,omitempty"`
+	Lifecycle         LifecycleMode     `json:"lifecycle,omitempty"`
+	IdleTimeoutSec    int               `json:"idleTimeoutSec,omitempty"`
+	StartupTimeoutSec int               `json:"startupTimeoutSec,omitempty"`
 }
 
 // ServerConfig represents a base MCP server definition and its optional named instances.
@@ -84,9 +85,10 @@ type ServerConfig struct {
 	Headers        map[string]string `json:"headers,omitempty"`
 	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
-	Lifecycle      LifecycleMode     `json:"lifecycle,omitempty"`
-	IdleTimeoutSec int               `json:"idleTimeoutSec,omitempty"`
-	Instances      []InstanceConfig  `json:"instances,omitempty"`
+	Lifecycle         LifecycleMode     `json:"lifecycle,omitempty"`
+	IdleTimeoutSec    int               `json:"idleTimeoutSec,omitempty"`
+	StartupTimeoutSec int               `json:"startupTimeoutSec,omitempty"`
+	Instances         []InstanceConfig  `json:"instances,omitempty"`
 }
 
 // EffectiveInstance represents a resolved runnable instance (base merged with override).
@@ -104,8 +106,9 @@ type EffectiveInstance struct {
 	Headers        map[string]string `json:"headers,omitempty"`
 	OAuth          *OAuthConfig      `json:"oauth,omitempty"`
 	Disabled       bool              `json:"disabled"`
-	Lifecycle      LifecycleMode     `json:"lifecycle"`
-	IdleTimeoutSec int               `json:"idleTimeoutSec"`
+	Lifecycle         LifecycleMode     `json:"lifecycle"`
+	IdleTimeoutSec    int               `json:"idleTimeoutSec"`
+	StartupTimeoutSec int               `json:"startupTimeoutSec,omitempty"`
 }
 
 // ResolveInstances expands a ServerConfig into its effective runnable instances.
@@ -141,9 +144,10 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 			URL:            s.URL,
 			Headers:        cloneMap(s.Headers),
 			OAuth:          s.OAuth,
-			Disabled:       s.Disabled,
-			Lifecycle:      baseLifecycle,
-			IdleTimeoutSec: baseIdle,
+			Disabled:          s.Disabled,
+			Lifecycle:         baseLifecycle,
+			IdleTimeoutSec:    baseIdle,
+			StartupTimeoutSec: s.StartupTimeoutSec,
 		}}
 	}
 
@@ -183,6 +187,10 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 		if idle <= 0 {
 			idle = baseIdle
 		}
+		startupTimeout := inst.StartupTimeoutSec
+		if startupTimeout <= 0 {
+			startupTimeout = s.StartupTimeoutSec
+		}
 		oauthCfg := s.OAuth
 		if inst.OAuth != nil {
 			oauthCfg = inst.OAuth
@@ -200,9 +208,10 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 			URL:            url,
 			Headers:        mergedHeaders,
 			OAuth:          oauthCfg,
-			Disabled:       s.Disabled || inst.Disabled,
-			Lifecycle:      lc,
-			IdleTimeoutSec: idle,
+			Disabled:          s.Disabled || inst.Disabled,
+			Lifecycle:         lc,
+			IdleTimeoutSec:    idle,
+			StartupTimeoutSec: startupTimeout,
 		})
 	}
 	return out

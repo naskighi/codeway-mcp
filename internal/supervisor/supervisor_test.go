@@ -163,3 +163,40 @@ func TestSupervisor_AutoReconnectsOnSessionExpired(t *testing.T) {
 		t.Fatalf("expected 2 initialize handshakes (initial + reconnect), got %d", initCount.Load())
 	}
 }
+
+func TestSupervisor_StartupSemaphoreRespectsContext(t *testing.T) {
+	tmp := t.TempDir()
+	st := config.NewStore(tmp + "/cfg")
+	if err := st.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	_ = st.SaveServers([]domain.ServerConfig{
+		{Name: "svc", Type: domain.TransportStreamableHTTP, URL: "http://127.0.0.1:1/mcp"},
+	})
+	logs, err := logstore.Open(tmp + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+
+	sup := New(st, logs)
+	defer sup.Shutdown()
+	sup.SyncFromConfig()
+
+	// Saturate the startup semaphore to verify queued starts respect context cancellation.
+	for i := 0; i < cap(sup.startSem); i++ {
+		sup.startSem <- struct{}{}
+	}
+	defer func() {
+		for i := 0; i < cap(sup.startSem); i++ {
+			<-sup.startSem
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := sup.StartInstance(ctx, "svc", "default"); err == nil {
+		t.Fatalf("expected context deadline error while startup semaphore is saturated")
+	}
+}
