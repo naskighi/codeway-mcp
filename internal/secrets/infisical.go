@@ -171,13 +171,22 @@ func (p *infisical) Get(ctx context.Context, ref string) (string, error) {
 	return out.Secret.SecretValue, nil
 }
 
-func (p *infisical) List(ctx context.Context, environment, path string) ([]string, error) {
+func normalizeInfisicalPath(path string) string {
+	path = strings.TrimSpace(path)
 	if path == "" {
-		path = "/"
+		return "/"
 	}
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
+	if len(path) > 1 {
+		path = strings.TrimRight(path, "/")
+	}
+	return path
+}
+
+func (p *infisical) List(ctx context.Context, environment, path string) ([]string, error) {
+	path = normalizeInfisicalPath(path)
 	q := url.Values{}
 	q.Set("workspaceId", p.cfg.ProjectID)
 	q.Set("environment", p.env(environment))
@@ -195,6 +204,33 @@ func (p *infisical) List(ctx context.Context, environment, path string) ([]strin
 		keys = append(keys, s.SecretKey)
 	}
 	return keys, nil
+}
+
+func (p *infisical) ListEntries(ctx context.Context, environment, path string) (ListResult, error) {
+	path = normalizeInfisicalPath(path)
+	keys, err := p.List(ctx, environment, path)
+	if err != nil {
+		return ListResult{}, err
+	}
+	fq := url.Values{}
+	fq.Set("workspaceId", p.cfg.ProjectID)
+	fq.Set("environment", p.env(environment))
+	fq.Set("path", path)
+	var fOut struct {
+		Folders []struct {
+			Name string `json:"name"`
+		} `json:"folders"`
+	}
+	folders := []string{}
+	if err := p.get(ctx, "/api/v1/folders", fq, &fOut); err == nil {
+		folders = make([]string, 0, len(fOut.Folders))
+		for _, f := range fOut.Folders {
+			if f.Name != "" {
+				folders = append(folders, f.Name)
+			}
+		}
+	}
+	return ListResult{Folders: folders, Keys: keys}, nil
 }
 
 func (p *infisical) Test(ctx context.Context) error {

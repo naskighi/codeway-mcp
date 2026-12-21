@@ -226,7 +226,7 @@ export const api = {
       body: '{}',
     }),
   listSecretKeys: (name: string, path: string, env?: string) =>
-    request<{ keys: string[] }>(
+    request<{ keys: string[]; folders?: string[] }>(
       `/api/secret-providers/${encodeURIComponent(name)}/keys?path=${encodeURIComponent(path || '/')}${
         env ? `&env=${encodeURIComponent(env)}` : ''
       }`,
