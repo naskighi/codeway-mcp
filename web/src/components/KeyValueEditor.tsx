@@ -328,6 +328,8 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   const { t } = useI18n();
   const effectiveEmptyHint = emptyHint ?? t('kv.empty');
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  // Tracks rows whose lock state was explicitly toggled by the user.
+  const [manualLockIds, setManualLockIds] = useState<Record<string, boolean>>({});
   // Explicit origin chosen by the user; otherwise derived from the stored value.
   const [origins, setOrigins] = useState<Record<string, Origin>>({});
   const providers = useSecretProviderNames();
@@ -340,7 +342,31 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   };
 
   const updateRow = (id: string, field: 'key' | 'value', val: string) => {
+    const prevRow = rows.find((r) => r.id === id);
     onChange(rows.map((r) => (r.id === id ? { ...r, [field]: val } : r)));
+
+    if (field === 'key' && onPublicKeysChange && prevRow) {
+      const oldKey = prevRow.key.trim();
+      const newKey = val.trim();
+      const list = publicKeys ?? [];
+      const wasPublic = oldKey !== '' && list.includes(oldKey);
+      let next = oldKey !== '' ? list.filter((x) => x !== oldKey) : [...list];
+
+      if (newKey !== '') {
+        if (manualLockIds[id]) {
+          if (wasPublic && !next.includes(newKey)) next.push(newKey);
+        } else if (prevRow.value !== '••••••••') {
+          if (!SENSITIVE_KEY_RE.test(newKey) && !next.includes(newKey)) {
+            next.push(newKey);
+          }
+        } else if (wasPublic && !next.includes(newKey)) {
+          next.push(newKey);
+        }
+      }
+      if (next.length !== list.length || next.some((x, i) => x !== list[i])) {
+        onPublicKeysChange(next);
+      }
+    }
   };
 
   const removeRow = (id: string) => {
@@ -358,12 +384,12 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
     if (!onPublicKeysChange) return;
     const k = row.key.trim();
     if (!k) return;
+    setManualLockIds((prev) => ({ ...prev, [row.id]: true }));
     const list = publicKeys ?? [];
     if (list.includes(k)) {
       onPublicKeysChange(list.filter((x) => x !== k));
     } else {
       onPublicKeysChange([...list, k]);
-      setRevealedIds((prev) => ({ ...prev, [row.id]: true }));
     }
   };
 
@@ -393,6 +419,17 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
       const next = [...rows];
       next.splice(idx, 1, ...parsed);
       onChange(next);
+      if (onPublicKeysChange) {
+        const pub = new Set(publicKeys ?? []);
+        for (const p of parsed) {
+          if (!SENSITIVE_KEY_RE.test(p.key)) {
+            pub.add(p.key);
+          } else {
+            pub.delete(p.key);
+          }
+        }
+        onPublicKeysChange(Array.from(pub));
+      }
     }
   };
 
@@ -440,16 +477,14 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
             const isSensitive = SENSITIVE_KEY_RE.test(r.key);
             const keyTrimmed = r.key.trim();
             const isPublic = !!onPublicKeysChange && keyTrimmed !== '' && (publicKeys ?? []).includes(keyTrimmed);
-            const showPlain = onPublicKeysChange ? (isPublic || !!revealedIds[r.id]) : (!isSensitive || !!revealedIds[r.id]);
+            const showPlain = onPublicKeysChange ? isPublic : (!isSensitive || !!revealedIds[r.id]);
             return (
               <div
                 key={r.id}
                 className="kv-row"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: onPublicKeysChange
-                    ? 'minmax(105px, 24%) 122px minmax(0, 1fr) auto auto auto'
-                    : 'minmax(105px, 24%) 122px minmax(0, 1fr) auto auto',
+                  gridTemplateColumns: 'minmax(105px, 24%) 122px minmax(0, 1fr) auto auto',
                   gap: '6px',
                   alignItems: 'center',
                 }}
@@ -473,7 +508,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                   <option value="env">{t('kv.origin_env')}</option>
                   {(providers.length > 0 || origin === 'vault') && <option value="vault">{t('kv.origin_vault')}</option>}
                 </select>
-                <div className="kv-value" style={{ gridColumn: origin === 'value' ? undefined : onPublicKeysChange ? 'span 3' : 'span 2', minWidth: 0 }}>
+                <div className="kv-value" style={{ gridColumn: origin === 'value' ? undefined : 'span 2', minWidth: 0 }}>
                   <ValueCell
                     rowId={r.id}
                     value={r.value}
@@ -485,31 +520,32 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                   />
                 </div>
                 {origin === 'value' ? (
-                  <button
-                    type="button"
-                    className="btn btn-sm kv-eye"
-                    style={{ width: '32px', padding: 0 }}
-                    title={showPlain ? 'Ocultar valor' : 'Mostrar valor'}
-                    onClick={() => toggleReveal(r.id)}
-                  >
-                    {showPlain ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-                ) : null}
-                {origin === 'value' && onPublicKeysChange ? (
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${isPublic ? 'btn-primary' : ''}`}
-                    style={{ width: '32px', padding: 0 }}
-                    disabled={!keyTrimmed}
-                    title={
-                      isPublic
-                        ? 'Visível (não ofuscada ao salvar/ler) — clique para ofuscar'
-                        : 'Ofuscada ao salvar/ler — clique para deixar visível'
-                    }
-                    onClick={() => togglePublicKey(r)}
-                  >
-                    {isPublic ? <Unlock size={13} /> : <Lock size={13} />}
-                  </button>
+                  onPublicKeysChange ? (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${isPublic ? '' : 'btn-primary'}`}
+                      style={{ width: '32px', padding: 0 }}
+                      disabled={!keyTrimmed}
+                      title={
+                        isPublic
+                          ? 'Visível (não ofuscada) — clique no cadeado para ofuscar'
+                          : 'Ofuscada — clique no cadeado para deixar visível'
+                      }
+                      onClick={() => togglePublicKey(r)}
+                    >
+                      {isPublic ? <Unlock size={13} /> : <Lock size={13} />}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm kv-eye"
+                      style={{ width: '32px', padding: 0 }}
+                      title={showPlain ? 'Ocultar valor' : 'Mostrar valor'}
+                      onClick={() => toggleReveal(r.id)}
+                    >
+                      {showPlain ? <EyeOff size={13} /> : <Eye size={13} />}
+                    </button>
+                  )
                 ) : null}
                 <button
                   type="button"
