@@ -290,6 +290,101 @@ code, pre {
   color: var(--text-muted);
 }
 
+/* Showcase / Real Screenshot */
+.showcase-wrap {
+  position: relative;
+  border-radius: 18px;
+  padding: 10px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(99, 102, 241, 0.22));
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+}
+
+.showcase-frame {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b0f19;
+  cursor: zoom-in;
+}
+
+.showcase-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.25s ease;
+}
+
+.showcase-frame:hover img {
+  transform: scale(1.01);
+}
+
+.showcase-hint {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(11, 15, 25, 0.85);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.showcase-callouts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.callout-chip {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.callout-chip strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--cyan);
+  font-family: var(--font-mono);
+}
+
+.callout-chip span {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Lightbox */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(5, 8, 15, 0.88);
+  backdrop-filter: blur(8px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  cursor: zoom-out;
+}
+
+.lightbox.open {
+  display: flex;
+}
+
+.lightbox img {
+  max-width: min(1240px, 95vw);
+  max-height: 90vh;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7);
+}
+
 /* Sections */
 .section {
   padding: 64px 0;
@@ -1090,7 +1185,8 @@ code, pre {
   }
 
   .pillars-grid,
-  .download-grid {
+  .download-grid,
+  .showcase-callouts {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -1110,6 +1206,7 @@ code, pre {
 
   .pillars-grid,
   .download-grid,
+  .showcase-callouts,
   .instance-list,
   .lifecycle-track,
   .metrics-row {
