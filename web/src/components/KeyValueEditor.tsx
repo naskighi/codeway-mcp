@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Lock, Plus, Search, Trash2, Unlock } from 'lucide-react';
+import { ArrowUp, Eye, EyeOff, Folder, KeyRound, Lock, Plus, Search, Trash2, Unlock } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { api } from '../api';
 
@@ -64,17 +64,17 @@ function parseVaultRef(ref: string): { env: string; path: string; key: string } 
 }
 
 // Short-lived cache of folder listings so typing in many rows does not hammer the vault.
-const listCache = new Map<string, { at: number; keys: string[] | null; error?: string }>();
+const listCache = new Map<string, { at: number; keys: string[] | null; folders: string[]; error?: string }>();
 async function listKeysCached(provider: string, path: string, env: string) {
   const ck = `${provider}\u0000${env}\u0000${path}`;
   const hit = listCache.get(ck);
   if (hit && Date.now() - hit.at < 30_000) return hit;
-  let entry: { at: number; keys: string[] | null; error?: string };
+  let entry: { at: number; keys: string[] | null; folders: string[]; error?: string };
   try {
     const res = await api.listSecretKeys(provider, path, env || undefined);
-    entry = { at: Date.now(), keys: res.keys };
+    entry = { at: Date.now(), keys: res.keys, folders: res.folders || [] };
   } catch (e: any) {
-    entry = { at: Date.now(), keys: null, error: e?.code === 'UNSUPPORTED' ? 'unsupported' : e?.message || 'error' };
+    entry = { at: Date.now(), keys: null, folders: [], error: e?.code === 'UNSUPPORTED' ? 'unsupported' : e?.message || 'error' };
   }
   listCache.set(ck, entry);
   return entry;
@@ -118,7 +118,11 @@ const ValueCell: React.FC<ValueCellProps> = ({ value, showPlain, placeholder, pr
   const [ref, setRef] = useState(vm ? vm[2] : '');
   const [browseOpen, setBrowseOpen] = useState(false);
   const [browsePath, setBrowsePath] = useState('/');
+  const [browseEnv, setBrowseEnv] = useState('');
+  const [browseFolders, setBrowseFolders] = useState<string[]>([]);
   const [browseKeys, setBrowseKeys] = useState<string[] | null>(null);
+  const [browseFilter, setBrowseFilter] = useState('');
+  const [browseLoading, setBrowseLoading] = useState(false);
   const [browseMsg, setBrowseMsg] = useState('');
   const [check, setCheck] = useState<'idle' | 'ok' | 'missing' | 'unknown'>('idle');
   const lastEmitted = useRef(value);
@@ -187,17 +191,46 @@ const ValueCell: React.FC<ValueCellProps> = ({ value, showPlain, placeholder, pr
 
   if (origin === 'vault') {
     const providerOptions = prov && !providers.includes(prov) ? [prov, ...providers] : providers;
-    const loadKeys = async () => {
+    const loadEntries = async (targetPath: string, targetEnv = browseEnv) => {
+      const cleanPath = targetPath.trim() ? (targetPath.trim().startsWith('/') ? targetPath.trim() : '/' + targetPath.trim()) : '/';
+      const normPath = cleanPath.length > 1 ? cleanPath.replace(/\/+$/, '') : '/';
+      setBrowsePath(normPath);
+      setBrowseLoading(true);
       setBrowseMsg('');
-      setBrowseKeys(null);
-      const res = await listKeysCached(prov, browsePath || '/', '');
+      const res = await listKeysCached(prov, normPath, targetEnv);
+      setBrowseLoading(false);
       if (res.keys === null) {
+        setBrowseFolders([]);
+        setBrowseKeys(null);
         setBrowseMsg(res.error === 'unsupported' ? t('kv.browse_unsupported') : res.error || 'error');
       } else {
+        setBrowseFolders(res.folders);
         setBrowseKeys(res.keys);
-        if (res.keys.length === 0) setBrowseMsg(t('kv.no_keys'));
+        if (res.folders.length === 0 && res.keys.length === 0) setBrowseMsg(t('kv.no_keys'));
       }
     };
+    const openBrowser = () => {
+      if (browseOpen) {
+        setBrowseOpen(false);
+        return;
+      }
+      const parsed = parseVaultRef(ref);
+      const startPath = parsed?.path || '/';
+      const startEnv = parsed?.env || '';
+      setBrowseEnv(startEnv);
+      setBrowseFilter('');
+      setBrowseOpen(true);
+      void loadEntries(startPath, startEnv);
+    };
+    const goUp = () => {
+      if (browsePath === '/') return;
+      const parts = browsePath.split('/').filter(Boolean);
+      parts.pop();
+      void loadEntries(parts.length > 0 ? '/' + parts.join('/') : '/');
+    };
+    const q = browseFilter.trim().toLowerCase();
+    const visibleFolders = q ? browseFolders.filter((f) => f.toLowerCase().includes(q)) : browseFolders;
+    const visibleKeys = q ? (browseKeys || []).filter((k) => k.toLowerCase().includes(q)) : (browseKeys || []);
     return (
       <div style={{ position: 'relative', display: 'flex', gap: '6px', alignItems: 'center' }}>
         <select
@@ -244,45 +277,82 @@ const ValueCell: React.FC<ValueCellProps> = ({ value, showPlain, placeholder, pr
           className="btn btn-sm"
           style={{ width: '32px', padding: 0, flexShrink: 0 }}
           title={t('kv.browse')}
-          onClick={() => setBrowseOpen(!browseOpen)}
+          onClick={openBrowser}
         >
           <Search size={13} />
         </button>
         {browseOpen && (
           <div
             className="card"
-            style={{ position: 'absolute', top: '36px', right: 0, zIndex: 20, width: '320px', padding: '10px', boxShadow: 'var(--shadow-float, 0 12px 32px rgba(17,24,39,.14))' }}
+            style={{ position: 'absolute', top: '36px', right: 0, zIndex: 20, width: '340px', padding: '10px', boxShadow: 'var(--shadow-float, 0 12px 32px rgba(17,24,39,.14))' }}
           >
-            <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ width: '32px', padding: 0, flexShrink: 0 }}
+                disabled={browsePath === '/' || browseLoading}
+                title="Pasta acima"
+                onClick={goUp}
+              >
+                <ArrowUp size={13} />
+              </button>
               <input
                 className="input-field mono"
                 style={inputStyle}
                 placeholder={t('kv.browse_path')}
                 value={browsePath}
                 onChange={(e) => setBrowsePath(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && loadKeys()}
+                onKeyDown={(e) => e.key === 'Enter' && loadEntries(browsePath)}
               />
-              <button type="button" className="btn btn-sm" onClick={loadKeys}>
-                {t('kv.browse_load')}
+              <button type="button" className="btn btn-sm" disabled={browseLoading} onClick={() => loadEntries(browsePath)}>
+                {browseLoading ? '...' : t('kv.browse_load')}
               </button>
             </div>
-            {browseMsg && <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{browseMsg}</div>}
-            <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              {(browseKeys || []).map((k) => (
+            {(browseFolders.length > 0 || (browseKeys && browseKeys.length > 0)) && (
+              <input
+                className="input-field"
+                style={{ ...inputStyle, marginBottom: '6px' }}
+                placeholder="Filtrar pastas ou chaves..."
+                value={browseFilter}
+                onChange={(e) => setBrowseFilter(e.target.value)}
+              />
+            )}
+            {browseMsg && <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '4px 2px' }}>{browseMsg}</div>}
+            <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              {visibleFolders.map((f) => (
                 <button
-                  key={k}
+                  key={`folder:${f}`}
                   type="button"
                   className="btn btn-sm mono"
-                  style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent' }}
+                  style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', gap: '6px' }}
                   onClick={() => {
-                    const base = (browsePath || '/').replace(/\/+$/, '');
-                    const next = `${base}/${k}`;
+                    const base = browsePath === '/' ? '' : browsePath;
+                    setBrowseFilter('');
+                    void loadEntries(`${base}/${f}`);
+                  }}
+                >
+                  <Folder size={13} color="var(--accent)" />
+                  <span>{f}/</span>
+                </button>
+              ))}
+              {visibleKeys.map((k) => (
+                <button
+                  key={`key:${k}`}
+                  type="button"
+                  className="btn btn-sm mono"
+                  style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', gap: '6px' }}
+                  onClick={() => {
+                    const base = browsePath === '/' ? '' : browsePath;
+                    const envPrefix = browseEnv ? `${browseEnv}@` : '';
+                    const next = `${envPrefix}${base}/${k}`;
                     setRef(next);
                     emitVault(prov, next);
                     setBrowseOpen(false);
                   }}
                 >
-                  {k}
+                  <KeyRound size={12} color="var(--text-secondary)" />
+                  <span>{k}</span>
                 </button>
               ))}
             </div>

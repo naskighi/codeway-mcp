@@ -75,7 +75,7 @@ func (s *Server) handleSecretProviderAction(w http.ResponseWriter, r *http.Reque
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case action == "keys" && r.Method == http.MethodGet:
-		keys, err := mgr.List(ctx, name, r.URL.Query().Get("env"), r.URL.Query().Get("path"))
+		res, err := mgr.ListEntries(ctx, name, r.URL.Query().Get("env"), r.URL.Query().Get("path"))
 		if errors.Is(err, secrets.ErrUnsupported) {
 			writeErr(w, http.StatusNotImplemented, "UNSUPPORTED", "this provider cannot list keys")
 			return
@@ -84,10 +84,13 @@ func (s *Server) handleSecretProviderAction(w http.ResponseWriter, r *http.Reque
 			writeErr(w, http.StatusBadGateway, "PROVIDER_ERROR", err.Error())
 			return
 		}
-		if keys == nil {
-			keys = []string{}
+		if res.Keys == nil {
+			res.Keys = []string{}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"keys": keys})
+		if res.Folders == nil {
+			res.Folders = []string{}
+		}
+		writeJSON(w, http.StatusOK, res)
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "unsupported method for this action")
 	}

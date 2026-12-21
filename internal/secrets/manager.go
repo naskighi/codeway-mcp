@@ -27,6 +27,17 @@ const (
 // ErrUnsupported is returned by providers that cannot perform an operation (e.g. listing keys).
 var ErrUnsupported = errors.New("operation not supported by this provider")
 
+// ListResult holds both subfolders and secret key names in a folder.
+type ListResult struct {
+	Folders []string `json:"folders"`
+	Keys    []string `json:"keys"`
+}
+
+// FolderLister is optionally implemented by providers that can list subfolders alongside keys.
+type FolderLister interface {
+	ListEntries(ctx context.Context, environment, path string) (ListResult, error)
+}
+
 // Provider is a source of secret values.
 type Provider interface {
 	// Get returns the secret value for a provider-specific reference.
@@ -178,6 +189,22 @@ func (m *Manager) List(ctx context.Context, name, environment, path string) ([]s
 		return nil, err
 	}
 	return e.p.List(ctx, environment, path)
+}
+
+// ListEntries returns subfolders and key names in a folder of the named provider.
+func (m *Manager) ListEntries(ctx context.Context, name, environment, path string) (ListResult, error) {
+	e, err := m.entry(name)
+	if err != nil {
+		return ListResult{}, err
+	}
+	if fl, ok := e.p.(FolderLister); ok {
+		return fl.ListEntries(ctx, environment, path)
+	}
+	keys, err := e.p.List(ctx, environment, path)
+	if err != nil {
+		return ListResult{}, err
+	}
+	return ListResult{Folders: []string{}, Keys: keys}, nil
 }
 
 // HasRefs reports whether s contains a ${provider:ref} token.

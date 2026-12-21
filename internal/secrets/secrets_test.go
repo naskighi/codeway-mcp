@@ -75,6 +75,8 @@ func fakeInfisical(t *testing.T, logins, reads *int32) *httptest.Server {
 			}})
 		case r.URL.Path == "/api/v3/secrets/raw":
 			_ = json.NewEncoder(w).Encode(map[string]any{"secrets": []map[string]string{{"secretKey": "A", "secretValue": "x"}, {"secretKey": "B"}}})
+		case r.URL.Path == "/api/v1/folders":
+			_ = json.NewEncoder(w).Encode(map[string]any{"folders": []map[string]string{{"name": "sql"}, {"name": "apis"}}})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -171,6 +173,10 @@ func TestListReturnsOnlyKeyNames(t *testing.T) {
 	keys, err := m.List(context.Background(), "infisical", "", "/cogna")
 	if err != nil || len(keys) != 2 || keys[0] != "A" || keys[1] != "B" {
 		t.Fatalf("keys=%v err=%v", keys, err)
+	}
+	entries, err := m.ListEntries(context.Background(), "infisical", "", "/cogna")
+	if err != nil || len(entries.Keys) != 2 || len(entries.Folders) != 2 || entries.Folders[0] != "sql" {
+		t.Fatalf("entries=%+v err=%v", entries, err)
 	}
 	if err := m.Test(context.Background(), "infisical"); err != nil {
 		t.Fatal(err)
