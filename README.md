@@ -2,6 +2,10 @@
 
 > Gerenciador e gateway de servidores MCP em binário único (Go), leve e resiliente, com operação exclusiva em **Code Mode** e interface desktop moderna.
 
+🌐 **Site Oficial:** [naskighi.github.io/codeway-mcp](https://naskighi.github.io/codeway-mcp/)
+
+[![Preview do site CodewayMCP](assets/site-preview.png)](https://naskighi.github.io/codeway-mcp/)
+
 ## ✨ Destaques
 
 - **Code Mode Exclusivo:** Descoberta sob demanda via `search_tools` e orquestração multi-step em sandbox JS/TS isolada (`goja` + `esbuild`) — sem entupir o contexto da LLM com centenas de schemas
