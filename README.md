@@ -4,7 +4,7 @@
 
 🌐 **Site Oficial:** [naskighi.github.io/codeway-mcp](https://naskighi.github.io/codeway-mcp/)
 
-[![Preview do site CodewayMCP](assets/site-preview.png)](https://naskighi.github.io/codeway-mcp/)
+[![Preview da interface CodewayMCP Desktop](docs/assets/dashboard-preview.jpg)](https://naskighi.github.io/codeway-mcp/)
 
 ## ✨ Destaques
 
