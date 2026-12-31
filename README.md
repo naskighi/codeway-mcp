@@ -150,7 +150,7 @@ codeway-mcp update apply       # Baixa e substitui o executável
 ```
 
 ### Reiniciar após atualizar
-A nova versão só passa a valer depois de reiniciar o processo. Na interface (**Configurações → Sistema → Atualizações**), depois de **Atualizar Agora**, o botão **Reiniciar agora** reinicia o CodewayMCP sem fechar a janela: a página reconecta e recarrega sozinha. O botão **Reiniciar servidores** continua reiniciando só as instâncias MCP. A API equivalente é `POST /api/system/self-restart`.
+Após atualizar, reinicie o processo para aplicar a nova versão. Em **Configurações → Sistema → Atualizações**, o botão **Reiniciar agora** reinicia o CodewayMCP sem fechar a janela (a interface reconecta e recarrega automaticamente). Já **Reiniciar servidores** reinicia apenas as instâncias MCP. Endpoint equivalente: `POST /api/system/self-restart`.
 
 - **Desktop / binário avulso (padrão):** uma cópia nova do executável é iniciada em segundo plano, espera as portas serem liberadas e assume no lugar do processo antigo.
 - **Docker / systemd:** o processo só encerra e o gerenciador o inicia de novo (detectado por `/.dockerenv` ou `INVOCATION_ID`). Use uma política de reinício (`restart: unless-stopped`, `Restart=always`).
@@ -162,11 +162,11 @@ Em vez de gravar tokens no `servers.json`, use **referências** nos valores de `
 
 | Sintaxe | Origem |
 | :--- | :--- |
-| `${VAR}` | Variável de ambiente do processo (comportamento original, vazio se não existir) |
+| `${VAR}` | Variável de ambiente do processo (vazio se não existir) |
 | `${infisical:/pasta/CHAVE}` | Cofre `infisical`, ambiente padrão do provedor |
 | `${infisical:dev@/pasta/CHAVE}` | Cofre `infisical`, ambiente `dev` |
 
-`${VAR}` continua resolvendo **somente** pelo ambiente do processo. Apenas a forma `${provedor:...}` consulta um cofre. Uma referência a cofre que não resolve (provedor ausente, segredo inexistente, cofre fora do ar) **impede a instância de iniciar** e aparece no status dela, em vez de subir com valor vazio.
+`${VAR}` resolve **somente** pelo ambiente do processo; apenas `${provedor:...}` consulta um cofre. Uma referência a cofre que não resolve (provedor ausente, segredo inexistente, cofre fora do ar) **impede a instância de iniciar** e aparece no status dela, em vez de subir com valor vazio.
 
 ### Configurar um provedor
 Em **Configurações → Segurança & Cofres** (ou no `settings.json`, chave `secretProviders`):
@@ -192,7 +192,7 @@ Em **Configurações → Segurança & Cofres** (ou no `settings.json`, chave `se
 - `type: "exec"` roda o comando configurado **sem shell**, troca `{ref}` nos argumentos pela referência e lê o valor da saída padrão. Serve para 1Password (`op`), Bitwarden (`bw`), Vault, Azure etc. Tem o mesmo nível de confiança de cadastrar um servidor `stdio`.
 - Os valores resolvidos ficam só em memória (cache de 5 min por padrão, `cacheTtlSec`). Se o cofre cair, o último valor lido há menos de 1 hora continua valendo.
 - A chave da IA de cadastro (`ai.apiKey`) também aceita `${VAR}` e `${provedor:...}`.
-- Referências aparecem em texto claro na UI e na API. Valores literais continuam mascarados.
+- Referências aparecem em texto claro na UI e na API; valores literais são mascarados.
 - Para aplicar um segredo alterado no cofre, reinicie a instância depois do fim do cache.
 
 API: `POST /api/secret-providers/{nome}/test` (testa a conexão) e `GET /api/secret-providers/{nome}/keys?path=/pasta&env=prod` (lista **apenas nomes** de chaves).
@@ -203,7 +203,7 @@ API: `POST /api/secret-providers/{nome}/test` (testa a conexão) e `GET /api/sec
 
 A tela **Explorar** pesquisa servidores em registries compatíveis com a API oficial do [MCP Registry](https://registry.modelcontextprotocol.io) (v0.1) e os adiciona ao CodewayMCP.
 
-- **Registries:** em **Configurações → Registries**. O oficial já vem cadastrado. Dá para adicionar registries próprios ou privados (com headers, que aceitam valor, `${VAR}` ou cofre), ativar, desativar e testar.
+- **Registries:** em **Configurações → Registries**. O registry oficial já vem cadastrado e é possível adicionar registries próprios ou privados (com headers que aceitam valor, `${VAR}` ou cofre), além de ativar, desativar e testar conexões.
 - **Busca:** lista só a versão mais recente de cada servidor, com filtro por tipo (remoto, npm, PyPI, Docker) e paginação.
 - **Instalação:** cada servidor mostra as formas de execução publicadas, e o comando completo fica visível para revisão antes de adicionar.
   - Remoto (`streamable-http`/`sse`) → servidor HTTP, com os headers declarados.
@@ -213,7 +213,7 @@ A tela **Explorar** pesquisa servidores em registries compatíveis com a API ofi
   - Pacotes `mcpb` e transportes não suportados aparecem desabilitados, com o motivo.
 
 ### Catálogos em arquivo
-Além de registries v0.1, dá para cadastrar um **catálogo** (tipo "Catálogo" em Configurações → Registries). O formato é detectado sozinho:
+Além de registries v0.1, também é possível cadastrar um **catálogo** (tipo "Catálogo" em Configurações → Registries). O formato é detectado automaticamente:
 
 - **JSON ou YAML com `server.json`:** uma lista, `{ "servers": [...] }` ou a mesma forma da API v0.1. Gera as mesmas opções de instalação do registry.
 - **JSON ou YAML com `mcpServers`** (formato dos clientes MCP, aceita comentários): cada entrada vira um servidor pronto para revisar.
@@ -250,18 +250,28 @@ CGO_ENABLED=0 go test -v ./...
 cmd/codeway-mcp/         # Entrypoint CLI (console)
 cmd/codeway-mcp-desktop/ # Entrypoint Desktop (GUI, -H windowsgui)
 assets/                  # Ícone (png/ico)
+docs/                    # Site estático (GitHub Pages)
+installer/               # Script Inno Setup (Windows)
 internal/
-  adminapi/          # REST API + SSE (localhost only)
+  adminapi/          # REST API + SSE (localhost / LAN controlada)
   aiextract/         # Extração de config via OpenAI-compatible API
   cli/               # Comandos Cobra
   codemode/          # Sandbox JS/TS (goja + esbuild), search_tools, signatures
-  config/            # Store JSON (servers, profiles, settings)
+  config/            # Store JSON (servers, profiles, settings) e backup criptografado
   desktop/           # System Tray Windows (getlantern/systray) + janela Edge --app
-  domain/            # Tipos compartilhados
+  domain/            # Tipos compartilhados e mascaramento de segredos
   gateway/           # Gateway MCP HTTP (Streamable-HTTP)
+  httpguard/         # Proteção de Host/Origin/IP para a API e UI
+  i18n/              # Localização PT-BR / EN
   logstore/          # SQLite de auditoria
-  mcpproto/          # Cliente MCP stdio/SSE
+  mcpproto/          # Cliente MCP stdio/SSE/Streamable-HTTP
+  netguard/          # Validação de rede/SSRF
+  oauth/             # Autenticação OAuth para servidores remotos
+  registry/          # Cliente de MCP Registries (v0.1) e catálogos
+  secrets/           # Resolução de segredos em cofres (Infisical / exec)
+  selfrestart/       # Reinício automático do próprio processo
   supervisor/        # Gerenciamento de processos, lazy start
+  updater/           # Verificação e atualização via GitHub Releases
   webui/             # Embed do SPA (//go:embed dist)
 web/                 # Frontend React + Vite + CodeMirror 6
 prototypes/          # Protótipos HTML de UI (referência)
