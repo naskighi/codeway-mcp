@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"runtime/metrics"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -328,7 +330,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 							wfArgs = map[string]any{}
 						}
 						wfRes, wfErr := sb.Execute(withWorkflowDepth(tCtx, depth+1), profile, ExecRequest{
-							Code:      wf.Code,
+							Code:      WrapWorkflowCode(wf.Code, wf.InputSchema),
 							TimeoutMs: limits.ToolTimeoutMs,
 							Args:      wfArgs,
 							ParentID:  execID,
@@ -886,4 +888,50 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+var jsIdentRe = regexp.MustCompile(`^[a-zA-Z_$][a-zA-Z0-9_$]*$`)
+
+var reservedWorkflowParams = map[string]bool{
+	"args": true, "console": true, "mcp": true, "codeway_mcp": true, "workflows": true,
+	"sleep": true, "setTimeout": true, "clearTimeout": true, "crypto": true,
+	"URL": true, "URLSearchParams": true, "TextEncoder": true, "TextDecoder": true,
+	"atob": true, "btoa": true, "structuredClone": true,
+}
+
+// WrapWorkflowCode prepends destructured named parameters (with JSON Schema defaults)
+// from inputSchema.properties so workflow bodies can reference parameters directly while
+// preserving access to the global `args` object.
+func WrapWorkflowCode(code string, inputSchema map[string]any) string {
+	if len(inputSchema) == 0 {
+		return code
+	}
+	props, ok := inputSchema["properties"].(map[string]any)
+	if !ok || len(props) == 0 {
+		return code
+	}
+	keys := make([]string, 0, len(props))
+	for k := range props {
+		if !jsIdentRe.MatchString(k) || reservedWorkflowParams[k] {
+			continue
+		}
+		keys = append(keys, k)
+	}
+	if len(keys) == 0 {
+		return code
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if pm, ok := props[k].(map[string]any); ok {
+			if def, hasDef := pm["default"]; hasDef {
+				if raw, err := json.Marshal(def); err == nil {
+					parts = append(parts, fmt.Sprintf("%s = %s", k, string(raw)))
+					continue
+				}
+			}
+		}
+		parts = append(parts, k)
+	}
+	return fmt.Sprintf("const { %s } = (typeof args === 'object' && args) ? args : {};\n%s", strings.Join(parts, ", "), code)
 }

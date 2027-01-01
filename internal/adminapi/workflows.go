@@ -186,7 +186,7 @@ func (s *Server) handleWorkflowRun(w http.ResponseWriter, r *http.Request, name 
 		wfArgs = map[string]any{}
 	}
 	res, err := s.sandbox.Execute(r.Context(), prof, codemode.ExecRequest{
-		Code:      wf.Code,
+		Code:      codemode.WrapWorkflowCode(wf.Code, wf.InputSchema),
 		TimeoutMs: body.TimeoutMs,
 		Args:      wfArgs,
 	})

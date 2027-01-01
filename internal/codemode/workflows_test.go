@@ -134,3 +134,43 @@ func TestWorkflows_AllowWorkflowWriteToggle(t *testing.T) {
 		t.Fatalf("expected save_workflow to succeed when allowWorkflowWrite=true, got: %v", err)
 	}
 }
+
+func TestWorkflows_AutoDestructureParamsAndDefaults(t *testing.T) {
+	store := config.NewStore(t.TempDir())
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	sup := supervisor.New(store, nil)
+	defer sup.Shutdown()
+
+	if err := store.SaveWorkflows([]domain.Workflow{
+		{
+			Name: "report",
+			Code: `return { team, days, rawTeam: args.team };`,
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"team":    map[string]any{"type": "string"},
+					"days":    map[string]any{"type": "integer", "default": 7},
+					"console": map[string]any{"type": "string"}, // reserved: must be ignored
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	sb := NewSandbox(store, sup, nil)
+	prof := domain.Profile{Name: "dev", Access: map[string]domain.ProfileServerAccess{}}
+	res, err := sb.Execute(context.Background(), prof, ExecRequest{
+		Code: `return await workflows.report({ team: "core" });`,
+	})
+	if err != nil {
+		t.Fatalf("execution failed: %v", err)
+	}
+	m, ok := res.Value.(map[string]any)
+	if !ok || m["team"] != "core" || m["days"] != int64(7) || m["rawTeam"] != "core" {
+		t.Fatalf("unexpected result: %#v", res.Value)
+	}
+}
