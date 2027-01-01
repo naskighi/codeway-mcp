@@ -24,13 +24,15 @@ type SearchToolItem struct {
 	InputSchema map[string]any `json:"inputSchema,omitempty"`
 }
 
-// SearchServerGroup groups matching tools by server/namespace for UI cards.
+// SearchServerGroup groups matching tools, resources, and prompts by server/namespace for UI cards.
 type SearchServerGroup struct {
-	Server      string            `json:"server"`
-	Namespace   string            `json:"namespace"`
-	Description string            `json:"description,omitempty"`
-	Instances   []InstanceSummary `json:"instances"`
-	Tools       []SearchToolItem  `json:"tools"`
+	Server      string                `json:"server"`
+	Namespace   string                `json:"namespace"`
+	Description string                `json:"description,omitempty"`
+	Instances   []InstanceSummary     `json:"instances"`
+	Tools       []SearchToolItem      `json:"tools"`
+	Resources   []domain.ResourceInfo `json:"resources,omitempty"`
+	Prompts     []domain.PromptInfo   `json:"prompts,omitempty"`
 }
 
 // SearchResult holds matching TypeScript signatures and metadata for search_tools.
@@ -185,6 +187,8 @@ func SearchToolsDetailed(
 		effs := srv.ResolveInstances(defaultIdle)
 		var allowedInsts []InstanceSummary
 		var tools []domain.ToolInfo
+		var resources []domain.ResourceInfo
+		var prompts []domain.PromptInfo
 
 		for _, eff := range effs {
 			if eff.Disabled || !profile.AllowsInstance(srv.Name, eff.InstanceName) {
@@ -200,17 +204,25 @@ func SearchToolsDetailed(
 				Description: eff.Description,
 				State:       state,
 			})
-			if cat, ok := sup.GetCatalog(srv.Name, eff.InstanceName); ok && len(cat.Tools) > 0 {
-				tools = mergeUniqueTools(tools, cat.Tools)
+			if cat, ok := sup.GetCatalog(srv.Name, eff.InstanceName); ok {
+				if len(cat.Tools) > 0 {
+					tools = mergeUniqueTools(tools, cat.Tools)
+				}
+				if len(cat.Resources) > 0 {
+					resources = mergeUniqueResources(resources, cat.Resources)
+				}
+				if len(cat.Prompts) > 0 {
+					prompts = mergeUniquePrompts(prompts, cat.Prompts)
+				}
 			}
 		}
 
-		if len(allowedInsts) == 0 || len(tools) == 0 {
+		if len(allowedInsts) == 0 || (len(tools) == 0 && len(resources) == 0 && len(prompts) == 0) {
 			continue
 		}
 
 		if !serversOnly || serverMatchesTokens(srv.Name, srv.Description, allowedInsts, tokens) {
-			serverSummaries = append(serverSummaries, formatServerSummaryLine(srv.Name, srv.Description, allowedInsts, len(tools)))
+			serverSummaries = append(serverSummaries, formatServerSummaryLineCounts(srv.Name, srv.Description, allowedInsts, len(tools), len(resources), len(prompts)))
 			if serversOnly {
 				serverOnlyItems = append(serverOnlyItems, buildSearchServerGroup(srv.Name, srv.Description, allowedInsts, nil))
 			}
@@ -220,20 +232,25 @@ func SearchToolsDetailed(
 		}
 
 		matched := filterTools(srv.Name, srv.Description, tools, tokens)
-		if len(matched) == 0 {
+		matchedRes := filterResources(srv.Name, srv.Description, resources, tokens)
+		matchedPrompts := filterPrompts(srv.Name, srv.Description, prompts, tokens)
+		if len(matched) == 0 && len(matchedRes) == 0 && len(matchedPrompts) == 0 {
 			continue
 		}
 		if totalMatches >= limit {
 			continue
 		}
 		if totalMatches+len(matched) > limit {
-			matched = matched[:limit-totalMatches]
+			matched = matched[:maxInt(0, limit-totalMatches)]
 		}
 
-		out.WriteString(RenderServerSignature(srv.Name, srv.Description, allowedInsts, matched))
+		out.WriteString(RenderServerSignatureFull(srv.Name, srv.Description, allowedInsts, matched, matchedRes, matchedPrompts))
 		out.WriteByte('\n')
-		items = append(items, buildSearchServerGroup(srv.Name, srv.Description, allowedInsts, matched))
-		totalMatches += len(matched)
+		grp := buildSearchServerGroup(srv.Name, srv.Description, allowedInsts, matched)
+		grp.Resources = matchedRes
+		grp.Prompts = matchedPrompts
+		items = append(items, grp)
+		totalMatches += len(matched) + len(matchedRes) + len(matchedPrompts)
 		serverMatches++
 	}
 
@@ -277,11 +294,22 @@ func SearchToolsDetailed(
 }
 
 func formatServerSummaryLine(serverName, serverDesc string, instances []InstanceSummary, toolCount int) string {
+	return formatServerSummaryLineCounts(serverName, serverDesc, instances, toolCount, 0, 0)
+}
+
+func formatServerSummaryLineCounts(serverName, serverDesc string, instances []InstanceSummary, toolCount, resCount, promptCount int) string {
 	instParts := make([]string, 0, len(instances))
 	for _, inst := range instances {
 		instParts = append(instParts, fmt.Sprintf("%s: %s", inst.Name, inst.State))
 	}
-	line := fmt.Sprintf("// - %s [%s] (%d tools)", serverName, strings.Join(instParts, ", "), toolCount)
+	counts := []string{fmt.Sprintf("%d tools", toolCount)}
+	if resCount > 0 {
+		counts = append(counts, fmt.Sprintf("%d resources", resCount))
+	}
+	if promptCount > 0 {
+		counts = append(counts, fmt.Sprintf("%d prompts", promptCount))
+	}
+	line := fmt.Sprintf("// - %s [%s] (%s)", serverName, strings.Join(instParts, ", "), strings.Join(counts, ", "))
 	if desc := strings.TrimSpace(serverDesc); desc != "" {
 		line += " — " + sanitizeComment(desc, 140)
 	}
@@ -472,6 +500,89 @@ func mergeUniqueTools(dst, src []domain.ToolInfo) []domain.ToolInfo {
 		}
 	}
 	return dst
+}
+
+func mergeUniqueResources(dst, src []domain.ResourceInfo) []domain.ResourceInfo {
+	if len(src) == 0 {
+		return dst
+	}
+	seen := make(map[string]bool, len(dst))
+	for _, r := range dst {
+		seen[r.URI] = true
+	}
+	for _, r := range src {
+		if !seen[r.URI] {
+			seen[r.URI] = true
+			dst = append(dst, r)
+		}
+	}
+	return dst
+}
+
+func mergeUniquePrompts(dst, src []domain.PromptInfo) []domain.PromptInfo {
+	if len(src) == 0 {
+		return dst
+	}
+	seen := make(map[string]bool, len(dst))
+	for _, p := range dst {
+		seen[p.Name] = true
+	}
+	for _, p := range src {
+		if !seen[p.Name] {
+			seen[p.Name] = true
+			dst = append(dst, p)
+		}
+	}
+	return dst
+}
+
+func filterResources(serverName, serverDesc string, resources []domain.ResourceInfo, tokens []string) []domain.ResourceInfo {
+	if len(tokens) == 0 || len(resources) == 0 {
+		return resources
+	}
+	srvNorm := normalizeSearchText(serverName + " " + serverDesc)
+	var out []domain.ResourceInfo
+	for _, r := range resources {
+		hay := srvNorm + " " + normalizeSearchText(r.URI+" "+r.Name+" "+r.Description+" "+r.MimeType)
+		allHit := true
+		for _, tok := range tokens {
+			if !strings.Contains(hay, tok) {
+				allHit = false
+				break
+			}
+		}
+		if allHit {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func filterPrompts(serverName, serverDesc string, prompts []domain.PromptInfo, tokens []string) []domain.PromptInfo {
+	if len(tokens) == 0 || len(prompts) == 0 {
+		return prompts
+	}
+	srvNorm := normalizeSearchText(serverName + " " + serverDesc)
+	var out []domain.PromptInfo
+	for _, p := range prompts {
+		var argBuf strings.Builder
+		for _, a := range p.Arguments {
+			argBuf.WriteByte(' ')
+			argBuf.WriteString(normalizeSearchText(a.Name + " " + a.Description))
+		}
+		hay := srvNorm + " " + normalizeSearchText(p.Name+" "+p.Description) + argBuf.String()
+		allHit := true
+		for _, tok := range tokens {
+			if !strings.Contains(hay, tok) {
+				allHit = false
+				break
+			}
+		}
+		if allHit {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func maxInt(a, b int) int {

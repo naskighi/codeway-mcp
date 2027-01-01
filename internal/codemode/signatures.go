@@ -30,6 +30,18 @@ type InstanceSummary struct {
 // RenderServerSignature renders compact TypeScript declarations for a server and its tools,
 // deduplicating schemas across multiple instances of the same server.
 func RenderServerSignature(serverName, serverDesc string, instances []InstanceSummary, tools []domain.ToolInfo) string {
+	return RenderServerSignatureFull(serverName, serverDesc, instances, tools, nil, nil)
+}
+
+// RenderServerSignatureFull renders compact TypeScript declarations for a server's tools,
+// resources, and prompts.
+func RenderServerSignatureFull(
+	serverName, serverDesc string,
+	instances []InstanceSummary,
+	tools []domain.ToolInfo,
+	resources []domain.ResourceInfo,
+	prompts []domain.PromptInfo,
+) string {
 	var b strings.Builder
 	ident := SafeIdent(serverName)
 
@@ -79,6 +91,50 @@ func RenderServerSignature(serverName, serverDesc string, instances []InstanceSu
 			}
 			fmt.Fprintf(&b, "  function %s(args%s: %s): Promise<%s>;\n", SafeIdent(t.Name), q, argType, retType)
 		}
+	}
+	if len(resources) > 0 {
+		fmt.Fprintf(&b, "  // Resources (call: await %s.$readResource(uri)):\n", ident)
+		for _, r := range resources {
+			var meta []string
+			if r.Name != "" && r.Name != r.URI {
+				meta = append(meta, sanitizeComment(r.Name, 80))
+			}
+			if r.Description != "" {
+				meta = append(meta, sanitizeComment(r.Description, 140))
+			}
+			if r.MimeType != "" {
+				meta = append(meta, r.MimeType)
+			}
+			if len(meta) > 0 {
+				fmt.Fprintf(&b, "  //   - %q — %s\n", r.URI, strings.Join(meta, " | "))
+			} else {
+				fmt.Fprintf(&b, "  //   - %q\n", r.URI)
+			}
+		}
+		b.WriteString("  function $readResource(uri: string): Promise<any>;\n")
+	}
+	if len(prompts) > 0 {
+		fmt.Fprintf(&b, "  // Prompts (call: await %s.$getPrompt(name, args?)):\n", ident)
+		for _, p := range prompts {
+			argSig := ""
+			if len(p.Arguments) > 0 {
+				parts := make([]string, 0, len(p.Arguments))
+				for _, a := range p.Arguments {
+					opt := "?"
+					if a.Required {
+						opt = ""
+					}
+					parts = append(parts, fmt.Sprintf("%s%s: string", formatPropKey(a.Name), opt))
+				}
+				argSig = "({ " + strings.Join(parts, "; ") + " })"
+			}
+			if p.Description != "" {
+				fmt.Fprintf(&b, "  //   - %q%s — %s\n", p.Name, argSig, sanitizeComment(p.Description, 140))
+			} else {
+				fmt.Fprintf(&b, "  //   - %q%s\n", p.Name, argSig)
+			}
+		}
+		b.WriteString("  function $getPrompt(name: string, args?: Record<string, string>): Promise<any>;\n")
 	}
 	b.WriteString("}\n")
 	return b.String()
