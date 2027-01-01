@@ -1,92 +1,94 @@
 # codeway-mcp
 
-> Gerenciador e gateway de servidores MCP em binário único (Go), leve e resiliente, com operação exclusiva em **Code Mode** e interface desktop moderna.
+🌐 **English** | [Português (BR)](README.pt-BR.md)
 
-🌐 **Site Oficial:** [naskighi.github.io/codeway-mcp](https://naskighi.github.io/codeway-mcp/)
+> Lightweight, resilient single-binary (Go) MCP server manager and gateway, operating exclusively in **Code Mode** with a modern desktop UI.
 
-[![Preview da interface CodewayMCP Desktop](docs/assets/dashboard-preview.jpg)](https://naskighi.github.io/codeway-mcp/)
+🌐 **Official Website:** [naskighi.github.io/codeway-mcp](https://naskighi.github.io/codeway-mcp/)
 
-## ✨ Destaques
+[![CodewayMCP Desktop UI Preview](docs/assets/dashboard-preview-en.jpg)](https://naskighi.github.io/codeway-mcp/)
 
-- **Code Mode Exclusivo:** Descoberta sob demanda via `search_tools` e orquestração multi-step em sandbox JS/TS isolada (`goja` + `esbuild`) — sem entupir o contexto da LLM com centenas de schemas
-- **Múltiplas Instâncias:** Um servidor cadastrado uma vez pode derivar `N` instâncias independentes (ex.: `sqlserver/banco-a`, `sqlserver/banco-b`)
-- **Lazy Start & Always-On:** Instâncias sobem sob demanda e hibernam após ociosidade configurável
-- **CodewayMCP - Desktop:** SPA React embutida no binário com Dashboard, Playground Code Mode, inspetor de Tools, matriz de Perfis e Logs em tempo real
-- **System Tray (Windows):** Ícone na bandeja com menu de contexto para abrir/reiniciar/encerrar
-- **CLI Completa:** Todos os comandos disponíveis via terminal para automação e scripting
-- **Extração via IA:** Interpreta READMEs do GitHub ou páginas de documentação usando API compatível com OpenAI e gera a configuração do servidor automaticamente
+## ✨ Highlights
+
+- **Code Mode Only:** On-demand tool discovery via `search_tools` and multi-step orchestration inside an isolated JS/TS sandbox (`goja` + `esbuild`) — without bloating the LLM context with hundreds of JSON schemas
+- **Multiple Instances:** Register a server once and spawn `N` independent instances (e.g., `sqlserver/db-a`, `sqlserver/db-b`)
+- **Lazy Start & Always-On:** Instances start on demand and hibernate after a configurable idle timeout
+- **CodewayMCP - Desktop:** Embedded React SPA featuring a Dashboard, Code Mode Playground, Tool Inspector, Profile Matrix, and real-time Logs
+- **System Tray (Windows):** Tray icon with context menu to open, restart, or exit
+- **Full CLI:** Every feature available from the terminal for automation and scripting
+- **AI Extraction:** Parses GitHub READMEs or documentation pages via any OpenAI-compatible API and generates the server configuration automatically
 
 ## 📦 Build
 
 ```bash
-# Pré-requisito: Go 1.22+ e Node 18+
+# Prerequisites: Go 1.22+ and Node 18+
 cd web && npm install && npm run build && cd ..
 # CLI (console)
 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/codeway-mcp.exe ./cmd/codeway-mcp
-# Desktop (Windows, sem janela de console)
+# Desktop (Windows, no console window)
 CGO_ENABLED=0 go build -ldflags="-s -w -H windowsgui" -o bin/codeway-mcp-desktop.exe ./cmd/codeway-mcp-desktop
 ```
 
-O build do frontend (React + CodeMirror 6) gera os arquivos em `internal/webui/dist/`, que são embutidos no binário Go via `//go:embed`.
+The frontend build (React + CodeMirror 6) outputs to `internal/webui/dist/`, which is embedded into the Go binary via `//go:embed`.
 
-### Executáveis
+### Binaries
 
-| Arquivo | Tipo | Uso |
+| File | Type | Usage |
 |---|---|---|
-| `codeway-mcp-desktop.exe` | GUI (sem console) | Duplo clique: inicia o daemon, o ícone na bandeja e a janela |
-| `codeway-mcp.exe` | CLI (console) | Todos os comandos no terminal (`serve`, `server`, `profile`, ...) |
+| `codeway-mcp-desktop.exe` | GUI (no console) | Double-click to launch the daemon, tray icon, and desktop window |
+| `codeway-mcp.exe` | CLI (console) | All terminal commands (`serve`, `server`, `profile`, ...) |
 
-### Ícone
+### Icon
 
-O ícone fica em `assets/icon.png` (fonte) e `assets/icon.ico` (multi-tamanho, 16–256 px).
-O ícone do Explorer vem dos arquivos `rsrc_windows_amd64.syso` em cada `cmd/*`, gerados com
-[go-winres](https://github.com/tc-hib/go-winres) a partir de `cmd/*/winres/winres.json`:
+The icon lives in `assets/icon.png` (source) and `assets/icon.ico` (multi-size, 16–256 px).
+The Windows Explorer icon comes from `rsrc_windows_amd64.syso` in each `cmd/*`, generated with
+[go-winres](https://github.com/tc-hib/go-winres) from `cmd/*/winres/winres.json`:
 
 ```bash
 go install github.com/tc-hib/go-winres@latest
 cd cmd/codeway-mcp-desktop && go-winres make --arch amd64
 ```
 
-O ícone da bandeja é embutido de `internal/desktop/icon.ico` (o `systray` exige `.ico` no Windows).
+The tray icon is embedded from `internal/desktop/icon.ico` (`systray` requires `.ico` on Windows).
 
-## 🚀 Uso Rápido
+## 🚀 Quick Start
 
 ### Desktop (Windows)
 
-Dê duplo clique em `codeway-mcp-desktop.exe` (ou rode `codeway-mcp.exe desktop` no terminal).
+Double-click `codeway-mcp-desktop.exe` (or run `codeway-mcp.exe desktop` in a terminal).
 
-Abre a interface CodewayMCP - Desktop no Edge em modo app e cria um ícone na Bandeja do Sistema.
-Como o executável não tem console, o diagnóstico fica em `%APPDATA%\codeway-mcp\logs\desktop.log`.
+It opens the CodewayMCP - Desktop UI in Edge app mode and adds a System Tray icon.
+Since the GUI binary has no console, diagnostics are written to `%APPDATA%\codeway-mcp\logs\desktop.log`.
 
 ### Headless (Linux/Windows)
 
 ```bash
 ./bin/codeway-mcp.exe serve
-# Gateway Code Mode: http://127.0.0.1:3847/mcp/<perfil>
+# Code Mode Gateway: http://127.0.0.1:3847/mcp/<profile>
 # Admin API / UI:    http://127.0.0.1:3848/
 ```
 
-### Adicionar Servidor via URL (IA)
+### Add Server from URL (AI)
 
 ```bash
-# Configura a API de IA (uma vez)
+# Configure the AI API (one-time)
 ./bin/codeway-mcp.exe ai config --base-url https://api.openai.com/v1 --api-key sk-... --model gpt-4o-mini
 
-# Extrai servidor de um README do GitHub
+# Extract server config from a GitHub README
 ./bin/codeway-mcp.exe server add-url https://github.com/modelcontextprotocol/servers/tree/main/src/postgres
 
-# Ou dry-run para apenas visualizar o JSON extraído
+# Or dry-run to inspect the extracted JSON only
 ./bin/codeway-mcp.exe server add-url https://github.com/... --dry-run
 ```
 
-### Conectar Cliente MCP
+### Connect an MCP Client
 
 ```bash
-# Gera snippet JSON para clientes como Claude Desktop, Cursor, etc.
+# Generate a JSON snippet for clients like Claude Desktop, Cursor, etc.
 ./bin/codeway-mcp.exe profile snippet default
 ```
 
-Saída:
+Output:
 ```json
 {
   "mcpServers": {
@@ -98,30 +100,30 @@ Saída:
 }
 ```
 
-## 🖥️ Interface Desktop
+## 🖥️ Desktop UI
 
-A interface CodewayMCP - Desktop inclui:
+The CodewayMCP - Desktop interface includes:
 
-- **Dashboard:** KPIs, gráficos de chamadas por servidor e atividade recente
-- **Servidores & Instâncias:** Lista mestre-detalhe, edição de config, múltiplas instâncias, Run Tool direto
-- **Perfis & Vínculos:** Matriz de checkboxes servidor×perfil, snippet de conexão em 1 clique
-- **Code Mode Playground:** Busca de tools, editor JS/TS com CodeMirror 6, execução na sandbox com traces
-- **Logs & Sessões:** Stream SSE em tempo real, filtros por perfil/servidor/tipo
-- **Runtimes & Ajustes:** Diagnóstico de executáveis no PATH, configuração de IA, backup/restore
+- **Dashboard:** KPIs, per-server call charts, and recent activity
+- **Servers & Instances:** Master-detail list, config editor, multiple instances, direct Run Tool
+- **Profiles & Bindings:** Server×profile checkbox matrix, one-click connection snippet
+- **Code Mode Playground:** Tool search, JS/TS editor with CodeMirror 6, sandbox execution with traces
+- **Logs & Sessions:** Real-time SSE stream with profile/server/type filters
+- **Runtimes & Settings:** PATH executable diagnostics, AI configuration, encrypted backup/restore
 
-## 📋 Comandos CLI
+## 📋 CLI Commands
 
 ```
-codeway-mcp serve              # Daemon headless
+codeway-mcp serve              # Headless daemon
 codeway-mcp desktop            # Desktop + System Tray (Windows)
-codeway-mcp status             # Status do daemon e instâncias
+codeway-mcp status             # Daemon and instance status
 
-codeway-mcp server list        # Lista servidores
-codeway-mcp server add <name>  # Cadastra servidor manualmente
-codeway-mcp server add-url <url>  # Extrai config de URL via IA
-codeway-mcp server import --file <json>  # Importa JSON flexível
+codeway-mcp server list        # List servers
+codeway-mcp server add <name>  # Register a server manually
+codeway-mcp server add-url <url>  # Extract config from URL via AI
+codeway-mcp server import --file <json>  # Import flexible JSON
 codeway-mcp server start|stop|refresh <name> [instance]
-codeway-mcp server inspect <name> [instance]  # Catálogo + assinatura TS
+codeway-mcp server inspect <name> [instance]  # Catalog + TS signatures
 codeway-mcp server run-tool <server> <tool> --args '{...}'
 
 codeway-mcp instance add <server> <instance>
@@ -136,48 +138,48 @@ codeway-mcp ai show
 codeway-mcp ai config --base-url ... --api-key ... --model ...
 
 codeway-mcp search [query] --profile <name>
-codeway-mcp exec --profile <name> --code "return servidor.tool({...})"
+codeway-mcp exec --profile <name> --code "return server.tool({...})"
 codeway-mcp logs --follow --profile <name>
 
 codeway-mcp config export
 codeway-mcp config import --file backup.json
 
-codeway-mcp connect --profile <name>  # Ponte stdio <-> Gateway HTTP
+codeway-mcp connect --profile <name>  # stdio <-> HTTP Gateway bridge
 
-codeway-mcp version            # Versão atual
-codeway-mcp update check       # Verifica nova versão no GitHub Releases
-codeway-mcp update apply       # Baixa e substitui o executável
+codeway-mcp version            # Current version
+codeway-mcp update check       # Check for new release on GitHub Releases
+codeway-mcp update apply       # Download and replace binary
 ```
 
-### Reiniciar após atualizar
-Após atualizar, reinicie o processo para aplicar a nova versão. Em **Configurações → Sistema → Atualizações**, o botão **Reiniciar agora** reinicia o CodewayMCP sem fechar a janela (a interface reconecta e recarrega automaticamente). Já **Reiniciar servidores** reinicia apenas as instâncias MCP. Endpoint equivalente: `POST /api/system/self-restart`.
+### Restarting after an update
+After updating, restart the process to apply the new version. In **Settings → System → Updates**, clicking **Restart now** restarts CodewayMCP without closing the window (the UI reconnects and reloads automatically). **Restart servers** restarts only the MCP instances. Equivalent endpoint: `POST /api/system/self-restart`.
 
-- **Desktop / binário avulso (padrão):** uma cópia nova do executável é iniciada em segundo plano, espera as portas serem liberadas e assume no lugar do processo antigo.
-- **Docker / systemd:** o processo só encerra e o gerenciador o inicia de novo (detectado por `/.dockerenv` ou `INVOCATION_ID`). Use uma política de reinício (`restart: unless-stopped`, `Restart=always`).
-- Para forçar o modo, defina `CODEWAY_RESTART_MODE=respawn` ou `CODEWAY_RESTART_MODE=exit`.
+- **Desktop / standalone binary (default):** a new copy of the executable starts in the background, waits for ports to be released, and takes over from the old process.
+- **Docker / systemd:** the process exits and the supervisor restarts it (detected via `/.dockerenv` or `INVOCATION_ID`). Use a restart policy (`restart: unless-stopped`, `Restart=always`).
+- To force a mode, set `CODEWAY_RESTART_MODE=respawn` or `CODEWAY_RESTART_MODE=exit`.
 
-## 🔐 Segredos em cofres (Infisical e outros)
+## 🔐 Secrets in Vaults (Infisical & others)
 
-Em vez de gravar tokens no `servers.json`, use **referências** nos valores de `env`, `args`, `headers` e `url`:
+Instead of storing tokens in `servers.json`, use **references** in `env`, `args`, `headers`, and `url`:
 
-| Sintaxe | Origem |
+| Syntax | Source |
 | :--- | :--- |
-| `${VAR}` | Variável de ambiente do processo (vazio se não existir) |
-| `${infisical:/pasta/CHAVE}` | Cofre `infisical`, ambiente padrão do provedor |
-| `${infisical:dev@/pasta/CHAVE}` | Cofre `infisical`, ambiente `dev` |
+| `${VAR}` | Process environment variable (empty if unset) |
+| `${infisical:/folder/KEY}` | `infisical` vault, provider default environment |
+| `${infisical:dev@/folder/KEY}` | `infisical` vault, `dev` environment |
 
-`${VAR}` resolve **somente** pelo ambiente do processo; apenas `${provedor:...}` consulta um cofre. Uma referência a cofre que não resolve (provedor ausente, segredo inexistente, cofre fora do ar) **impede a instância de iniciar** e aparece no status dela, em vez de subir com valor vazio.
+`${VAR}` resolves **only** from the process environment; only `${provider:...}` queries a vault. An unresolvable vault reference (missing provider, missing secret, unreachable vault) **prevents the instance from starting** and surfaces in its status instead of booting with an empty value.
 
-### Configurar um provedor
-Em **Configurações → Segurança & Cofres** (ou no `settings.json`, chave `secretProviders`):
+### Configure a provider
+In **Settings → Security & Vaults** (or in `settings.json`, under `secretProviders`):
 
 ```json
 {
   "secretProviders": {
     "infisical": {
       "type": "infisical",
-      "siteUrl": "https://secrets.exemplo.com",
-      "projectId": "<id-do-projeto>",
+      "siteUrl": "https://secrets.example.com",
+      "projectId": "<project-id>",
       "environment": "prod",
       "clientId": "${INFISICAL_CLIENT_ID}",
       "clientSecret": "${INFISICAL_CLIENT_SECRET}"
@@ -187,97 +189,97 @@ Em **Configurações → Segurança & Cofres** (ou no `settings.json`, chave `se
 }
 ```
 
-- O **nome** do provedor é o prefixo da referência (`${infisical:...}`, `${op:...}`).
-- `clientId`/`clientSecret` do Infisical aceitam valor literal (mascarado na API e na UI) ou `${VAR}`. **Não** aceitam referência a cofre (seria circular), e a validação rejeita isso.
-- `type: "exec"` roda o comando configurado **sem shell**, troca `{ref}` nos argumentos pela referência e lê o valor da saída padrão. Serve para 1Password (`op`), Bitwarden (`bw`), Vault, Azure etc. Tem o mesmo nível de confiança de cadastrar um servidor `stdio`.
-- Os valores resolvidos ficam só em memória (cache de 5 min por padrão, `cacheTtlSec`). Se o cofre cair, o último valor lido há menos de 1 hora continua valendo.
-- A chave da IA de cadastro (`ai.apiKey`) também aceita `${VAR}` e `${provedor:...}`.
-- Referências aparecem em texto claro na UI e na API; valores literais são mascarados.
-- Para aplicar um segredo alterado no cofre, reinicie a instância depois do fim do cache.
+- The provider **name** is the reference prefix (`${infisical:...}`, `${op:...}`).
+- Infisical `clientId`/`clientSecret` accept literal values (masked in the API and UI) or `${VAR}`. Vault references are rejected here to prevent circular lookups.
+- `type: "exec"` runs the configured command **without a shell**, substitutes `{ref}` in arguments with the reference, and reads the value from stdout. Works with 1Password (`op`), Bitwarden (`bw`), HashiCorp Vault, Azure CLI, etc., with the same trust boundary as a `stdio` server.
+- Resolved values stay in memory only (5-minute cache by default, `cacheTtlSec`). If the vault goes down, the last value read within 1 hour remains valid.
+- The AI extraction key (`ai.apiKey`) also supports `${VAR}` and `${provider:...}`.
+- References are shown in plain text in the UI and API; literal values are masked.
+- To apply an updated secret from the vault, restart the instance after the cache expires.
 
-API: `POST /api/secret-providers/{nome}/test` (testa a conexão) e `GET /api/secret-providers/{nome}/keys?path=/pasta&env=prod` (lista **apenas nomes** de chaves).
+API: `POST /api/secret-providers/{name}/test` (tests connection) and `GET /api/secret-providers/{name}/keys?path=/folder&env=prod` (lists **key names only**).
 
 ---
 
-## 🧭 Explorar MCPs (Registries)
+## 🧭 Explore MCPs (Registries)
 
-A tela **Explorar** pesquisa servidores em registries compatíveis com a API oficial do [MCP Registry](https://registry.modelcontextprotocol.io) (v0.1) e os adiciona ao CodewayMCP.
+The **Explore** screen searches servers from registries compatible with the official [MCP Registry API](https://registry.modelcontextprotocol.io) (v0.1) and adds them to CodewayMCP.
 
-- **Registries:** em **Configurações → Registries**. O registry oficial já vem cadastrado e é possível adicionar registries próprios ou privados (com headers que aceitam valor, `${VAR}` ou cofre), além de ativar, desativar e testar conexões.
-- **Busca:** lista só a versão mais recente de cada servidor, com filtro por tipo (remoto, npm, PyPI, Docker) e paginação.
-- **Instalação:** cada servidor mostra as formas de execução publicadas, e o comando completo fica visível para revisão antes de adicionar.
-  - Remoto (`streamable-http`/`sse`) → servidor HTTP, com os headers declarados.
-  - npm → `npx -y pacote@latest` · PyPI → `uvx pacote@latest` (sempre a versão mais recente).
-  - Docker → `docker run -i --rm ... imagem:tag` (usa a tag publicada no registry, porque muitas imagens não publicam `:latest`).
-  - Placeholders `{nome}` de argumentos, headers e URL viram `${NOME}` no Env da instância, para preencher com valor, variável ou cofre.
-  - Pacotes `mcpb` e transportes não suportados aparecem desabilitados, com o motivo.
+- **Registries:** in **Settings → Registries**. The official registry is preconfigured, and you can add custom or private registries (with headers supporting literals, `${VAR}`, or vault references), enable/disable, and test connections.
+- **Search:** shows only the latest version of each server, with type filters (remote, npm, PyPI, Docker) and pagination.
+- **Installation:** each server displays its published run methods with the full command previewed before adding.
+  - Remote (`streamable-http`/`sse`) → HTTP server with declared headers.
+  - npm → `npx -y package@latest` · PyPI → `uvx package@latest` (always latest).
+  - Docker → `docker run -i --rm ... image:tag` (uses the tag published in the registry, since many images do not publish `:latest`).
+  - Placeholders `{name}` in arguments, headers, and URL become `${NAME}` in the instance Env, ready for a literal, env var, or vault reference.
+  - `mcpb` packages and unsupported transports are shown disabled with the reason.
 
-### Catálogos em arquivo
-Além de registries v0.1, também é possível cadastrar um **catálogo** (tipo "Catálogo" em Configurações → Registries). O formato é detectado automaticamente:
+### File Catalogs
+In addition to v0.1 registries, you can register a **catalog** ("Catalog" type in Settings → Registries). The format is detected automatically:
 
-- **JSON ou YAML com `server.json`:** uma lista, `{ "servers": [...] }` ou a mesma forma da API v0.1. Gera as mesmas opções de instalação do registry.
-- **JSON ou YAML com `mcpServers`** (formato dos clientes MCP, aceita comentários): cada entrada vira um servidor pronto para revisar.
-- **Markdown** (listas "awesome", como `punkpeye/awesome-mcp-servers`): cada item `- [nome](link) - descrição` vira um servidor, com a seção como categoria. Comandos `npx`/`uvx`/`docker` em código inline viram opção de instalação. Sempre há a opção **Cadastro via IA**, que abre o cadastro por URL com o link do item.
-- Links do GitHub são convertidos para o arquivo bruto. Um link de repositório (`github.com/dono/repo`) lê o `README.md`.
-- O arquivo é baixado uma vez e fica em cache por 10 minutos. Busca e paginação são feitas localmente.
+- **JSON or YAML with `server.json`:** a list, `{ "servers": [...] }`, or the v0.1 API shape. Generates the same install options as a registry.
+- **JSON or YAML with `mcpServers`** (MCP client format, comments allowed): each entry becomes a ready-to-review server.
+- **Markdown** ("awesome" lists such as `punkpeye/awesome-mcp-servers`): each `- [name](link) - description` item becomes a server under its section category. Inline `npx`/`uvx`/`docker` commands become install options, and **Add via AI** is always available to parse the item link.
+- GitHub links are converted to raw files; a repository link (`github.com/owner/repo`) reads `README.md`.
+- Files are fetched once and cached for 10 minutes; search and pagination run locally.
 
-API: `GET /api/registries/{id}/servers?search=&cursor=`, `GET /api/registries/{id}/server?name=&version=latest` e `POST /api/registries/{id}/test`.
+API: `GET /api/registries/{id}/servers?search=&cursor=`, `GET /api/registries/{id}/server?name=&version=latest`, and `POST /api/registries/{id}/test`.
 
 ---
 
 ## 🏷️ Release
 
-O workflow `.github/workflows/release.yml` publica uma versão sempre que uma tag `vX.Y.Z` é enviada:
+The `.github/workflows/release.yml` workflow publishes a release whenever a `vX.Y.Z` tag is pushed:
 
 ```bash
 git tag v0.2.3
 git push origin v0.2.3
 ```
 
-Ele roda os testes, compila o frontend e os binários (CLI, Desktop e Linux) com a versão da tag,
-gera o instalador Inno Setup e cria o GitHub Release com notas automáticas.
-Para recompilar uma tag existente, use **Actions → Release → Run workflow** informando a tag.
+It runs tests, builds the frontend and binaries (CLI, Desktop, and Linux) with the tag version,
+generates the Inno Setup installer, and creates a GitHub Release with automatic notes.
+To rebuild an existing tag, use **Actions → Release → Run workflow** with the tag name.
 
-## 🧪 Testes
+## 🧪 Tests
 
 ```bash
 CGO_ENABLED=0 go test -v ./...
 ```
 
-## 📂 Estrutura do Projeto
+## 📂 Project Structure
 
 ```
-cmd/codeway-mcp/         # Entrypoint CLI (console)
-cmd/codeway-mcp-desktop/ # Entrypoint Desktop (GUI, -H windowsgui)
-assets/                  # Ícone (png/ico)
-docs/                    # Site estático (GitHub Pages)
-installer/               # Script Inno Setup (Windows)
+cmd/codeway-mcp/         # CLI entrypoint (console)
+cmd/codeway-mcp-desktop/ # Desktop entrypoint (GUI, -H windowsgui)
+assets/                  # App icon (png/ico)
+docs/                    # Static website (GitHub Pages)
+installer/               # Inno Setup script (Windows)
 internal/
-  adminapi/          # REST API + SSE (localhost / LAN controlada)
-  aiextract/         # Extração de config via OpenAI-compatible API
-  cli/               # Comandos Cobra
-  codemode/          # Sandbox JS/TS (goja + esbuild), search_tools, signatures
-  config/            # Store JSON (servers, profiles, settings) e backup criptografado
-  desktop/           # System Tray Windows (getlantern/systray) + janela Edge --app
-  domain/            # Tipos compartilhados e mascaramento de segredos
-  gateway/           # Gateway MCP HTTP (Streamable-HTTP)
-  httpguard/         # Proteção de Host/Origin/IP para a API e UI
-  i18n/              # Localização PT-BR / EN
-  logstore/          # SQLite de auditoria
-  mcpproto/          # Cliente MCP stdio/SSE/Streamable-HTTP
-  netguard/          # Validação de rede/SSRF
-  oauth/             # Autenticação OAuth para servidores remotos
-  registry/          # Cliente de MCP Registries (v0.1) e catálogos
-  secrets/           # Resolução de segredos em cofres (Infisical / exec)
-  selfrestart/       # Reinício automático do próprio processo
-  supervisor/        # Gerenciamento de processos, lazy start
-  updater/           # Verificação e atualização via GitHub Releases
-  webui/             # Embed do SPA (//go:embed dist)
-web/                 # Frontend React + Vite + CodeMirror 6
-prototypes/          # Protótipos HTML de UI (referência)
-test/                # Testes E2E
+  adminapi/          # REST API + SSE (localhost / controlled LAN)
+  aiextract/         # Config extraction via OpenAI-compatible API
+  cli/               # Cobra commands
+  codemode/          # JS/TS sandbox (goja + esbuild), search_tools, signatures
+  config/            # JSON store (servers, profiles, settings) & encrypted backup
+  desktop/           # Windows System Tray (getlantern/systray) + Edge --app window
+  domain/            # Shared types & secret masking
+  gateway/           # HTTP MCP Gateway (Streamable-HTTP)
+  httpguard/         # Host/Origin/IP guard for API & UI
+  i18n/              # PT-BR / EN localization
+  logstore/          # SQLite audit log
+  mcpproto/          # MCP client (stdio/SSE/Streamable-HTTP)
+  netguard/          # Network/SSRF validation
+  oauth/             # OAuth authentication for remote servers
+  registry/          # MCP Registry (v0.1) & catalog client
+  secrets/           # Vault secret resolution (Infisical / exec)
+  selfrestart/       # Process self-restart helper
+  supervisor/        # Process lifecycle & lazy start
+  updater/           # GitHub Releases update checker & applier
+  webui/             # Embedded SPA (//go:embed dist)
+web/                 # React + Vite + CodeMirror 6 frontend
+prototypes/          # HTML UI prototypes (reference)
+test/                # E2E tests
 ```
 
-## 📄 Licença
+## 📄 License
 
 MIT
