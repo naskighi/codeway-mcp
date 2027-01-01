@@ -178,6 +178,25 @@ export const api = {
       },
     ),
 
+  getWorkflows: () => request<import('./types').Workflow[]>('/api/workflows'),
+  saveWorkflow: (wf: import('./types').Workflow) =>
+    request<import('./types').Workflow>('/api/workflows', {
+      method: 'POST',
+      body: JSON.stringify(wf),
+    }),
+  updateWorkflow: (name: string, wf: import('./types').Workflow) =>
+    request<import('./types').Workflow>(`/api/workflows/${encodeURIComponent(name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(wf),
+    }),
+  deleteWorkflow: (name: string) =>
+    request<void>(`/api/workflows/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  runWorkflow: (name: string, profile: string, args: Record<string, unknown> = {}) =>
+    request<ExecResult>(`/api/workflows/${encodeURIComponent(name)}/run`, {
+      method: 'POST',
+      body: JSON.stringify({ profile, args }),
+    }),
+
   getConnections: () => request<SessionInfo[]>('/api/connections'),
 
   searchTools: (profile: string, query: string, server = '', limit = 40) =>

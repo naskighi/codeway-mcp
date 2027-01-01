@@ -502,6 +502,58 @@ type LogEntry struct {
 	ResponsePayload string `json:"responsePayload,omitempty"`
 }
 
+// Workflow represents a saved reusable Code Mode script exposed as a virtual tool under `workflows.*`.
+type Workflow struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Code        string         `json:"code"`
+	InputSchema map[string]any `json:"inputSchema,omitempty"`
+	Profiles    []string       `json:"profiles,omitempty"` // empty = available to all profiles
+	Tags        []string       `json:"tags,omitempty"`
+	Disabled    bool           `json:"disabled,omitempty"`
+	UpdatedAt   time.Time      `json:"updatedAt,omitempty"`
+}
+
+// AllowsProfile reports whether w is exposed to profileName.
+func (w Workflow) AllowsProfile(profileName string) bool {
+	if len(w.Profiles) == 0 {
+		return true
+	}
+	for _, p := range w.Profiles {
+		if p == profileName {
+			return true
+		}
+	}
+	return false
+}
+
+// ToToolInfo converts a Workflow into a ToolInfo so it can be indexed and rendered by Code Mode.
+func (w Workflow) ToToolInfo() ToolInfo {
+	desc := w.Description
+	if len(w.Tags) > 0 {
+		if desc != "" {
+			desc += " "
+		}
+		desc += "[" + joinTags(w.Tags) + "]"
+	}
+	return ToolInfo{
+		Name:        w.Name,
+		Description: desc,
+		InputSchema: w.InputSchema,
+	}
+}
+
+func joinTags(tags []string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	out := tags[0]
+	for _, t := range tags[1:] {
+		out += ", " + t
+	}
+	return out
+}
+
 func cloneMap(m map[string]string) map[string]string {
 	if m == nil {
 		return nil

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Code2, Copy, LayoutGrid, Play, Plus, Search } from 'lucide-react';
-import type { ExecResult, Profile, SearchServerGroup, SearchToolItem } from '../types';
+import { Code2, Copy, LayoutGrid, Play, Plus, Save, Search, Trash2, Workflow as WorkflowIcon, X } from 'lucide-react';
+import type { ExecResult, Profile, SearchServerGroup, SearchToolItem, Workflow } from '../types';
 import { api } from '../api';
 import { CodeBlock, CodeEditor } from '../components/CodeHighlight';
 import { useI18n } from '../i18n';
@@ -29,6 +29,110 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
   const [result, setResult] = useState<ExecResult | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [tab, setTab] = useState<'json' | 'console' | 'traces'>('json');
+  const [pgMode, setPgMode] = useState<'editor' | 'workflows'>('editor');
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [wfName, setWfName] = useState('');
+  const [wfDesc, setWfDesc] = useState('');
+  const [wfSchema, setWfSchema] = useState('{\n  "type": "object",\n  "properties": {}\n}');
+  const [wfProfiles, setWfProfiles] = useState<string[]>([]);
+  const [runArgsMap, setRunArgsMap] = useState<Record<string, string>>({});
+
+  const loadWorkflows = () => {
+    api
+      .getWorkflows()
+      .then((res) => setWorkflows(res || []))
+      .catch(() => setWorkflows([]));
+  };
+
+  useEffect(() => {
+    loadWorkflows();
+  }, []);
+
+  const handleSaveWorkflow = async () => {
+    const cleanName = wfName.trim();
+    if (!cleanName) {
+      onToast('Informe um nome válido (slug) para o workflow.');
+      return;
+    }
+    let parsedSchema: Record<string, unknown> | undefined;
+    if (wfSchema.trim()) {
+      try {
+        parsedSchema = JSON.parse(wfSchema);
+      } catch {
+        onToast('InputSchema JSON inválido.');
+        return;
+      }
+    }
+    try {
+      await api.saveWorkflow({
+        name: cleanName,
+        description: wfDesc.trim() || undefined,
+        code,
+        inputSchema: parsedSchema,
+        profiles: wfProfiles.length > 0 ? wfProfiles : undefined,
+      });
+      setSaveOpen(false);
+      loadWorkflows();
+      onToast(`Workflow "${cleanName}" salvo! Disponível em workflows.${cleanName}`);
+    } catch (e: any) {
+      onToast(`Erro ao salvar workflow: ${e?.message}`);
+    }
+  };
+
+  const handleToggleWorkflow = async (wf: Workflow) => {
+    try {
+      await api.updateWorkflow(wf.name, { ...wf, disabled: !wf.disabled });
+      loadWorkflows();
+      onToast(`Workflow "${wf.name}" ${wf.disabled ? 'ativado' : 'desativado'}`);
+    } catch (e: any) {
+      onToast(`Erro: ${e?.message}`);
+    }
+  };
+
+  const handleDeleteWorkflow = async (name: string) => {
+    try {
+      await api.deleteWorkflow(name);
+      loadWorkflows();
+      onToast(`Workflow "${name}" excluído`);
+    } catch (e: any) {
+      onToast(`Erro: ${e?.message}`);
+    }
+  };
+
+  const handleRunSavedWorkflow = async (wf: Workflow) => {
+    if (!profile) {
+      onToast(t('pg.no_profile_toast'));
+      return;
+    }
+    let parsedArgs: Record<string, unknown> = {};
+    const raw = (runArgsMap[wf.name] || '').trim();
+    if (raw) {
+      try {
+        parsedArgs = JSON.parse(raw);
+      } catch {
+        onToast('Args JSON inválido.');
+        return;
+      }
+    }
+    setRunning(true);
+    setErrMsg(null);
+    try {
+      const r = await api.runWorkflow(wf.name, profile, parsedArgs);
+      setCode(wf.code);
+      setResult(r);
+      setTab('json');
+      setPgMode('editor');
+      onToast(t('pg.executed_toast', { ms: r.durationMs, calls: r.calls }));
+    } catch (e: any) {
+      setCode(wf.code);
+      setResult((e?.result as ExecResult) || null);
+      setErrMsg(e?.message || t('pg.exec_failed'));
+      setPgMode('editor');
+    } finally {
+      setRunning(false);
+    }
+  };
 
   useEffect(() => {
     if (!profile && profiles[0]) setProfile(profiles[0].name);
@@ -95,7 +199,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button type="button" className={`btn btn-sm ${pgMode === 'editor' ? 'btn-primary' : ''}`} onClick={() => setPgMode('editor')}>
+              <Code2 size={14} />
+              <span>Editor</span>
+            </button>
+            <button type="button" className={`btn btn-sm ${pgMode === 'workflows' ? 'btn-primary' : ''}`} onClick={() => { setPgMode('workflows'); loadWorkflows(); }}>
+              <WorkflowIcon size={14} />
+              <span>Workflows ({workflows.length})</span>
+            </button>
+          </div>
           <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{t('pg.simulate_profile')}</span>
           <select className="input-field" style={{ width: '220px', height: '32px' }} value={profile} onChange={(e) => setProfile(e.target.value)}>
             {profiles.map((p) => (
@@ -105,12 +219,108 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
             ))}
           </select>
         </div>
-        <button type="button" className="btn btn-primary" disabled={running} onClick={run}>
-          <Play size={14} />
-          <span>{running ? t('pg.running') : t('pg.run')}</span>
-        </button>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button type="button" className="btn" onClick={() => setSaveOpen(true)}>
+            <Save size={14} />
+            <span>Salvar como Workflow</span>
+          </button>
+          <button type="button" className="btn btn-primary" disabled={running} onClick={run}>
+            <Play size={14} />
+            <span>{running ? t('pg.running') : t('pg.run')}</span>
+          </button>
+        </div>
       </div>
 
+      {pgMode === 'workflows' ? (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+            Workflows salvos são expostos automaticamente como ferramentas virtuais no <code className="mono">search_tools</code> sob <code className="mono">workflows.*</code> (executados em VM isolada com limite de recursão).
+          </div>
+          {workflows.length === 0 ? (
+            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+              Nenhum workflow salvo ainda. Escreva um script no <strong>Editor</strong> e clique em <strong>Salvar como Workflow</strong>.
+            </div>
+          ) : (
+            workflows.map((wf) => (
+              <div
+                key={wf.name}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong className="mono" style={{ fontSize: '13.5px', color: 'var(--accent)' }}>workflows.{wf.name}</strong>
+                    <span className={`badge ${wf.disabled ? 'badge-gray' : 'badge-green'}`}>
+                      {wf.disabled ? 'Desativado' : 'Ativo'}
+                    </span>
+                    <span className="badge badge-blue">
+                      {wf.profiles && wf.profiles.length > 0 ? wf.profiles.join(', ') : 'Todos os perfis'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`await workflows.${wf.name}({});`);
+                        onToast('Snippet de chamada copiado!');
+                      }}
+                    >
+                      <Copy size={12} />
+                      <span>Copiar</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setCode(wf.code);
+                        setWfName(wf.name);
+                        setWfDesc(wf.description || '');
+                        setWfSchema(JSON.stringify(wf.inputSchema || { type: 'object', properties: {} }, null, 2));
+                        setWfProfiles(wf.profiles || []);
+                        setPgMode('editor');
+                        onToast(`Workflow "${wf.name}" carregado no Editor`);
+                      }}
+                    >
+                      <Code2 size={12} />
+                      <span>Editar</span>
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={() => handleToggleWorkflow(wf)}>
+                      {wf.disabled ? 'Ativar' : 'Desativar'}
+                    </button>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDeleteWorkflow(wf.name)}>
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+                {wf.description && (
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{wf.description}</div>
+                )}
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input
+                    className="input-field mono"
+                    style={{ flex: 1, height: '32px', fontSize: '12px' }}
+                    placeholder='Args JSON opcional, ex: {"team": "core"}'
+                    value={runArgsMap[wf.name] || ''}
+                    onChange={(e) => setRunArgsMap((prev) => ({ ...prev, [wf.name]: e.target.value }))}
+                  />
+                  <button type="button" className="btn btn-sm btn-primary" disabled={running || wf.disabled} onClick={() => handleRunSavedWorkflow(wf)}>
+                    <Play size={12} />
+                    <span>Testar</span>
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
       <div className="split-pg">
         <div className="card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -288,6 +498,83 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
           </div>
         </div>
       </div>
+      )}
+
+      {saveOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 50,
+            padding: '16px',
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: '15px' }}>Salvar como Workflow (Virtual Tool)</strong>
+              <button type="button" className="btn btn-sm" onClick={() => setSaveOpen(false)}>
+                <X size={14} />
+              </button>
+            </div>
+            <input
+              className="input-field mono"
+              placeholder="Nome (slug), ex: resumo_sprint"
+              value={wfName}
+              onChange={(e) => setWfName(e.target.value)}
+            />
+            <input
+              className="input-field"
+              placeholder="Descrição (exibida para a LLM no search_tools)"
+              value={wfDesc}
+              onChange={(e) => setWfDesc(e.target.value)}
+            />
+            <div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                Perfis permitidos (vazio = todos os perfis)
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {profiles.map((pr) => {
+                  const checked = wfProfiles.includes(pr.name);
+                  return (
+                    <label key={pr.name} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setWfProfiles((prev) =>
+                            checked ? prev.filter((x) => x !== pr.name) : [...prev, pr.name],
+                          )
+                        }
+                      />
+                      <span className="mono">{pr.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                InputSchema JSON (descreve o objeto <code className="mono">args</code>)
+              </div>
+              <CodeEditor language="json" minHeight="110px" maxHeight="180px" value={wfSchema} onChange={setWfSchema} />
+            </div>
+            <div style={{ fontSize: '11.5px', color: 'var(--amber)' }}>
+              Não inclua tokens ou senhas no código do workflow — use os cofres/env dos servidores MCP.
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button type="button" className="btn" onClick={() => setSaveOpen(false)}>Cancelar</button>
+              <button type="button" className="btn btn-primary" onClick={handleSaveWorkflow}>
+                <Save size={14} />
+                <span>Salvar Workflow</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

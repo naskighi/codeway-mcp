@@ -84,6 +84,17 @@ export interface ClientTarget {
   connected: boolean;
 }
 
+export interface Workflow {
+  name: string;
+  description?: string;
+  code: string;
+  inputSchema?: Record<string, unknown>;
+  profiles?: string[];
+  tags?: string[];
+  disabled?: boolean;
+  updatedAt?: string;
+}
+
 export interface AIProviderConfig {
   baseUrl: string;
   apiKey?: string;

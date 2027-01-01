@@ -135,6 +135,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/profiles", s.handleProfiles)
 	mux.HandleFunc("/api/profiles/", s.handleProfileByName)
 
+	mux.HandleFunc("/api/workflows", s.handleWorkflows)
+	mux.HandleFunc("/api/workflows/", s.handleWorkflowByName)
+
 	mux.HandleFunc("/api/connections", s.handleConnections)
 	mux.HandleFunc("/api/codemode/search", s.handleCodeModeSearch)
 	mux.HandleFunc("/api/codemode/execute", s.handleCodeModeExecute)
@@ -1434,9 +1437,10 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{
-			"servers":  domain.MaskServers(s.store.GetServers()),
-			"profiles": domain.MaskProfiles(s.store.GetProfiles()),
-			"settings": maskSettings(s.store.GetSettings()),
+			"servers":   domain.MaskServers(s.store.GetServers()),
+			"profiles":  domain.MaskProfiles(s.store.GetProfiles()),
+			"workflows": s.store.GetWorkflows(),
+			"settings":  maskSettings(s.store.GetSettings()),
 		})
 	case http.MethodPost:
 		var body struct {
@@ -1451,9 +1455,10 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 		}
 		if !body.IncludeSecrets {
 			writeJSON(w, http.StatusOK, map[string]any{
-				"servers":  domain.MaskServers(s.store.GetServers()),
-				"profiles": domain.MaskProfiles(s.store.GetProfiles()),
-				"settings": maskSettings(s.store.GetSettings()),
+				"servers":   domain.MaskServers(s.store.GetServers()),
+				"profiles":  domain.MaskProfiles(s.store.GetProfiles()),
+				"workflows": s.store.GetWorkflows(),
+				"settings":  maskSettings(s.store.GetSettings()),
 			})
 			return
 		}
@@ -1462,9 +1467,10 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		plainBytes, err := json.MarshalIndent(map[string]any{
-			"servers":  s.store.GetServers(),
-			"profiles": s.store.GetProfiles(),
-			"settings": s.store.GetSettings(),
+			"servers":   s.store.GetServers(),
+			"profiles":  s.store.GetProfiles(),
+			"workflows": s.store.GetWorkflows(),
+			"settings":  s.store.GetSettings(),
 		}, "", "  ")
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "EXPORT_ERROR", err.Error())
@@ -1619,6 +1625,30 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
 				return
 			}
+		}
+	}
+
+	// 2b. Workflows: optional in backup JSON
+	if wfRaw, ok := rawMap["workflows"]; ok {
+		var wfArr []domain.Workflow
+		if err := json.Unmarshal(wfRaw, &wfArr); err == nil {
+			existing := s.store.GetWorkflows()
+			byName := make(map[string]int, len(existing))
+			for i, w := range existing {
+				byName[w.Name] = i
+			}
+			for _, wf := range wfArr {
+				if domain.ValidateSlug(wf.Name) != nil || strings.TrimSpace(wf.Code) == "" {
+					continue
+				}
+				if idx, exists := byName[wf.Name]; exists {
+					existing[idx] = wf
+				} else {
+					byName[wf.Name] = len(existing)
+					existing = append(existing, wf)
+				}
+			}
+			_ = s.store.SaveWorkflows(existing)
 		}
 	}
 

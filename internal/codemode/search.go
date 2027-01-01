@@ -176,6 +176,41 @@ func SearchToolsDetailed(
 		}
 	}
 
+	// 1b. Virtual saved workflows server (workflows.*) filtered by profile
+	if serverFilter == "" || serverFilter == "workflows" {
+		var wfTools []domain.ToolInfo
+		for _, wf := range store.GetWorkflows() {
+			if wf.Disabled || !wf.AllowsProfile(profile.Name) {
+				continue
+			}
+			wfTools = append(wfTools, wf.ToToolInfo())
+		}
+		if len(wfTools) > 0 {
+			wfInsts := []InstanceSummary{{Name: "default", State: domain.StateOnline}}
+			wfDesc := "Saved reusable Code Mode workflows (virtual tools)"
+			if !serversOnly || serverMatchesTokens("workflows", wfDesc, wfInsts, tokens) {
+				serverSummaries = append(serverSummaries, formatServerSummaryLine("workflows", wfDesc, wfInsts, len(wfTools)))
+				if serversOnly {
+					serverOnlyItems = append(serverOnlyItems, buildSearchServerGroup("workflows", wfDesc, wfInsts, nil))
+				}
+			}
+			if !serversOnly {
+				matched := filterTools("workflows", wfDesc, wfTools, tokens)
+				if len(matched) > 0 && totalMatches < limit {
+					if totalMatches+len(matched) > limit {
+						matched = matched[:maxInt(1, limit-totalMatches)]
+					}
+					sig := RenderServerSignature("workflows", wfDesc, wfInsts, matched)
+					out.WriteString(sig)
+					out.WriteByte('\n')
+					items = append(items, buildSearchServerGroup("workflows", wfDesc, wfInsts, matched))
+					totalMatches += len(matched)
+					serverMatches++
+				}
+			}
+		}
+	}
+
 	// 2. Managed MCP servers & instances authorized in profile
 	for _, srv := range allServers {
 		if srv.Disabled {

@@ -22,6 +22,23 @@ import (
 type ExecRequest struct {
 	Code      string
 	TimeoutMs int
+	Args      map[string]any
+	ParentID  string
+}
+
+type workflowDepthKey struct{}
+
+const maxWorkflowDepth = 3
+
+func workflowDepth(ctx context.Context) int {
+	if v, ok := ctx.Value(workflowDepthKey{}).(int); ok {
+		return v
+	}
+	return 0
+}
+
+func withWorkflowDepth(ctx context.Context, depth int) context.Context {
+	return context.WithValue(ctx, workflowDepthKey{}, depth)
 }
 
 // SubCallTrace records an individual MCP call made inside an execute script.
@@ -81,6 +98,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 
 	startTime := time.Now()
 	execID := uuid.NewString()
+	parentID := req.ParentID
 	execCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 
@@ -202,7 +220,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 
 			var outVal any
 			var callErr error
-			if serverName != "codeway_mcp" && !profile.AllowsInstance(serverName, instanceName) {
+			if serverName != "codeway_mcp" && serverName != "workflows" && !profile.AllowsInstance(serverName, instanceName) {
 				callErr = fmt.Errorf("ACCESS_DENIED: instance %s/%s is not allowed for profile %q", serverName, instanceName, profile.Name)
 			} else {
 				outVal, callErr = fn(tCtx)
@@ -283,6 +301,58 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 						Type:            "self_admin",
 						Profile:         profile.Name,
 						Server:          "codeway_mcp",
+						Instance:        "default",
+						Tool:            toolName,
+						Result:          resStatus,
+						DurationMs:      time.Since(tStart).Milliseconds(),
+						ParentID:        execID,
+						RequestPayload:  string(reqJSON),
+						ResponsePayload: firstNonEmpty(errStr, string(respJSON)),
+					})
+				}
+			} else if serverName == "workflows" {
+				depth := workflowDepth(tCtx)
+				if depth >= maxWorkflowDepth {
+					callErr = fmt.Errorf("WORKFLOW_MAX_DEPTH: nested workflow call depth limit (%d) exceeded", maxWorkflowDepth)
+				} else {
+					wf, ok := sb.store.GetWorkflow(toolName)
+					if !ok {
+						callErr = fmt.Errorf("NOT_FOUND: workflow %q does not exist", toolName)
+					} else if wf.Disabled {
+						callErr = fmt.Errorf("WORKFLOW_DISABLED: workflow %q is disabled", toolName)
+					} else if !wf.AllowsProfile(profile.Name) {
+						callErr = fmt.Errorf("ACCESS_DENIED: workflow %q is not allowed for profile %q", toolName, profile.Name)
+					} else {
+						wfArgs := args
+						if wfArgs == nil {
+							wfArgs = map[string]any{}
+						}
+						wfRes, wfErr := sb.Execute(withWorkflowDepth(tCtx, depth+1), profile, ExecRequest{
+							Code:      wf.Code,
+							TimeoutMs: limits.ToolTimeoutMs,
+							Args:      wfArgs,
+							ParentID:  execID,
+						})
+						if wfErr != nil {
+							callErr = wfErr
+						} else if wfRes != nil {
+							outVal = wfRes.Value
+						}
+					}
+				}
+				if sb.logs != nil {
+					resStatus := "success"
+					errStr := ""
+					if callErr != nil {
+						resStatus = "error"
+						errStr = callErr.Error()
+					}
+					reqJSON, _ := json.Marshal(args)
+					respJSON, _ := json.Marshal(outVal)
+					sb.logs.Record(logstore.LogEntry{
+						Type:            "workflow_call",
+						Profile:         profile.Name,
+						Server:          "workflows",
 						Instance:        "default",
 						Tool:            toolName,
 						Result:          resStatus,
@@ -400,7 +470,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 					}
 				}
 			}
-			if srvName != "codeway_mcp" {
+			if srvName != "codeway_mcp" && srvName != "workflows" {
 				addKnown("$readResource", vm.ToValue(func(call goja.FunctionCall) goja.Value {
 					if len(call.Arguments) == 0 {
 						panic(vm.NewTypeError("$readResource(uri) requires a URI"))
@@ -450,7 +520,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 			continue
 		}
 		ident := SafeIdent(srv.Name)
-		if ident == "console" || ident == "mcp" || ident == "codeway_mcp" {
+		if ident == "console" || ident == "mcp" || ident == "codeway_mcp" || ident == "workflows" || ident == "args" {
 			continue // reserved sandbox globals; still reachable via mcp.call(srv.Name, ...)
 		}
 		effs := srv.ResolveInstances(defaultIdle)
@@ -475,6 +545,23 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	if profile.SelfManagement == domain.SelfMgmtReadOnly || profile.SelfManagement == domain.SelfMgmtAdmin {
 		selfTools := SelfAdminTools(profile.SelfManagement)
 		_ = vm.Set("codeway_mcp", buildServerProxy("codeway_mcp", "default", selfTools))
+	}
+
+	// Inject authorized saved workflows as virtual tools under `workflows.*`
+	var wfTools []domain.ToolInfo
+	for _, wf := range sb.store.GetWorkflows() {
+		if wf.Disabled || !wf.AllowsProfile(profile.Name) {
+			continue
+		}
+		wfTools = append(wfTools, wf.ToToolInfo())
+	}
+	if len(wfTools) > 0 {
+		_ = vm.Set("workflows", buildServerProxy("workflows", "default", wfTools))
+	}
+
+	// Inject `args` for workflow executions (always an object when present)
+	if req.Args != nil {
+		_ = vm.Set("args", req.Args)
 	}
 
 	// Inject mcp helper (readResource, getPrompt, call)
@@ -545,7 +632,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	// Run the compiled script
 	val, err := vm.RunProgram(prog)
 	if err != nil {
-		sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+		sb.recordCodeExec(execID, parentID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
 		return buildPartialResult(err), fmt.Errorf("execution error: %w", err)
 	}
 
@@ -555,7 +642,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 			select {
 			case <-execCtx.Done():
 				err := fmt.Errorf("execution timeout exceeded (%dms)", timeoutMs)
-				sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+				sb.recordCodeExec(execID, parentID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
 				return buildPartialResult(err), err
 			case fn := <-tasks:
 				fn()
@@ -564,12 +651,12 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		if fatalVMErr != nil {
 			cancel()
 			err := fmt.Errorf("execution error: %w", fatalVMErr)
-			sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+			sb.recordCodeExec(execID, parentID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
 			return buildPartialResult(err), err
 		}
 		if p.State() == goja.PromiseStateRejected {
 			rejErr := fmt.Errorf("%s", formatJSError(p.Result()))
-			sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, rejErr)
+			sb.recordCodeExec(execID, parentID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, rejErr)
 			return buildPartialResult(rejErr), rejErr
 		}
 		val = p.Result()
@@ -596,7 +683,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		Duration:  time.Since(startTime).Milliseconds(),
 		Truncated: truncated,
 	}
-	sb.recordCodeExec(execID, profile.Name, req.Code, res.Calls, startTime, res, nil)
+	sb.recordCodeExec(execID, parentID, profile.Name, req.Code, res.Calls, startTime, res, nil)
 	return res, nil
 }
 
@@ -607,7 +694,7 @@ func (sb *Sandbox) effectiveLimits(profile domain.Profile) domain.SandboxLimits 
 	return sb.store.GetSettings().Sandbox
 }
 
-func (sb *Sandbox) recordCodeExec(execID, profileName, code string, calls int, start time.Time, res *ExecResult, err error) {
+func (sb *Sandbox) recordCodeExec(execID, parentID, profileName, code string, calls int, start time.Time, res *ExecResult, err error) {
 	if sb.logs == nil {
 		return
 	}
@@ -622,6 +709,7 @@ func (sb *Sandbox) recordCodeExec(execID, profileName, code string, calls int, s
 	}
 	sb.logs.Record(logstore.LogEntry{
 		ID:              execID,
+		ParentID:        parentID,
 		Type:            "code_exec",
 		Profile:         profileName,
 		Tool:            "execute",
@@ -774,7 +862,7 @@ func (d *dynamicServerProxy) Get(key string) goja.Value {
 	case "then", "toJSON", "valueOf", "toString", "inspect", "constructor":
 		return nil
 	}
-	if d.srvName == "codeway_mcp" {
+	if d.srvName == "codeway_mcp" || d.srvName == "workflows" {
 		return nil
 	}
 	return d.vm.ToValue(func(call goja.FunctionCall) goja.Value {

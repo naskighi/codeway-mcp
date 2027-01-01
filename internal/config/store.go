@@ -20,6 +20,7 @@ type Store struct {
 	mu         sync.RWMutex
 	servers    []domain.ServerConfig
 	profiles   []domain.Profile
+	workflows  []domain.Workflow
 	settings   domain.AppSettings
 	catalogs   map[string]domain.ServerCatalog // key: "server/instance"
 	watcher      *fsnotify.Watcher
@@ -58,6 +59,9 @@ func (s *Store) Load() error {
 		return err
 	}
 	if err := s.loadProfiles(); err != nil {
+		return err
+	}
+	if err := s.loadWorkflows(); err != nil {
 		return err
 	}
 	if err := s.loadSettings(); err != nil {
@@ -220,6 +224,62 @@ func (s *Store) UpdateProfiles(fn func(profiles []domain.Profile) ([]domain.Prof
 	return s.saveProfilesLocked(next)
 }
 
+func (s *Store) GetWorkflows() []domain.Workflow {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]domain.Workflow, len(s.workflows))
+	copy(out, s.workflows)
+	return out
+}
+
+func (s *Store) GetWorkflow(name string) (domain.Workflow, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, wf := range s.workflows {
+		if wf.Name == name {
+			return wf, true
+		}
+	}
+	return domain.Workflow{}, false
+}
+
+func (s *Store) SaveWorkflows(workflows []domain.Workflow) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveWorkflowsLocked(workflows)
+}
+
+func (s *Store) saveWorkflowsLocked(workflows []domain.Workflow) error {
+	m := make(map[string]domain.Workflow, len(workflows))
+	for _, wf := range workflows {
+		cp := wf
+		cp.Name = ""
+		m[wf.Name] = cp
+	}
+	data, err := json.MarshalIndent(map[string]any{"workflows": m}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := s.atomicWrite(filepath.Join(s.dir, "workflows.json"), data); err != nil {
+		return err
+	}
+	s.workflows = append([]domain.Workflow(nil), workflows...)
+	return nil
+}
+
+// UpdateWorkflows atomically reads, transforms, and persists workflows.json under a single write lock.
+func (s *Store) UpdateWorkflows(fn func(workflows []domain.Workflow) ([]domain.Workflow, error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make([]domain.Workflow, len(s.workflows))
+	copy(cp, s.workflows)
+	next, err := fn(cp)
+	if err != nil {
+		return err
+	}
+	return s.saveWorkflowsLocked(next)
+}
+
 func (s *Store) GetSettings() domain.AppSettings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -284,9 +344,10 @@ func catalogKey(serverName, instanceName string) string {
 
 func (s *Store) ensureFiles() error {
 	defaults := map[string]any{
-		"servers.json":  map[string]any{"mcpServers": map[string]any{}},
-		"profiles.json": map[string]any{"profiles": map[string]any{}},
-		"settings.json": domain.DefaultSettings(),
+		"servers.json":   map[string]any{"mcpServers": map[string]any{}},
+		"profiles.json":  map[string]any{"profiles": map[string]any{}},
+		"workflows.json": map[string]any{"workflows": map[string]any{}},
+		"settings.json":  domain.DefaultSettings(),
 	}
 	for name, val := range defaults {
 		p := filepath.Join(s.dir, name)
@@ -370,6 +431,36 @@ func (s *Store) loadProfiles() error {
 	}
 	s.mu.Lock()
 	s.profiles = profiles
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Store) loadWorkflows() error {
+	p := filepath.Join(s.dir, "workflows.json")
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var wrapper struct {
+		Workflows map[string]json.RawMessage `json:"workflows"`
+	}
+	if err := json.Unmarshal(raw, &wrapper); err != nil {
+		return fmt.Errorf("parse workflows.json: %w", err)
+	}
+	workflows := make([]domain.Workflow, 0, len(wrapper.Workflows))
+	for name, item := range wrapper.Workflows {
+		var wf domain.Workflow
+		if err := json.Unmarshal(item, &wf); err != nil {
+			continue
+		}
+		wf.Name = name
+		workflows = append(workflows, wf)
+	}
+	s.mu.Lock()
+	s.workflows = workflows
 	s.mu.Unlock()
 	return nil
 }
@@ -480,6 +571,8 @@ func (s *Store) startWatcher() {
 					_ = s.loadServers()
 				case "profiles":
 					_ = s.loadProfiles()
+				case "workflows":
+					_ = s.loadWorkflows()
 				case "settings":
 					_ = s.loadSettings()
 				}
@@ -510,6 +603,8 @@ func (s *Store) startWatcher() {
 					key = "servers"
 				case "profiles.json":
 					key = "profiles"
+				case "workflows.json":
+					key = "workflows"
 				case "settings.json":
 					key = "settings"
 				default:

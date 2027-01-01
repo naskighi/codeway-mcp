@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/naskighi/codeway-mcp/internal/config"
 	"github.com/naskighi/codeway-mcp/internal/domain"
@@ -21,6 +22,8 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 		{Name: "list_servers", Description: "List all configured MCP servers and their instances", InputSchema: map[string]any{}},
 		{Name: "get_server_status", Description: "Get runtime status of server instances", InputSchema: objSchema(map[string]any{"server": strProp("Optional server name filter")}, nil)},
 		{Name: "list_profiles", Description: "List all access profiles", InputSchema: map[string]any{}},
+		{Name: "list_workflows", Description: "List saved reusable Code Mode workflows available to this profile", InputSchema: map[string]any{}},
+		{Name: "get_workflow", Description: "Get a saved workflow definition and source code", InputSchema: objSchema(map[string]any{"name": strProp("Workflow slug")}, []string{"name"})},
 		{Name: "query_logs", Description: "Query recent audit logs", InputSchema: objSchema(map[string]any{"server": strProp("Server filter"), "profile": strProp("Profile filter"), "limit": numProp("Max entries")}, nil)},
 		{Name: "check_runtimes", Description: "Check availability of external runtimes (npx, uvx, python, etc.)", InputSchema: map[string]any{}},
 	}
@@ -95,6 +98,16 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 		{Name: "create_profile", Description: "Create a new access profile", InputSchema: objSchema(map[string]any{"name": strProp("Profile slug"), "description": strProp("Description"), "selfManagement": strProp("disabled|readonly|admin")}, []string{"name"})},
 		{Name: "update_profile", Description: "Update an existing profile", InputSchema: objSchema(map[string]any{"name": strProp("Profile name")}, []string{"name"})},
 		{Name: "delete_profile", Description: "Delete an access profile (cannot delete active session profile)", InputSchema: objSchema(map[string]any{"name": strProp("Profile name")}, []string{"name"})},
+		{Name: "save_workflow", Description: "Create or update a saved reusable Code Mode workflow (virtual tool under workflows.*)", InputSchema: objSchema(map[string]any{
+			"name":        strProp("Unique workflow slug"),
+			"description": strProp("What the workflow does"),
+			"code":        strProp("Async TypeScript/JavaScript body (receives global `args` object)"),
+			"inputSchema": objProp("Optional JSON Schema describing `args`"),
+			"profiles":    arrProp("Optional list of allowed profile names (empty = all profiles)"),
+			"tags":        arrProp("Optional search tags"),
+			"disabled":    boolProp("Disable or enable the workflow"),
+		}, []string{"name", "code"})},
+		{Name: "delete_workflow", Description: "Delete a saved workflow", InputSchema: objSchema(map[string]any{"name": strProp("Workflow slug")}, []string{"name"})},
 	}
 
 	return append(readOnly, admin...)
@@ -135,6 +148,104 @@ func ExecuteSelfAdmin(
 
 	case "list_profiles":
 		return store.GetProfiles(), nil
+
+	case "list_workflows":
+		all := store.GetWorkflows()
+		if callerProfile.SelfManagement == domain.SelfMgmtAdmin {
+			return all, nil
+		}
+		var out []domain.Workflow
+		for _, wf := range all {
+			if wf.AllowsProfile(callerProfile.Name) {
+				out = append(out, wf)
+			}
+		}
+		return out, nil
+
+	case "get_workflow":
+		name, _ := args["name"].(string)
+		wf, ok := store.GetWorkflow(name)
+		if !ok {
+			return nil, fmt.Errorf("workflow %q not found", name)
+		}
+		if callerProfile.SelfManagement != domain.SelfMgmtAdmin && !wf.AllowsProfile(callerProfile.Name) {
+			return nil, fmt.Errorf("ACCESS_DENIED: workflow %q is not allowed for profile %q", name, callerProfile.Name)
+		}
+		return wf, nil
+
+	case "save_workflow":
+		name, _ := args["name"].(string)
+		if err := domain.ValidateSlug(name); err != nil {
+			return nil, err
+		}
+		code, _ := args["code"].(string)
+		if code == "" {
+			return nil, fmt.Errorf("workflow code cannot be empty")
+		}
+		var saved domain.Workflow
+		err := store.UpdateWorkflows(func(wfs []domain.Workflow) ([]domain.Workflow, error) {
+			idx := -1
+			for i, w := range wfs {
+				if w.Name == name {
+					idx = i
+					break
+				}
+			}
+			wf := domain.Workflow{Name: name, Code: code}
+			if idx >= 0 {
+				wf = wfs[idx]
+				wf.Code = code
+			}
+			if d, ok := args["description"].(string); ok {
+				wf.Description = d
+			}
+			if sc, ok := args["inputSchema"].(map[string]any); ok {
+				wf.InputSchema = sc
+			}
+			if profs, ok := extractStringSlice(args["profiles"]); ok {
+				wf.Profiles = profs
+			}
+			if tags, ok := extractStringSlice(args["tags"]); ok {
+				wf.Tags = tags
+			}
+			if dis, ok := args["disabled"].(bool); ok {
+				wf.Disabled = dis
+			}
+			wf.UpdatedAt = time.Now().UTC()
+			if idx >= 0 {
+				wfs[idx] = wf
+			} else {
+				wfs = append(wfs, wf)
+			}
+			saved = wf
+			return wfs, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return saved, nil
+
+	case "delete_workflow":
+		name, _ := args["name"].(string)
+		found := false
+		err := store.UpdateWorkflows(func(wfs []domain.Workflow) ([]domain.Workflow, error) {
+			var next []domain.Workflow
+			for _, w := range wfs {
+				if w.Name == name {
+					found = true
+					continue
+				}
+				next = append(next, w)
+			}
+			if !found {
+				return nil, fmt.Errorf("workflow %q not found", name)
+			}
+			return next, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"removed": name}, nil
 
 	case "query_logs":
 		if logs == nil {
@@ -492,7 +603,7 @@ func ExecuteSelfAdmin(
 
 func isReadOnlyTool(name string) bool {
 	switch name {
-	case "list_servers", "get_server_status", "list_profiles", "query_logs", "check_runtimes":
+	case "list_servers", "get_server_status", "list_profiles", "list_workflows", "get_workflow", "query_logs", "check_runtimes":
 		return true
 	default:
 		return false
