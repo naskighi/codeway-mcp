@@ -3,6 +3,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, placeholder as cmPlaceholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, bracketMatching, syntaxHighlighting } from '@codemirror/language';
+import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { javascript, typescriptLanguage } from '@codemirror/lang-javascript';
 import { json, jsonLanguage } from '@codemirror/lang-json';
 import { highlightTree, tagHighlighter, tags } from '@lezer/highlight';
@@ -63,6 +64,7 @@ export interface CodeEditorProps {
   placeholder?: string;
   onRun?: () => void;
   lineNums?: boolean;
+  completionSource?: (ctx: CompletionContext) => CompletionResult | null;
 }
 
 export const CodeEditor: React.FC<CodeEditorProps> = ({
@@ -74,13 +76,16 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   placeholder,
   onRun,
   lineNums = true,
+  completionSource,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRun);
+  const completionRef = useRef(completionSource);
   onChangeRef.current = onChange;
   onRunRef.current = onRun;
+  completionRef.current = completionSource;
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -125,6 +130,15 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         }
       }),
     ];
+    if (language === 'typescript') {
+      extensions.push(
+        autocompletion({
+          override: [
+            (ctx) => (completionRef.current ? completionRef.current(ctx) : null),
+          ],
+        }),
+      );
+    }
     if (lineNums) extensions.push(lineNumbers());
     if (placeholder) extensions.push(cmPlaceholder(placeholder));
 

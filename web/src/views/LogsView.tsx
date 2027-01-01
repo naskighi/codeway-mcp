@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
+import { Pause, Play, Terminal } from 'lucide-react';
 import type { LogEntry, Profile, ServerConfig, SessionInfo } from '../types';
 import { CodeBlock } from '../components/CodeHighlight';
 import { useI18n } from '../i18n';
@@ -11,6 +11,7 @@ interface LogsViewProps {
   servers: ServerConfig[];
   paused: boolean;
   onTogglePause: () => void;
+  onReplay?: (profile: string | undefined, code: string) => void;
 }
 
 function prettyPayload(raw?: string): { code: string; lang: 'json' | 'typescript' } {
@@ -29,7 +30,7 @@ function uptime(since: string): string {
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
 
-export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, servers, paused, onTogglePause }) => {
+export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, servers, paused, onTogglePause, onReplay }) => {
   const { t } = useI18n();
   const [fProfile, setFProfile] = useState('');
   const [fServer, setFServer] = useState('');
@@ -83,7 +84,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, se
           </select>
           <select className="input-field" style={{ width: '140px', height: '32px' }} value={fType} onChange={(e) => setFType(e.target.value)}>
             <option value="">{t('logs.filter_type')}: {t('logs.filter_all')}</option>
-            {['code_exec', 'search_tools', 'tool_call', 'self_admin', 'connection', 'process'].map((tp) => <option key={tp} value={tp}>{tp}</option>)}
+            {['code_exec', 'workflow_call', 'search_tools', 'tool_call', 'self_admin', 'connection', 'process'].map((tp) => <option key={tp} value={tp}>{tp}</option>)}
           </select>
           <select className="input-field" style={{ width: '130px', height: '32px' }} value={fResult} onChange={(e) => setFResult(e.target.value)}>
             <option value="">{t('logs.col_result')}: {t('logs.filter_all')}</option>
@@ -122,6 +123,21 @@ export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, se
                   {open && (
                     <tr>
                       <td colSpan={7} style={{ background: 'var(--bg-subtle)', padding: '14px' }}>
+                        {l.type === 'code_exec' && l.requestPayload && onReplay && (
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onReplay(l.profile, l.requestPayload || '');
+                              }}
+                            >
+                              <Terminal size={12} />
+                              <span>Abrir no Playground</span>
+                            </button>
+                          </div>
+                        )}
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                           <div>
                             <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>{t('logs.payload_req')}</div>

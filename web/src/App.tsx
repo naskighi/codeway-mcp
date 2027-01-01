@@ -77,6 +77,7 @@ export default function App() {
 
   const [addOpen, setAddOpen] = useState(false);
   const [addUrl, setAddUrl] = useState('');
+  const [playgroundReplay, setPlaygroundReplay] = useState<{ profile?: string; code: string; seq: number } | null>(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -414,9 +415,20 @@ export default function App() {
           {route === 'profiles' && (
             <ProfilesView profiles={profiles} servers={servers} sessions={sessions} gatewayPort={systemStatus?.gatewayPort ?? settings?.gatewayPort ?? 3847} selectedProfile={selProfile} onSelectProfile={setSelProfile} onRefreshAll={refreshAll} onToast={toast} />
           )}
-          {route === 'playground' && <PlaygroundView profiles={profiles} onToast={toast} />}
+          {route === 'playground' && <PlaygroundView profiles={profiles} replay={playgroundReplay} onToast={toast} />}
           {route === 'logs' && (
-            <LogsView logs={logs} sessions={sessions} profiles={profiles} servers={servers} paused={ssePaused} onTogglePause={() => setSsePaused(!ssePaused)} />
+            <LogsView
+              logs={logs}
+              sessions={sessions}
+              profiles={profiles}
+              servers={servers}
+              paused={ssePaused}
+              onTogglePause={() => setSsePaused(!ssePaused)}
+              onReplay={(prof, code) => {
+                setPlaygroundReplay({ profile: prof, code, seq: Date.now() });
+                navigate('playground');
+              }}
+            />
           )}
           {route === 'mobile' && <MobileAccessView onToast={toast} />}
           {route === 'settings' && <SettingsView settings={settings} runtimes={runtimes} onRefreshAll={refreshAll} onToast={toast} />}

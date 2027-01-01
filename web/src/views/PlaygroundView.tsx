@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Code2, Copy, LayoutGrid, Play, Plus, Save, Search, Trash2, Workflow as WorkflowIcon, X } from 'lucide-react';
+import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import type { ExecResult, Profile, SearchServerGroup, SearchToolItem, Workflow } from '../types';
 import { api } from '../api';
 import { CodeBlock, CodeEditor } from '../components/CodeHighlight';
@@ -7,6 +8,7 @@ import { useI18n } from '../i18n';
 
 interface PlaygroundViewProps {
   profiles: Profile[];
+  replay?: { profile?: string; code: string; seq: number } | null;
   onToast: (msg: string) => void;
 }
 
@@ -16,7 +18,7 @@ const status = { ok: true, at: new Date().toISOString() };
 console.log("Executando no perfil selecionado...");
 return status;`;
 
-export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToast }) => {
+export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, replay, onToast }) => {
   const { t } = useI18n();
   const [profile, setProfile] = useState(profiles[0]?.name || '');
   const [query, setQuery] = useState('');
@@ -48,6 +50,88 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
   useEffect(() => {
     loadWorkflows();
   }, []);
+
+  useEffect(() => {
+    if (!replay) return;
+    if (replay.profile && profiles.some((p) => p.name === replay.profile)) {
+      setProfile(replay.profile);
+    }
+    setCode(replay.code);
+    setPgMode('editor');
+    setResult(null);
+    setErrMsg(null);
+    onToast('Script carregado do log para replay!');
+  }, [replay?.seq]);
+
+  const completionSource = useCallback(
+    (ctx: CompletionContext): CompletionResult | null => {
+      // Match `<namespace>.<partial>` (e.g. `github.list` or `workflows.`)
+      const member = ctx.matchBefore(/([a-zA-Z0-9_]+)\.([a-zA-Z0-9_$]*)/);
+      if (member) {
+        const dotIdx = member.text.indexOf('.');
+        const ns = member.text.slice(0, dotIdx);
+        const from = member.from + dotIdx + 1;
+
+        if (ns === 'mcp') {
+          return {
+            from,
+            options: [
+              { label: 'call', type: 'function', detail: '(server, tool, args?, instance?)', apply: 'call(' },
+              { label: 'readResource', type: 'function', detail: '(server, uri, instance?)', apply: 'readResource(' },
+              { label: 'getPrompt', type: 'function', detail: '(server, name, args?, instance?)', apply: 'getPrompt(' },
+              { label: 'retry', type: 'function', detail: '(fn, { attempts, backoffMs })', apply: 'retry(' },
+              { label: 'parallel', type: 'function', detail: '(items, concurrency, fn)', apply: 'parallel(' },
+            ],
+          };
+        }
+
+        const grp = groups.find((g) => g.namespace === ns);
+        if (grp) {
+          const opts = grp.tools.map((tool) => ({
+            label: tool.safeName,
+            type: 'function',
+            detail: tool.argsType || '()',
+            info: tool.description || undefined,
+            apply: `${tool.safeName}(${tool.optional ? '' : '{}'})`,
+          }));
+          if (grp.server !== 'codeway_mcp' && grp.server !== 'workflows') {
+            opts.push(
+              { label: '$readResource', type: 'method', detail: '(uri: string)', info: 'Read an MCP resource', apply: '$readResource(' },
+              { label: '$getPrompt', type: 'method', detail: '(name: string, args?)', info: 'Get an MCP prompt', apply: '$getPrompt(' },
+            );
+          }
+          if (grp.instances.length > 1 || (grp.instances.length === 1 && grp.instances[0].name !== 'default')) {
+            opts.push({
+              label: 'with',
+              type: 'method',
+              detail: `(${grp.instances.map((i) => `"${i.name}"`).join(' | ')})`,
+              info: 'Select a specific server instance',
+              apply: `with("${grp.instances[0].name}")`,
+            });
+          }
+          return { from, options: opts };
+        }
+        return null;
+      }
+
+      // Top-level identifier completion
+      const word = ctx.matchBefore(/\w+/);
+      if (!word && !ctx.explicit) return null;
+      const topOpts = [
+        ...groups.map((g) => ({
+          label: g.namespace,
+          type: 'namespace',
+          detail: `${g.tools.length} tool(s)`,
+          info: g.description || undefined,
+        })),
+        { label: 'mcp', type: 'namespace', detail: 'Code Mode helpers' },
+        { label: 'console', type: 'namespace', detail: 'log / info / warn / error' },
+        { label: 'sleep', type: 'function', detail: '(ms: number)' },
+      ];
+      return { from: word ? word.from : ctx.pos, options: topOpts };
+    },
+    [groups],
+  );
 
   const handleSaveWorkflow = async () => {
     const cleanName = wfName.trim();
@@ -464,7 +548,15 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, onToas
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
               {t('pg.editor_hint')}
             </div>
-            <CodeEditor language="typescript" minHeight="260px" maxHeight="440px" value={code} onChange={setCode} onRun={run} />
+            <CodeEditor
+              language="typescript"
+              minHeight="260px"
+              maxHeight="440px"
+              value={code}
+              onChange={setCode}
+              onRun={run}
+              completionSource={completionSource}
+            />
           </div>
 
           <div className="card" style={{ padding: '14px' }}>
