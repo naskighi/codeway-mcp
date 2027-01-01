@@ -20,6 +20,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/na
 # Stage 3: Minimal runtime image
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates nodejs npm python3 py3-pip
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 COPY --from=go-builder /out/codeway-mcp /usr/local/bin/codeway-mcp
 
 VOLUME ["/data"]

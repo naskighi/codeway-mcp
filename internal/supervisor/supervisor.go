@@ -45,6 +45,7 @@ type managedInstance struct {
 	procHandle          *processHandle
 	client              *mcpproto.Client
 	catalog             *domain.ServerCatalog
+	stderrLines         []string
 	startedAt           *time.Time
 	lastUsedAt          *time.Time
 	consecutiveFailures int
@@ -459,6 +460,22 @@ func (s *Supervisor) GetCatalog(serverName, instanceName string) (domain.ServerC
 	return s.store.GetCatalog(serverName, instanceName)
 }
 
+// GetInstanceLogs returns the buffered stderr lines for a managed instance.
+func (s *Supervisor) GetInstanceLogs(serverName, instanceName string) []string {
+	mi, ok := s.getManaged(serverName, instanceName)
+	if !ok {
+		return []string{}
+	}
+	mi.mu.Lock()
+	defer mi.mu.Unlock()
+	if len(mi.stderrLines) == 0 {
+		return []string{}
+	}
+	out := make([]string, len(mi.stderrLines))
+	copy(out, mi.stderrLines)
+	return out
+}
+
 // GetStatuses returns runtime status for all managed instances.
 func (s *Supervisor) GetStatuses() []domain.InstanceStatus {
 	s.mu.RLock()
@@ -567,6 +584,7 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 		return nil
 	}
 	mi.stopping = false
+	mi.stderrLines = nil
 	mi.status.State = domain.StateStarting
 	mi.status.LastError = ""
 	mi.status.MissingRuntime = ""
@@ -660,6 +678,13 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			mi.mu.Unlock()
 			return err
 		}
+		if strings.TrimSpace(cfg.Cwd) != "" {
+			cwdStr, vErr := s.vaultString(ctx, expandBracedEnv(strings.TrimSpace(cfg.Cwd), resolvedEnv))
+			if vErr != nil {
+				return s.failStart(mi, vErr)
+			}
+			cmd.Dir = cwdStr
+		}
 		env := os.Environ()
 		hasPathOverride := false
 		for k, v := range resolvedEnv {
@@ -725,14 +750,29 @@ func (s *Supervisor) ensureStarted(ctx context.Context, mi *managedInstance) err
 			for {
 				n, err := r.Read(buf)
 				if n > 0 {
-					text := strings.TrimSpace(string(buf[:n]))
-					if text != "" {
+					raw := strings.ReplaceAll(string(buf[:n]), "\r\n", "\n")
+					ts := time.Now().Format("15:04:05")
+					var newLines []string
+					for _, ln := range strings.Split(raw, "\n") {
+						ln = strings.TrimSpace(ln)
+						if ln != "" {
+							newLines = append(newLines, fmt.Sprintf("[%s] %s", ts, ln))
+						}
+					}
+					if len(newLines) > 0 {
 						stderrMu.Lock()
-						stderrLines = append(stderrLines, text)
+						stderrLines = append(stderrLines, newLines...)
 						if len(stderrLines) > 10 {
 							stderrLines = stderrLines[len(stderrLines)-10:]
 						}
 						stderrMu.Unlock()
+
+						mi.mu.Lock()
+						mi.stderrLines = append(mi.stderrLines, newLines...)
+						if len(mi.stderrLines) > 200 {
+							mi.stderrLines = mi.stderrLines[len(mi.stderrLines)-200:]
+						}
+						mi.mu.Unlock()
 					}
 				}
 				if err != nil {
@@ -1012,6 +1052,7 @@ func expandBracedEnv(s string, cfgEnv map[string]string) string {
 func runtimeConfigChanged(a, b domain.EffectiveInstance) bool {
 	return a.Transport != b.Transport ||
 		a.Command != b.Command ||
+		a.Cwd != b.Cwd ||
 		a.URL != b.URL ||
 		!reflect.DeepEqual(a.Args, b.Args) ||
 		!reflect.DeepEqual(a.Env, b.Env) ||

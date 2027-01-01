@@ -512,6 +512,15 @@ func (s *Server) handleServerByName(w http.ResponseWriter, r *http.Request) {
 			}
 			writeJSON(w, http.StatusOK, cat)
 			return
+		case "logs":
+			if r.Method != http.MethodGet {
+				writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"lines": s.sup.GetInstanceLogs(srvName, inst),
+			})
+			return
 		case "catalog":
 			if r.Method != http.MethodGet {
 				writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
@@ -820,6 +829,14 @@ func (s *Server) handleProfileByName(w http.ResponseWriter, r *http.Request) {
 		s.handleProfileToken(w, r, name)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "clients" {
+		s.handleProfileClients(w, r, name)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "connect-client" {
+		s.handleProfileConnectClient(w, r, name)
+		return
+	}
 	if len(parts) > 1 {
 		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Unknown profile sub-route")
 		return
@@ -1020,22 +1037,41 @@ func (s *Server) handleActivityMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	if metrics.TokenSavings != nil && s.sup != nil {
 		maxToolsByServer := make(map[string]int)
+		schemaBytesByServer := make(map[string]int64)
 		for _, st := range s.sup.GetStatuses() {
 			if st.ToolCount > maxToolsByServer[st.ServerName] {
 				maxToolsByServer[st.ServerName] = st.ToolCount
+			}
+			if _, seen := schemaBytesByServer[st.ServerName]; !seen {
+				if cat, ok := s.sup.GetCatalog(st.ServerName, st.InstanceName); ok && len(cat.Tools) > 0 {
+					if raw, mErr := json.Marshal(cat.Tools); mErr == nil {
+						schemaBytesByServer[st.ServerName] = int64(len(raw))
+					}
+				}
 			}
 		}
 		indexedTools := 0
 		for _, count := range maxToolsByServer {
 			indexedTools += count
 		}
+		var totalSchemaBytes int64
+		for _, b := range schemaBytesByServer {
+			totalSchemaBytes += b
+		}
 		metrics.TokenSavings.IndexedTools = indexedTools
-		if indexedTools > 4 && metrics.TotalOneShot > 0 {
-			const gatewayMetaTools = 4
-			const avgTokensPerSchema = 180
-			schemaTokensPerTurn := int64(indexedTools-gatewayMetaTools) * avgTokensPerSchema
-			metrics.TokenSavings.SchemaTokensSaved = schemaTokensPerTurn * int64(metrics.TotalOneShot)
-			metrics.TokenSavings.TotalTokensSaved = metrics.TokenSavings.PayloadTokensSaved + metrics.TokenSavings.SchemaTokensSaved
+		if indexedTools > 2 && metrics.TotalOneShot > 0 {
+			const gatewayMetaToolsTokens = 360 // search_tools + execute schemas
+			var schemaTokensPerTurn int64
+			if totalSchemaBytes > 0 {
+				schemaTokensPerTurn = (totalSchemaBytes / 4) - gatewayMetaToolsTokens
+			} else if indexedTools > 4 {
+				const avgTokensPerSchema = 180
+				schemaTokensPerTurn = int64(indexedTools-4) * avgTokensPerSchema
+			}
+			if schemaTokensPerTurn > 0 {
+				metrics.TokenSavings.SchemaTokensSaved = schemaTokensPerTurn * int64(metrics.TotalOneShot)
+				metrics.TokenSavings.TotalTokensSaved = metrics.TokenSavings.PayloadTokensSaved + metrics.TokenSavings.SchemaTokensSaved
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, metrics)

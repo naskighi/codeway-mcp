@@ -79,6 +79,7 @@ func Open(logDir string) (*Store, error) {
 		result TEXT,
 		duration_ms INTEGER,
 		client_id TEXT,
+		parent_id TEXT,
 		details TEXT,
 		request_payload TEXT,
 		response_payload TEXT
@@ -92,6 +93,8 @@ func Open(logDir string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("create logs schema: %w", err)
 	}
+	_, _ = db.Exec("ALTER TABLE logs ADD COLUMN parent_id TEXT")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_logs_parent_id ON logs(parent_id)")
 
 	st := &Store{
 		db:      db,
@@ -121,8 +124,8 @@ func (s *Store) writerLoop() {
 			return
 		}
 		stmt, err := tx.Prepare(`
-			INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, details, request_payload, response_payload)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+			INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, parent_id, details, request_payload, response_payload)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		if err != nil {
 			_ = tx.Rollback()
 			batch = batch[:0]
@@ -133,7 +136,7 @@ func (s *Store) writerLoop() {
 				entry.ID, entry.Timestamp, entry.Type,
 				nullStr(entry.Profile), nullStr(entry.Server), nullStr(entry.Instance),
 				nullStr(entry.Tool), nullStr(entry.Event), nullStr(entry.Result),
-				nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.Details),
+				nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.ParentID), nullStr(entry.Details),
 				nullStr(entry.RequestPayload), nullStr(entry.ResponsePayload),
 			)
 		}
@@ -217,12 +220,12 @@ func (s *Store) Record(entry domain.LogEntry) {
 	default:
 		// Queue full under extreme burst: fallback to direct insert
 		_, _ = s.db.Exec(`
-			INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, details, request_payload, response_payload)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			INSERT INTO logs (id, timestamp, type, profile, server, instance, tool, event, result, duration_ms, client_id, parent_id, details, request_payload, response_payload)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			entry.ID, entry.Timestamp, entry.Type,
 			nullStr(entry.Profile), nullStr(entry.Server), nullStr(entry.Instance),
 			nullStr(entry.Tool), nullStr(entry.Event), nullStr(entry.Result),
-			nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.Details),
+			nullInt64(entry.DurationMs), nullStr(entry.ClientID), nullStr(entry.ParentID), nullStr(entry.Details),
 			nullStr(entry.RequestPayload), nullStr(entry.ResponsePayload),
 		)
 	}
@@ -281,7 +284,7 @@ func (s *Store) Query(f QueryFilters) ([]domain.LogEntry, error) {
 	query := fmt.Sprintf(`
 		SELECT id, timestamp, type, COALESCE(profile,''), COALESCE(server,''), COALESCE(instance,''),
 		       COALESCE(tool,''), COALESCE(event,''), COALESCE(result,''), COALESCE(duration_ms,0),
-		       COALESCE(client_id,''), COALESCE(details,''), COALESCE(request_payload,''), COALESCE(response_payload,'')
+		       COALESCE(client_id,''), COALESCE(parent_id,''), COALESCE(details,''), COALESCE(request_payload,''), COALESCE(response_payload,'')
 		FROM logs %s ORDER BY timestamp DESC LIMIT ? OFFSET ?`, where)
 	args = append(args, limit, offset)
 
@@ -297,7 +300,7 @@ func (s *Store) Query(f QueryFilters) ([]domain.LogEntry, error) {
 		if err := rows.Scan(
 			&e.ID, &e.Timestamp, &e.Type, &e.Profile, &e.Server, &e.Instance,
 			&e.Tool, &e.Event, &e.Result, &e.DurationMs,
-			&e.ClientID, &e.Details, &e.RequestPayload, &e.ResponsePayload,
+			&e.ClientID, &e.ParentID, &e.Details, &e.RequestPayload, &e.ResponsePayload,
 		); err != nil {
 			return nil, err
 		}
@@ -312,13 +315,13 @@ func (s *Store) GetByID(id string) (*domain.LogEntry, error) {
 	row := s.db.QueryRow(`
 		SELECT id, timestamp, type, COALESCE(profile,''), COALESCE(server,''), COALESCE(instance,''),
 		       COALESCE(tool,''), COALESCE(event,''), COALESCE(result,''), COALESCE(duration_ms,0),
-		       COALESCE(client_id,''), COALESCE(details,''), COALESCE(request_payload,''), COALESCE(response_payload,'')
+		       COALESCE(client_id,''), COALESCE(parent_id,''), COALESCE(details,''), COALESCE(request_payload,''), COALESCE(response_payload,'')
 		FROM logs WHERE id = ?`, id)
 	var e domain.LogEntry
 	err := row.Scan(
 		&e.ID, &e.Timestamp, &e.Type, &e.Profile, &e.Server, &e.Instance,
 		&e.Tool, &e.Event, &e.Result, &e.DurationMs,
-		&e.ClientID, &e.Details, &e.RequestPayload, &e.ResponsePayload,
+		&e.ClientID, &e.ParentID, &e.Details, &e.RequestPayload, &e.ResponsePayload,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil

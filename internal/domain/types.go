@@ -60,7 +60,8 @@ type OAuthConfig struct {
 type InstanceConfig struct {
 	Name           string            `json:"name"`
 	Description    string            `json:"description,omitempty"`
-	Args              []string          `json:"args,omitempty"`
+	Cwd            string            `json:"cwd,omitempty"`
+	Args           []string          `json:"args,omitempty"`
 	Env               map[string]string `json:"env,omitempty"`
 	PublicEnv         []string          `json:"publicEnv,omitempty"`
 	URL               string            `json:"url,omitempty"`
@@ -80,7 +81,8 @@ type ServerConfig struct {
 	SourceURL      string            `json:"sourceUrl,omitempty"`
 	Type           TransportType     `json:"type,omitempty"`
 	Command        string            `json:"command,omitempty"`
-	Args              []string          `json:"args,omitempty"`
+	Cwd            string            `json:"cwd,omitempty"`
+	Args           []string          `json:"args,omitempty"`
 	Env               map[string]string `json:"env,omitempty"`
 	PublicEnv         []string          `json:"publicEnv,omitempty"`
 	URL               string            `json:"url,omitempty"`
@@ -102,7 +104,8 @@ type EffectiveInstance struct {
 	SourceURL      string            `json:"sourceUrl,omitempty"`
 	Transport      TransportType     `json:"transport"`
 	Command        string            `json:"command,omitempty"`
-	Args              []string          `json:"args,omitempty"`
+	Cwd            string            `json:"cwd,omitempty"`
+	Args           []string          `json:"args,omitempty"`
 	Env               map[string]string `json:"env,omitempty"`
 	PublicEnv         []string          `json:"publicEnv,omitempty"`
 	URL               string            `json:"url,omitempty"`
@@ -142,6 +145,7 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 			SourceURL:      s.SourceURL,
 			Transport:      transport,
 			Command:        s.Command,
+			Cwd:            s.Cwd,
 			Args:           append([]string(nil), s.Args...),
 			Env:            cloneMap(s.Env),
 			URL:            s.URL,
@@ -178,6 +182,10 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 		if inst.URL != "" {
 			url = inst.URL
 		}
+		cwd := s.Cwd
+		if inst.Cwd != "" {
+			cwd = inst.Cwd
+		}
 		desc := inst.Description
 		if desc == "" {
 			desc = s.Description
@@ -206,6 +214,7 @@ func (s ServerConfig) ResolveInstances(defaultIdleSec int) []EffectiveInstance {
 			SourceURL:      s.SourceURL,
 			Transport:      transport,
 			Command:        s.Command,
+			Cwd:            cwd,
 			Args:           args,
 			Env:            mergedEnv,
 			URL:            url,
@@ -487,6 +496,7 @@ type LogEntry struct {
 	Result          string `json:"result,omitempty"` // success | error
 	DurationMs      int64  `json:"durationMs,omitempty"`
 	ClientID        string `json:"clientId,omitempty"`
+	ParentID        string `json:"parentId,omitempty"`
 	Details         string `json:"details,omitempty"`
 	RequestPayload  string `json:"requestPayload,omitempty"`
 	ResponsePayload string `json:"responsePayload,omitempty"`

@@ -54,8 +54,10 @@ export const ServersView: React.FC<ServersViewProps> = ({
   const [filterText, setFilterText] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'error' | 'disabled'>('all');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [activeTab, setActiveTab] = useState<'config' | 'ts' | 'caps' | 'profiles' | 'json'>('config');
+  const [activeTab, setActiveTab] = useState<'config' | 'ts' | 'caps' | 'console' | 'profiles' | 'json'>('config');
   const [capSubTab, setCapSubTab] = useState<'tools' | 'resources' | 'prompts'>('tools');
+  const [stderrLines, setStderrLines] = useState<string[]>([]);
+  const [loadingStderr, setLoadingStderr] = useState(false);
 
   const [catalogData, setCatalogData] = useState<CatalogResponse | null>(null);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
@@ -64,6 +66,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
 
   // Base server editable state
   const [baseCmd, setBaseCmd] = useState('');
+  const [baseCwd, setBaseCwd] = useState('');
   const [baseArgs, setBaseArgs] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [baseDesc, setBaseDesc] = useState('');
@@ -72,6 +75,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
 
   // Instance editable state
   const [instDesc, setInstDesc] = useState('');
+  const [instCwd, setInstCwd] = useState('');
   const [instArgs, setInstArgs] = useState('');
   const [instUrl, setInstUrl] = useState('');
   const [instKV, setInstKV] = useState<KVRow[]>([]);
@@ -143,6 +147,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
     setRunningTool(null);
     setOpenSchemaTool(null);
     setBaseCmd(srv.command || '');
+    setBaseCwd(srv.cwd || '');
     setBaseArgs((srv.args || []).join(' '));
     setBaseUrl(srv.url || '');
     setBaseDesc(srv.description || '');
@@ -150,6 +155,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
     setBasePublicEnv(srv.publicEnv || []);
 
     setInstDesc(inst.description || '');
+    setInstCwd(inst.cwd || '');
     setInstArgs((inst.args || []).join(' '));
     setInstUrl(inst.url || '');
     setInstKV(mapToRows(transport === 'stdio' ? inst.env : inst.headers));
@@ -183,6 +189,32 @@ export const ServersView: React.FC<ServersViewProps> = ({
       cancelled = true;
     };
   }, [srv?.name, inst?.name, instStatus?.toolCount]);
+
+  // Poll live stderr console when Console tab is active
+  useEffect(() => {
+    if (!srv || !inst || activeTab !== 'console') return;
+    let cancelled = false;
+    const load = (showSpinner: boolean) => {
+      if (showSpinner) setLoadingStderr(true);
+      api
+        .getInstanceLogs(srv.name, inst.name)
+        .then((res) => {
+          if (!cancelled) setStderrLines(res.lines || []);
+        })
+        .catch(() => {
+          if (!cancelled) setStderrLines([]);
+        })
+        .finally(() => {
+          if (!cancelled && showSpinner) setLoadingStderr(false);
+        });
+    };
+    load(true);
+    const id = setInterval(() => load(false), 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [srv?.name, inst?.name, activeTab]);
 
   if (!srv || !inst) {
     return (
@@ -270,6 +302,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
       ...clean,
       description: baseDesc.trim() || undefined,
       command: transport === 'stdio' ? baseCmd.trim() : undefined,
+      cwd: transport === 'stdio' ? (baseCwd.trim() || undefined) : undefined,
       args: transport === 'stdio' && argsArr.length > 0 ? argsArr : undefined,
       url: transport !== 'stdio' ? baseUrl.trim() : undefined,
       env: transport === 'stdio' ? rowsToMap(baseKV) : clean.env,
@@ -285,6 +318,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
     await api.updateInstance(srv.name, inst.name, {
       ...inst,
       description: instDesc.trim() || undefined,
+      cwd: transport === 'stdio' ? (instCwd.trim() || undefined) : undefined,
       args: transport === 'stdio' && argsArr.length > 0 ? argsArr : undefined,
       url: transport !== 'stdio' ? instUrl.trim() || undefined : undefined,
       env: transport === 'stdio' ? rowsToMap(instKV) : inst.env,
@@ -672,6 +706,15 @@ export const ServersView: React.FC<ServersViewProps> = ({
             >
               Capacidades ({tools.length})
             </button>
+            {transport === 'stdio' && (
+              <button
+                type="button"
+                className={`tab-btn ${activeTab === 'console' ? 'active' : ''}`}
+                onClick={() => setActiveTab('console')}
+              >
+                Console (stderr)
+              </button>
+            )}
             <button
               type="button"
               className={`tab-btn ${activeTab === 'profiles' ? 'active' : ''}`}
@@ -705,20 +748,28 @@ export const ServersView: React.FC<ServersViewProps> = ({
                   Servidor Base ({isNamedMulti ? 'Herdado pelas Instâncias' : 'Instância Padrão'})
                 </div>
                 {transport === 'stdio' ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: '140px minmax(0, 1fr)', gap: '8px' }}>
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: '140px minmax(0, 1fr)', gap: '8px' }}>
+                      <input
+                        className="input-field mono"
+                        placeholder="Comando"
+                        value={baseCmd}
+                        onChange={(e) => setBaseCmd(e.target.value)}
+                      />
+                      <input
+                        className="input-field mono"
+                        placeholder="Argumentos"
+                        value={baseArgs}
+                        onChange={(e) => setBaseArgs(e.target.value)}
+                      />
+                    </div>
                     <input
                       className="input-field mono"
-                      placeholder="Comando"
-                      value={baseCmd}
-                      onChange={(e) => setBaseCmd(e.target.value)}
+                      placeholder="Diretório de trabalho (cwd, opcional)"
+                      value={baseCwd}
+                      onChange={(e) => setBaseCwd(e.target.value)}
                     />
-                    <input
-                      className="input-field mono"
-                      placeholder="Argumentos"
-                      value={baseArgs}
-                      onChange={(e) => setBaseArgs(e.target.value)}
-                    />
-                  </div>
+                  </>
                 ) : (
                   <input
                     className="input-field mono"
@@ -768,12 +819,20 @@ export const ServersView: React.FC<ServersViewProps> = ({
                     onChange={(e) => setInstDesc(e.target.value)}
                   />
                   {transport === 'stdio' ? (
-                    <input
-                      className="input-field mono"
-                      placeholder="Argumentos extras desta instância (opcional)"
-                      value={instArgs}
-                      onChange={(e) => setInstArgs(e.target.value)}
-                    />
+                    <>
+                      <input
+                        className="input-field mono"
+                        placeholder="Argumentos extras desta instância (opcional)"
+                        value={instArgs}
+                        onChange={(e) => setInstArgs(e.target.value)}
+                      />
+                      <input
+                        className="input-field mono"
+                        placeholder="Override de cwd desta instância (opcional)"
+                        value={instCwd}
+                        onChange={(e) => setInstCwd(e.target.value)}
+                      />
+                    </>
                   ) : (
                     <input
                       className="input-field mono"
@@ -957,6 +1016,44 @@ export const ServersView: React.FC<ServersViewProps> = ({
                     </div>
                   )}
                 </>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3.5: LIVE STDERR CONSOLE */}
+          {activeTab === 'console' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  Saída <code className="mono">stderr</code> em tempo real (últimas 200 linhas, atualização automática)
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(stderrLines.join('\n'));
+                    onToast('Console stderr copiado!');
+                  }}
+                  disabled={stderrLines.length === 0}
+                >
+                  Copiar Logs
+                </button>
+              </div>
+              {loadingStderr && stderrLines.length === 0 ? (
+                <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', fontSize: '12.5px' }}>
+                  Carregando logs...
+                </div>
+              ) : stderrLines.length === 0 ? (
+                <div style={{ padding: '18px', borderRadius: '12px', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', fontSize: '12.5px' }}>
+                  Nenhuma saída em <code className="mono">stderr</code> registrada para esta instância ainda.
+                </div>
+              ) : (
+                <CodeBlock
+                  language="cli"
+                  maxHeight="420px"
+                  code={stderrLines.join('\n')}
+                  onCopy={() => onToast('Console stderr copiado!')}
+                />
               )}
             </div>
           )}

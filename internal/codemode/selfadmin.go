@@ -31,7 +31,7 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 
 	admin := []domain.ToolInfo{
 		{Name: "install_server", Description: "Install/register a new MCP server", InputSchema: objSchema(map[string]any{
-			"name": strProp("Unique server slug"), "command": strProp("Command for stdio"), "args": arrProp("Arguments"), "publicEnv": arrProp("Env keys that should remain visible (unmasked)"), "url": strProp("URL for http/sse"), "type": strProp("stdio|sse|streamable-http"), "description": strProp("Description"), "lifecycle": strProp("lazy|always-on"), "startupTimeoutSec": numProp("Optional handshake/startup timeout in seconds"),
+			"name": strProp("Unique server slug"), "command": strProp("Command for stdio"), "cwd": strProp("Working directory for stdio"), "args": arrProp("Arguments"), "publicEnv": arrProp("Env keys that should remain visible (unmasked)"), "url": strProp("URL for http/sse"), "type": strProp("stdio|sse|streamable-http"), "description": strProp("Description"), "lifecycle": strProp("lazy|always-on"), "startupTimeoutSec": numProp("Optional handshake/startup timeout in seconds"),
 		}, []string{"name"})},
 		{Name: "update_server", Description: "Update an existing MCP server without removing its instances or profile permissions (partial update; env/headers merge by default)", InputSchema: objSchema(map[string]any{
 			"name":              strProp("Existing server slug"),
@@ -39,6 +39,7 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 			"sourceUrl":         strProp("Source repository or homepage URL"),
 			"type":              strProp("Transport type (stdio|sse|streamable-http)"),
 			"command":           strProp("Command for stdio"),
+			"cwd":               strProp("Working directory for stdio"),
 			"args":              arrProp("Command arguments"),
 			"env":               objProp("Environment variables to set or update (merges with existing; set a key to null to remove it, or pass replaceEnv: true to replace all)"),
 			"replaceEnv":        boolProp("If true, replace env entirely instead of merging with existing keys"),
@@ -58,8 +59,9 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 		{Name: "add_instance", Description: "Add a named configuration instance to an existing server", InputSchema: objSchema(map[string]any{
 			"server":         strProp("Server name"),
 			"instance":       strProp("New instance slug"),
-			"description":    strProp("Instance context description"),
-			"args":           arrProp("Optional command arguments override"),
+			"description":       strProp("Instance context description"),
+			"cwd":               strProp("Optional working directory override for stdio"),
+			"args":              arrProp("Optional command arguments override"),
 			"env":               objProp("Optional environment variables map"),
 			"publicEnv":         arrProp("Optional env keys that should remain visible (unmasked)"),
 			"url":            strProp("Optional URL override for http/sse"),
@@ -73,6 +75,7 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 			"server":         strProp("Server name"),
 			"instance":       strProp("Existing instance slug"),
 			"description":    strProp("Instance context description"),
+			"cwd":            strProp("Working directory override for stdio"),
 			"args":           arrProp("Command arguments override"),
 			"env":               objProp("Environment variables to set or update (merges with existing; set a key to null to remove it, or pass replaceEnv: true to replace all)"),
 			"replaceEnv":     boolProp("If true, replace env entirely instead of merging with existing keys"),
@@ -523,6 +526,9 @@ func applyServerFields(srv *domain.ServerConfig, args map[string]any) {
 	if cmd, ok := args["command"].(string); ok {
 		srv.Command = cmd
 	}
+	if cwd, ok := args["cwd"].(string); ok {
+		srv.Cwd = cwd
+	}
 	if u, ok := args["url"].(string); ok {
 		srv.URL = u
 	}
@@ -551,6 +557,9 @@ func applyServerFields(srv *domain.ServerConfig, args map[string]any) {
 func applyInstanceFields(inst *domain.InstanceConfig, args map[string]any, replaceAll bool) {
 	if d, ok := args["description"].(string); ok {
 		inst.Description = d
+	}
+	if cwd, ok := args["cwd"].(string); ok {
+		inst.Cwd = cwd
 	}
 	if u, ok := args["url"].(string); ok {
 		inst.URL = u

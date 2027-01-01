@@ -87,7 +87,8 @@ func RegisterDynamicClient(ctx context.Context, registrationEndpoint, redirectUR
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	client := netguard.NewSafeExternalClient(10*time.Second, netguard.Options{AllowLoopback: testing.Testing()})
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -330,7 +331,8 @@ func exchangeToken(ctx context.Context, tokenEndpoint string, form url.Values) (
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	resp, err := (&http.Client{Timeout: 12 * time.Second}).Do(req)
+	client := netguard.NewSafeExternalClient(12*time.Second, netguard.Options{AllowLoopback: testing.Testing()})
+	resp, err := client.Do(req)
 	if err != nil {
 		return tokenResponse{}, err
 	}

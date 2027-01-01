@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+	"github.com/google/uuid"
 	"github.com/naskighi/codeway-mcp/internal/config"
 	"github.com/naskighi/codeway-mcp/internal/domain"
 	"github.com/naskighi/codeway-mcp/internal/logstore"
@@ -79,6 +80,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	}
 
 	startTime := time.Now()
+	execID := uuid.NewString()
 	execCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 
@@ -285,6 +287,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 						Tool:            toolName,
 						Result:          resStatus,
 						DurationMs:      time.Since(tStart).Milliseconds(),
+						ParentID:        execID,
 						RequestPayload:  string(reqJSON),
 						ResponsePayload: firstNonEmpty(errStr, string(respJSON)),
 					})
@@ -327,6 +330,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 						Tool:            toolName,
 						Result:          resStatus,
 						DurationMs:      time.Since(tStart).Milliseconds(),
+						ParentID:        execID,
 						RequestPayload:  string(reqJSON),
 						ResponsePayload: firstNonEmpty(errStr, string(respJSON)),
 					})
@@ -541,7 +545,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 	// Run the compiled script
 	val, err := vm.RunProgram(prog)
 	if err != nil {
-		sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+		sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
 		return buildPartialResult(err), fmt.Errorf("execution error: %w", err)
 	}
 
@@ -551,7 +555,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 			select {
 			case <-execCtx.Done():
 				err := fmt.Errorf("execution timeout exceeded (%dms)", timeoutMs)
-				sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+				sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
 				return buildPartialResult(err), err
 			case fn := <-tasks:
 				fn()
@@ -560,12 +564,12 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		if fatalVMErr != nil {
 			cancel()
 			err := fmt.Errorf("execution error: %w", fatalVMErr)
-			sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
+			sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, err)
 			return buildPartialResult(err), err
 		}
 		if p.State() == goja.PromiseStateRejected {
 			rejErr := fmt.Errorf("%s", formatJSError(p.Result()))
-			sb.recordCodeExec(profile.Name, req.Code, int(callCount.Load()), startTime, nil, rejErr)
+			sb.recordCodeExec(execID, profile.Name, req.Code, int(callCount.Load()), startTime, nil, rejErr)
 			return buildPartialResult(rejErr), rejErr
 		}
 		val = p.Result()
@@ -592,7 +596,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 		Duration:  time.Since(startTime).Milliseconds(),
 		Truncated: truncated,
 	}
-	sb.recordCodeExec(profile.Name, req.Code, res.Calls, startTime, res, nil)
+	sb.recordCodeExec(execID, profile.Name, req.Code, res.Calls, startTime, res, nil)
 	return res, nil
 }
 
@@ -603,7 +607,7 @@ func (sb *Sandbox) effectiveLimits(profile domain.Profile) domain.SandboxLimits 
 	return sb.store.GetSettings().Sandbox
 }
 
-func (sb *Sandbox) recordCodeExec(profileName, code string, calls int, start time.Time, res *ExecResult, err error) {
+func (sb *Sandbox) recordCodeExec(execID, profileName, code string, calls int, start time.Time, res *ExecResult, err error) {
 	if sb.logs == nil {
 		return
 	}
@@ -617,6 +621,7 @@ func (sb *Sandbox) recordCodeExec(profileName, code string, calls int, start tim
 		respPayload = string(b)
 	}
 	sb.logs.Record(logstore.LogEntry{
+		ID:              execID,
 		Type:            "code_exec",
 		Profile:         profileName,
 		Tool:            "execute",

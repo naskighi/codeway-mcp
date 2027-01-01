@@ -100,13 +100,21 @@ echo ""
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BINARY_PATH=""
 
+ARCH="$(uname -m)"
+case "$ARCH" in
+    x86_64|amd64) ARCH_SUFFIX="amd64" ;;
+    aarch64|arm64) ARCH_SUFFIX="arm64" ;;
+    *) ARCH_SUFFIX="$ARCH" ;;
+esac
+BIN_ASSET="codeway-mcp-linux-${ARCH_SUFFIX}"
+
 # Check common locations
 for path in \
-    "$SCRIPT_DIR/../bin/codeway-mcp-linux-amd64" \
-    "$SCRIPT_DIR/codeway-mcp-linux-amd64" \
-    "$SCRIPT_DIR/../codeway-mcp-linux-amd64" \
-    "./codeway-mcp-linux-amd64" \
-    "./bin/codeway-mcp-linux-amd64"
+    "$SCRIPT_DIR/../bin/$BIN_ASSET" \
+    "$SCRIPT_DIR/$BIN_ASSET" \
+    "$SCRIPT_DIR/../$BIN_ASSET" \
+    "./$BIN_ASSET" \
+    "./bin/$BIN_ASSET"
 do
     if [ -f "$path" ]; then
         BINARY_PATH="$(realpath "$path")"
@@ -115,7 +123,7 @@ do
 done
 
 if [ -z "$BINARY_PATH" ]; then
-    echo -e "${RED}Error: Could not find codeway-mcp-linux-amd64 binary${NC}"
+    echo -e "${RED}Error: Could not find $BIN_ASSET binary${NC}"
     echo "Please run this script from the repository root or installer directory"
     exit 1
 fi

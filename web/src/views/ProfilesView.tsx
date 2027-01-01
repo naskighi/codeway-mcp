@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Plus, X } from 'lucide-react';
-import type { Profile, SelfManagementLevel, ServerConfig, SessionInfo } from '../types';
+import React, { useEffect, useState } from 'react';
+import { Check, Plug, Plus, X } from 'lucide-react';
+import type { ClientTarget, Profile, SelfManagementLevel, ServerConfig, SessionInfo } from '../types';
 import { api } from '../api';
 import { CodeBlock } from '../components/CodeHighlight';
 import { useI18n } from '../i18n';
@@ -57,8 +57,48 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [revealedToken, setRevealedToken] = useState<{ profile: string; token: string } | null>(null);
+  const [clients, setClients] = useState<ClientTarget[]>([]);
+  const [connectingId, setConnectingId] = useState<string | null>(null);
 
   const p = profiles.find((x) => x.name === selectedProfile) || profiles[0];
+
+  useEffect(() => {
+    if (!p?.name) {
+      setClients([]);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getProfileClients(p.name)
+      .then((res) => {
+        if (!cancelled) setClients(res || []);
+      })
+      .catch(() => {
+        if (!cancelled) setClients([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [p?.name]);
+
+  const handleConnectClient = async (c: ClientTarget) => {
+    if (!p) return;
+    setConnectingId(c.id);
+    try {
+      const res = await api.connectProfileClient(p.name, c.id, c.defaultMode);
+      const updated = await api.getProfileClients(p.name);
+      setClients(updated || []);
+      onToast(
+        res.backupPath
+          ? `${c.name} conectado! Backup salvo em ${res.backupPath}`
+          : `${c.name} conectado em ${res.configPath}`,
+      );
+    } catch (err: any) {
+      onToast(`Erro ao conectar ${c.name}: ${err?.message}`);
+    } finally {
+      setConnectingId(null);
+    }
+  };
 
   const handleCreateProfile = async () => {
     if (!newName.trim()) return;
@@ -383,6 +423,61 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 code={snippetText}
                 onCopy={() => onToast(t('prof.snippet_copied'))}
               />
+
+              {clients.length > 0 && (
+                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
+                    <Plug size={14} style={{ color: 'var(--accent)' }} />
+                    <strong style={{ fontSize: '13px' }}>Conectar em 1 Clique</strong>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                      (cria backup <code className="mono">.bak</code> automático antes de alterar)
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
+                    {clients.map((c) => (
+                      <div
+                        key={c.id}
+                        style={{
+                          padding: '9px 11px',
+                          borderRadius: '10px',
+                          background: 'var(--bg-subtle)',
+                          border: `1px solid ${c.connected ? 'var(--accent)' : 'var(--border)'}`,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                        }}
+                        title={c.configPath}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span>{c.name}</span>
+                            {c.connected ? (
+                              <span className="badge badge-green" style={{ fontSize: '10px' }}>Conectado</span>
+                            ) : c.detected ? (
+                              <span className="badge badge-blue" style={{ fontSize: '10px' }}>Detectado</span>
+                            ) : (
+                              <span className="badge badge-gray" style={{ fontSize: '10px' }}>Não encontrado</span>
+                            )}
+                          </div>
+                          <div className="mono" style={{ fontSize: '10.5px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {c.defaultMode.toUpperCase()}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${c.connected ? '' : 'btn-primary'}`}
+                          disabled={connectingId === c.id}
+                          onClick={() => handleConnectClient(c)}
+                        >
+                          {c.connected ? <Check size={12} /> : <Plug size={12} />}
+                          <span>{connectingId === c.id ? '...' : c.connected ? 'Atualizar' : 'Conectar'}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Governance codeway_mcp */}

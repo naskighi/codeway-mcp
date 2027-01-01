@@ -141,6 +141,10 @@ export const api = {
     request<CatalogResponse>(
       `/api/servers/${encodeURIComponent(server)}/catalog?instance=${encodeURIComponent(instance)}${refresh ? '&refresh=1' : ''}`,
     ),
+  getInstanceLogs: (server: string, instance = 'default') =>
+    request<{ lines: string[] }>(
+      `/api/servers/${encodeURIComponent(server)}/logs?instance=${encodeURIComponent(instance)}`,
+    ),
   runTool: (server: string, tool: string, instance: string, args: Record<string, unknown>) =>
     request<ToolRunResponse>(
       `/api/servers/${encodeURIComponent(server)}/tools/${encodeURIComponent(tool)}/run?instance=${encodeURIComponent(instance)}`,
@@ -163,6 +167,16 @@ export const api = {
     }),
   revokeProfileToken: (name: string) =>
     request<void>(`/api/profiles/${encodeURIComponent(name)}/token`, { method: 'DELETE' }),
+  getProfileClients: (name: string) =>
+    request<import('./types').ClientTarget[]>(`/api/profiles/${encodeURIComponent(name)}/clients`),
+  connectProfileClient: (name: string, clientId: string, mode?: 'http' | 'stdio') =>
+    request<{ ok: boolean; clientId: string; mode: string; configPath: string; backupPath?: string }>(
+      `/api/profiles/${encodeURIComponent(name)}/connect-client`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ clientId, mode }),
+      },
+    ),
 
   getConnections: () => request<SessionInfo[]>('/api/connections'),
 

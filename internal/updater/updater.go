@@ -315,6 +315,9 @@ func getAssetName() string {
 		}
 		return "codeway-mcp-windows-amd64.exe"
 	case "linux":
+		if runtime.GOARCH == "arm64" {
+			return "codeway-mcp-linux-arm64"
+		}
 		return "codeway-mcp-linux-amd64"
 	case "darwin":
 		if runtime.GOARCH == "arm64" {

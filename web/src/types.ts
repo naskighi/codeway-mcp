@@ -6,6 +6,7 @@ export type InstanceState = 'online' | 'hibernated' | 'starting' | 'stopping' | 
 export interface InstanceConfig {
   name: string;
   description?: string;
+  cwd?: string;
   args?: string[];
   env?: Record<string, string>;
   publicEnv?: string[];
@@ -36,6 +37,7 @@ export interface ServerConfig {
   sourceUrl?: string;
   type?: TransportType;
   command?: string;
+  cwd?: string;
   args?: string[];
   env?: Record<string, string>;
   publicEnv?: string[];
@@ -70,6 +72,16 @@ export interface Profile {
   sandboxLimits?: SandboxLimits;
   allowedProfiles?: string[];
   hasToken?: boolean;
+}
+
+export interface ClientTarget {
+  id: string;
+  name: string;
+  configPath: string;
+  rootKey: string;
+  defaultMode: 'http' | 'stdio';
+  detected: boolean;
+  connected: boolean;
 }
 
 export interface AIProviderConfig {
