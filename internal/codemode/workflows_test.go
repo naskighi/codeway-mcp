@@ -86,3 +86,51 @@ func TestWorkflows_ExecuteSearchIsolationAndMaxDepth(t *testing.T) {
 		t.Fatalf("expected WORKFLOW_MAX_DEPTH for recursive workflow, got: %v", err)
 	}
 }
+
+func TestWorkflows_AllowWorkflowWriteToggle(t *testing.T) {
+	store := config.NewStore(t.TempDir())
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	sup := supervisor.New(store, nil)
+	defer sup.Shutdown()
+
+	adminNoWF := domain.Profile{
+		Name:               "admin-no-wf",
+		SelfManagement:     domain.SelfMgmtAdmin,
+		AllowWorkflowWrite: false,
+	}
+	adminWithWF := domain.Profile{
+		Name:               "admin-with-wf",
+		SelfManagement:     domain.SelfMgmtAdmin,
+		AllowWorkflowWrite: true,
+	}
+
+	// Hidden in tool list when disabled, visible when enabled
+	srOff := SearchTools(store, sup, adminNoWF, "save_workflow", "codeway_mcp", 20)
+	if strings.Contains(srOff.Signatures, "save_workflow") {
+		t.Fatalf("expected save_workflow hidden when allowWorkflowWrite=false")
+	}
+	srOn := SearchTools(store, sup, adminWithWF, "save_workflow", "codeway_mcp", 20)
+	if !strings.Contains(srOn.Signatures, "save_workflow") {
+		t.Fatalf("expected save_workflow visible when allowWorkflowWrite=true")
+	}
+
+	// Blocked at execution time when disabled
+	if _, err := ExecuteSelfAdmin(context.Background(), store, sup, nil, adminNoWF, "save_workflow", map[string]any{
+		"name": "wf1",
+		"code": "return 1;",
+	}); err == nil || !strings.Contains(err.Error(), "ACCESS_DENIED") {
+		t.Fatalf("expected ACCESS_DENIED when allowWorkflowWrite=false, got: %v", err)
+	}
+
+	// Allowed when enabled
+	if _, err := ExecuteSelfAdmin(context.Background(), store, sup, nil, adminWithWF, "save_workflow", map[string]any{
+		"name": "wf1",
+		"code": "return 1;",
+	}); err != nil {
+		t.Fatalf("expected save_workflow to succeed when allowWorkflowWrite=true, got: %v", err)
+	}
+}

@@ -69,6 +69,7 @@ export interface Profile {
   description?: string;
   access: Record<string, ProfileServerAccess>;
   selfManagement?: SelfManagementLevel;
+  allowWorkflowWrite?: boolean;
   sandboxLimits?: SandboxLimits;
   allowedProfiles?: string[];
   hasToken?: boolean;

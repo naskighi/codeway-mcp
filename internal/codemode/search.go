@@ -150,7 +150,7 @@ func SearchToolsDetailed(
 	// 1. Virtual self-management server if enabled for this profile
 	if profile.SelfManagement == domain.SelfMgmtReadOnly || profile.SelfManagement == domain.SelfMgmtAdmin {
 		if serverFilter == "" || serverFilter == "codeway_mcp" || serverFilter == "codeway-mcp" {
-			selfTools := SelfAdminTools(profile.SelfManagement)
+			selfTools := SelfAdminToolsForProfile(profile)
 			selfInsts := []InstanceSummary{{Name: "default", State: domain.StateOnline}}
 			selfDesc := "Internal codeway-mcp administration (" + string(profile.SelfManagement) + ")"
 			if !serversOnly || serverMatchesTokens("codeway_mcp", selfDesc, selfInsts, tokens) {

@@ -13,7 +13,17 @@ import (
 )
 
 // SelfAdminTools returns the tool definitions exposed under codeway_mcp according to level.
+// Workflow write tools (save_workflow/delete_workflow) require SelfAdminToolsForProfile with AllowWorkflowWrite enabled.
 func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
+	return selfAdminTools(level, false)
+}
+
+// SelfAdminToolsForProfile returns the tool definitions exposed under codeway_mcp for a specific profile.
+func SelfAdminToolsForProfile(profile domain.Profile) []domain.ToolInfo {
+	return selfAdminTools(profile.SelfManagement, profile.AllowWorkflowWrite)
+}
+
+func selfAdminTools(level domain.SelfManagementLevel, allowWorkflowWrite bool) []domain.ToolInfo {
 	if level == "" || level == domain.SelfMgmtDisabled {
 		return nil
 	}
@@ -98,16 +108,21 @@ func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
 		{Name: "create_profile", Description: "Create a new access profile", InputSchema: objSchema(map[string]any{"name": strProp("Profile slug"), "description": strProp("Description"), "selfManagement": strProp("disabled|readonly|admin")}, []string{"name"})},
 		{Name: "update_profile", Description: "Update an existing profile", InputSchema: objSchema(map[string]any{"name": strProp("Profile name")}, []string{"name"})},
 		{Name: "delete_profile", Description: "Delete an access profile (cannot delete active session profile)", InputSchema: objSchema(map[string]any{"name": strProp("Profile name")}, []string{"name"})},
-		{Name: "save_workflow", Description: "Create or update a saved reusable Code Mode workflow (virtual tool under workflows.*)", InputSchema: objSchema(map[string]any{
-			"name":        strProp("Unique workflow slug"),
-			"description": strProp("What the workflow does"),
-			"code":        strProp("Async TypeScript/JavaScript body (receives global `args` object)"),
-			"inputSchema": objProp("Optional JSON Schema describing `args`"),
-			"profiles":    arrProp("Optional list of allowed profile names (empty = all profiles)"),
-			"tags":        arrProp("Optional search tags"),
-			"disabled":    boolProp("Disable or enable the workflow"),
-		}, []string{"name", "code"})},
-		{Name: "delete_workflow", Description: "Delete a saved workflow", InputSchema: objSchema(map[string]any{"name": strProp("Workflow slug")}, []string{"name"})},
+	}
+
+	if allowWorkflowWrite {
+		admin = append(admin,
+			domain.ToolInfo{Name: "save_workflow", Description: "Create or update a saved reusable Code Mode workflow (virtual tool under workflows.*)", InputSchema: objSchema(map[string]any{
+				"name":        strProp("Unique workflow slug"),
+				"description": strProp("What the workflow does"),
+				"code":        strProp("Async TypeScript/JavaScript body (receives global `args` object)"),
+				"inputSchema": objProp("Optional JSON Schema describing `args`"),
+				"profiles":    arrProp("Optional list of allowed profile names (empty = all profiles)"),
+				"tags":        arrProp("Optional search tags"),
+				"disabled":    boolProp("Disable or enable the workflow"),
+			}, []string{"name", "code"})},
+			domain.ToolInfo{Name: "delete_workflow", Description: "Delete a saved workflow", InputSchema: objSchema(map[string]any{"name": strProp("Workflow slug")}, []string{"name"})},
+		)
 	}
 
 	return append(readOnly, admin...)
@@ -130,6 +145,9 @@ func ExecuteSelfAdmin(
 	isWrite := !isReadOnlyTool(toolName)
 	if isWrite && callerProfile.SelfManagement != domain.SelfMgmtAdmin {
 		return nil, fmt.Errorf("ACCESS_DENIED: tool %q requires admin selfManagement level", toolName)
+	}
+	if (toolName == "save_workflow" || toolName == "delete_workflow") && !callerProfile.AllowWorkflowWrite {
+		return nil, fmt.Errorf("ACCESS_DENIED: workflow creation/modification by LLM is disabled for profile %q (enable allowWorkflowWrite in profile settings)", callerProfile.Name)
 	}
 
 	switch toolName {

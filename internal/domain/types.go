@@ -239,9 +239,10 @@ type ProfileServerAccess struct {
 type Profile struct {
 	Name            string                         `json:"name"`
 	Description     string                         `json:"description,omitempty"`
-	Access          map[string]ProfileServerAccess `json:"access"`
-	SelfManagement  SelfManagementLevel            `json:"selfManagement,omitempty"`
-	SandboxLimits   *SandboxLimits                 `json:"sandboxLimits,omitempty"`
+	Access             map[string]ProfileServerAccess `json:"access"`
+	SelfManagement     SelfManagementLevel            `json:"selfManagement,omitempty"`
+	AllowWorkflowWrite bool                           `json:"allowWorkflowWrite,omitempty"`
+	SandboxLimits      *SandboxLimits                 `json:"sandboxLimits,omitempty"`
 	AllowedProfiles []string                       `json:"allowedProfiles,omitempty"`
 	TokenHash       string                         `json:"tokenHash,omitempty"`
 	HasToken        bool                           `json:"hasToken,omitempty"`

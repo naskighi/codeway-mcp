@@ -515,18 +515,60 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 })}
               </div>
               {p.selfManagement === 'admin' && (
-                <div
-                  style={{
-                    marginTop: '10px',
-                    padding: '9px 12px',
-                    borderRadius: '9px',
-                    background: 'var(--amber-soft)',
-                    color: 'var(--amber)',
-                    fontSize: '12px',
-                  }}
-                >
-                  ⚠️ <strong>Trava de autoproteção ativa:</strong> o agente conectado neste perfil não pode apagar ou rebaixar o próprio perfil em uso.
-                </div>
+                <>
+                  <label
+                    style={{
+                      marginTop: '10px',
+                      padding: '10px 12px',
+                      borderRadius: '9px',
+                      background: 'var(--bg-subtle)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      cursor: 'pointer',
+                      fontSize: '12.5px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600 }}>Permitir que a LLM crie/edite/exclua Workflows</div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                        Habilita <code className="mono">codeway_mcp.save_workflow</code> e <code className="mono">delete_workflow</code> neste perfil.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.allowWorkflowWrite)}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        try {
+                          await api.updateProfile(p.name, { ...p, allowWorkflowWrite: checked });
+                          onToast(
+                            checked
+                              ? `Criação de workflows por LLM habilitada em "${p.name}"`
+                              : `Criação de workflows por LLM desabilitada em "${p.name}"`,
+                          );
+                          await onRefreshAll();
+                        } catch (err: any) {
+                          onToast(`Erro: ${err?.message}`);
+                        }
+                      }}
+                    />
+                  </label>
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      padding: '9px 12px',
+                      borderRadius: '9px',
+                      background: 'var(--amber-soft)',
+                      color: 'var(--amber)',
+                      fontSize: '12px',
+                    }}
+                  >
+                    ⚠️ <strong>Trava de autoproteção ativa:</strong> o agente conectado neste perfil não pode apagar ou rebaixar o próprio perfil em uso.
+                  </div>
+                </>
               )}
             </div>
 
