@@ -306,8 +306,15 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 	switch req.Method {
 	case "initialize":
 		instructions := "This MCP gateway operates exclusively in Code Mode. " +
-			"1) Call search_tools to discover available servers, instances, and compact TypeScript tool signatures. " +
-			"2) Call execute with a TypeScript/JavaScript script that orchestrates multiple tool calls, loops, filters, and transformations in a single inference."
+			"1) Call search_tools to discover available servers, instances, resources, prompts, workflows, and compact TypeScript signatures. " +
+			"2) Call execute with a TypeScript/JavaScript script that orchestrates multiple tool calls, loops, filters, and transformations in a single inference.\n\n" +
+			"Sandbox helpers: mcp.call(server, tool, args?, instance?), mcp.readResource(server, uri, instance?), mcp.getPrompt(server, name, args?, instance?), " +
+			"mcp.retry(fn, { attempts?, backoffMs? }), mcp.parallel(items, concurrency, fn), and sleep(ms). " +
+			"Per-server shortcuts: await <server>.<tool>(args), <server>.with(\"<instance>\").<tool>(args), <server>.$readResource(uri), and <server>.$getPrompt(name, args?).\n\n" +
+			"Reusable Workflows: Saved workflows (when present) appear in search_tools under the `workflows` namespace and are invoked via `await workflows.<name>(args)`."
+		if profile.SelfManagement == domain.SelfMgmtAdmin && profile.AllowWorkflowWrite {
+			instructions += " You are authorized to create, update, and delete reusable workflows via `codeway_mcp.save_workflow` and `codeway_mcp.delete_workflow` (workflow bodies receive input parameters in the global `args` object)."
+		}
 		if len(profile.AllowedProfiles) > 0 {
 			var lines []string
 			for _, pName := range s.delegableProfileEnum(profile) {
