@@ -197,6 +197,31 @@ export const api = {
       body: JSON.stringify({ profile, args }),
     }),
 
+  getSkills: () => request<import('./types').Skill[]>('/api/skills'),
+  saveSkill: (sk: import('./types').Skill) =>
+    request<import('./types').Skill>('/api/skills', {
+      method: 'POST',
+      body: JSON.stringify(sk),
+    }),
+  updateSkill: (name: string, sk: import('./types').Skill) =>
+    request<import('./types').Skill>(`/api/skills/${encodeURIComponent(name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(sk),
+    }),
+  deleteSkill: (name: string) =>
+    request<void>(`/api/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  restoreSkill: (name: string) =>
+    request<import('./types').Skill>(`/api/skills/${encodeURIComponent(name)}/restore`, {
+      method: 'POST',
+    }),
+  getSkillExportTargets: () =>
+    request<import('./types').SkillExportTarget[]>('/api/skills/export-targets'),
+  exportSkill: (name: string, targetId: string) =>
+    request<{ ok: boolean; targetId: string; destPath: string; backupPath?: string }>(
+      `/api/skills/${encodeURIComponent(name)}/export`,
+      { method: 'POST', body: JSON.stringify({ targetId }) },
+    ),
+
   getConnections: () => request<SessionInfo[]>('/api/connections'),
 
   searchTools: (profile: string, query: string, server = '', limit = 40) =>

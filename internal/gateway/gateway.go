@@ -315,6 +315,12 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 		if profile.SelfManagement == domain.SelfMgmtAdmin && profile.AllowWorkflowWrite {
 			instructions += " You are authorized to create, update, and delete reusable workflows via `codeway_mcp.save_workflow` and `codeway_mcp.delete_workflow` (workflow bodies receive input parameters in the global `args` object)."
 		}
+		if !s.store.GetSettings().SkillsDisabled && (profile.SelfManagement == domain.SelfMgmtReadOnly || profile.SelfManagement == domain.SelfMgmtAdmin) {
+			instructions += " Shared procedural Skills (SKILL.md) can be read via `codeway_mcp.list_skills` / `codeway_mcp.get_skill` or MCP resources `skill://<name>`."
+			if profile.SelfManagement == domain.SelfMgmtAdmin && profile.AllowSkillWrite {
+				instructions += " You may propose/update Skills via `codeway_mcp.save_skill` (saved as draft for human approval)."
+			}
+		}
 		if len(profile.AllowedProfiles) > 0 {
 			var lines []string
 			for _, pName := range s.delegableProfileEnum(profile) {
@@ -516,6 +522,23 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 		if err := json.Unmarshal(rawBytes, &params); err != nil || strings.TrimSpace(params.URI) == "" {
 			return nil, &mcpproto.RPCError{Code: -32602, Message: "Invalid resources/read params: uri required"}
 		}
+		if strings.HasPrefix(params.URI, "skill://") {
+			if s.store.GetSettings().SkillsDisabled {
+				return nil, &mcpproto.RPCError{Code: -32602, Message: "Skills feature is disabled globally"}
+			}
+			skillName := strings.TrimPrefix(params.URI, "skill://")
+			sk, ok := s.store.GetSkill(skillName)
+			if !ok || !sk.IsActive() || !sk.AllowsProfile(profile.Name) {
+				return nil, &mcpproto.RPCError{Code: -32602, Message: fmt.Sprintf("Skill %q not found or not authorized for profile %q", skillName, profile.Name)}
+			}
+			return map[string]any{
+				"contents": []map[string]any{{
+					"uri":      params.URI,
+					"mimeType": "text/markdown",
+					"text":     sk.Raw,
+				}},
+			}, nil
+		}
 		srv, inst, rawURI, ok := s.resolveAuthorizedResource(profile, params.URI)
 		if !ok {
 			return nil, &mcpproto.RPCError{Code: -32602, Message: fmt.Sprintf("Resource %q not found or not authorized for profile %q", params.URI, profile.Name)}
@@ -537,6 +560,26 @@ func (s *Server) dispatchRPC(ctx context.Context, profile domain.Profile, req mc
 		}
 		if err := json.Unmarshal(rawBytes, &params); err != nil || strings.TrimSpace(params.Name) == "" {
 			return nil, &mcpproto.RPCError{Code: -32602, Message: "Invalid prompts/get params: name required"}
+		}
+		if strings.HasPrefix(params.Name, "skill/") {
+			if s.store.GetSettings().SkillsDisabled {
+				return nil, &mcpproto.RPCError{Code: -32602, Message: "Skills feature is disabled globally"}
+			}
+			skillName := strings.TrimPrefix(params.Name, "skill/")
+			sk, ok := s.store.GetSkill(skillName)
+			if !ok || !sk.IsActive() || !sk.AllowsProfile(profile.Name) {
+				return nil, &mcpproto.RPCError{Code: -32602, Message: fmt.Sprintf("Skill prompt %q not found or not authorized for profile %q", skillName, profile.Name)}
+			}
+			return map[string]any{
+				"description": sk.Description,
+				"messages": []map[string]any{{
+					"role": "user",
+					"content": map[string]any{
+						"type": "text",
+						"text": sk.Content,
+					},
+				}},
+			}, nil
 		}
 		srv, inst, promptName, ok := s.resolveAuthorizedPrompt(profile, params.Name)
 		if !ok {
@@ -646,6 +689,20 @@ func (s *Server) listAuthorizedResources(profile domain.Profile) []domain.Resour
 	var out []domain.ResourceInfo
 	seen := make(map[string]bool)
 
+	if !s.store.GetSettings().SkillsDisabled {
+		for _, sk := range s.store.GetSkills() {
+			if !sk.IsActive() || !sk.AllowsProfile(profile.Name) {
+				continue
+			}
+			out = append(out, domain.ResourceInfo{
+				URI:         "skill://" + sk.Name,
+				Name:        "[skill] " + sk.Name,
+				Description: sk.Description,
+				MimeType:    "text/markdown",
+			})
+		}
+	}
+
 	for _, srv := range s.store.GetServers() {
 		if srv.Disabled {
 			continue
@@ -708,6 +765,18 @@ func (s *Server) listAuthorizedPrompts(profile domain.Profile) []domain.PromptIn
 	defaultIdle := s.store.GetSettings().DefaultIdleMinutes * 60
 	var out []domain.PromptInfo
 	seen := make(map[string]bool)
+
+	if !s.store.GetSettings().SkillsDisabled {
+		for _, sk := range s.store.GetSkills() {
+			if !sk.IsActive() || !sk.AllowsProfile(profile.Name) {
+				continue
+			}
+			out = append(out, domain.PromptInfo{
+				Name:        "skill/" + sk.Name,
+				Description: sk.Description,
+			})
+		}
+	}
 
 	for _, srv := range s.store.GetServers() {
 		if srv.Disabled {

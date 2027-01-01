@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  BookOpen,
   Compass,
   FileText,
   LayoutGrid,
@@ -27,14 +28,16 @@ import { LogsView } from './views/LogsView';
 import { SettingsView } from './views/SettingsView';
 import { MobileAccessView } from './views/MobileAccessView';
 import { ExploreView } from './views/ExploreView';
+import { SkillsView } from './views/SkillsView';
 
-type Route = 'dashboard' | 'servers' | 'explore' | 'profiles' | 'playground' | 'logs' | 'mobile' | 'settings';
+type Route = 'dashboard' | 'servers' | 'explore' | 'profiles' | 'playground' | 'skills' | 'logs' | 'mobile' | 'settings';
 
 const TITLE_KEYS: Record<Route, string> = {
   dashboard: 'title.dashboard',
   servers: 'title.servers',
   profiles: 'title.profiles',
   playground: 'title.playground',
+  skills: 'title.skills',
   logs: 'title.logs',
   mobile: 'title.mobile',
   settings: 'title.settings',
@@ -47,6 +50,7 @@ const NAV: Array<{ id: Route; key: string; icon: React.ReactNode }> = [
   { id: 'explore', key: 'nav.explore', icon: <Compass size={17} /> },
   { id: 'profiles', key: 'nav.profiles', icon: <Users size={17} /> },
   { id: 'playground', key: 'nav.playground', icon: <Terminal size={17} /> },
+  { id: 'skills', key: 'nav.skills', icon: <BookOpen size={17} /> },
   { id: 'logs', key: 'nav.logs', icon: <FileText size={17} /> },
   { id: 'mobile', key: 'nav.mobile', icon: <Smartphone size={17} /> },
 ];
@@ -310,7 +314,7 @@ export default function App() {
         </div>
 
         {!collapsed && <div className="nav-section-label">{t('nav.manage')}</div>}
-        {NAV.map((n) => (
+        {NAV.filter((n) => n.id !== 'skills' || !settings?.skillsDisabled).map((n) => (
           <button key={n.id} type="button" title={t(n.key)} className={`nav-btn ${route === n.id ? 'active' : ''}`} onClick={() => navigate(n.id)}>
             {n.icon}
             {!collapsed && <span>{t(n.key)}</span>}
@@ -416,6 +420,7 @@ export default function App() {
             <ProfilesView profiles={profiles} servers={servers} sessions={sessions} gatewayPort={systemStatus?.gatewayPort ?? settings?.gatewayPort ?? 3847} selectedProfile={selProfile} onSelectProfile={setSelProfile} onRefreshAll={refreshAll} onToast={toast} />
           )}
           {route === 'playground' && <PlaygroundView profiles={profiles} replay={playgroundReplay} onToast={toast} />}
+          {route === 'skills' && !settings?.skillsDisabled && <SkillsView profiles={profiles} onToast={toast} />}
           {route === 'logs' && (
             <LogsView
               logs={logs}

@@ -242,6 +242,7 @@ type Profile struct {
 	Access             map[string]ProfileServerAccess `json:"access"`
 	SelfManagement     SelfManagementLevel            `json:"selfManagement,omitempty"`
 	AllowWorkflowWrite bool                           `json:"allowWorkflowWrite,omitempty"`
+	AllowSkillWrite    bool                           `json:"allowSkillWrite,omitempty"`
 	SandboxLimits      *SandboxLimits                 `json:"sandboxLimits,omitempty"`
 	AllowedProfiles []string                       `json:"allowedProfiles,omitempty"`
 	TokenHash       string                         `json:"tokenHash,omitempty"`
@@ -386,6 +387,7 @@ type AppSettings struct {
 	// Registries are MCP Registry endpoints shown in the Explore screen. No omitempty: an empty
 	// list must stay empty (a missing key means "use the defaults").
 	Registries        []RegistryConfig `json:"registries"`
+	SkillsDisabled    bool             `json:"skillsDisabled,omitempty"`
 	AdminPasswordHash string           `json:"adminPasswordHash,omitempty"`
 }
 
@@ -553,6 +555,37 @@ func joinTags(tags []string) string {
 		out += ", " + t
 	}
 	return out
+}
+
+// Skill represents a reusable procedural playbook stored as data-dir/skills/<name>/SKILL.md.
+type Skill struct {
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	Content     string    `json:"content"`
+	Raw         string    `json:"raw,omitempty"`
+	Profiles    []string  `json:"profiles,omitempty"` // empty = shared across all profiles
+	Tags        []string  `json:"tags,omitempty"`
+	Status      string    `json:"status,omitempty"` // "active" (default) | "draft"
+	HasPrev     bool      `json:"hasPrev,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt,omitempty"`
+}
+
+// IsActive reports whether the skill is active (approved) and visible to non-admin consumers.
+func (s Skill) IsActive() bool {
+	return s.Status == "" || s.Status == "active"
+}
+
+// AllowsProfile reports whether s is accessible by profileName.
+func (s Skill) AllowsProfile(profileName string) bool {
+	if len(s.Profiles) == 0 {
+		return true
+	}
+	for _, p := range s.Profiles {
+		if p == profileName {
+			return true
+		}
+	}
+	return false
 }
 
 func cloneMap(m map[string]string) map[string]string {

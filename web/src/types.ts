@@ -70,6 +70,7 @@ export interface Profile {
   access: Record<string, ProfileServerAccess>;
   selfManagement?: SelfManagementLevel;
   allowWorkflowWrite?: boolean;
+  allowSkillWrite?: boolean;
   sandboxLimits?: SandboxLimits;
   allowedProfiles?: string[];
   hasToken?: boolean;
@@ -94,6 +95,25 @@ export interface Workflow {
   tags?: string[];
   disabled?: boolean;
   updatedAt?: string;
+}
+
+export interface Skill {
+  name: string;
+  description?: string;
+  content: string;
+  raw?: string;
+  profiles?: string[];
+  tags?: string[];
+  status?: 'active' | 'draft';
+  hasPrev?: boolean;
+  updatedAt?: string;
+}
+
+export interface SkillExportTarget {
+  id: string;
+  name: string;
+  baseDir: string;
+  detected: boolean;
 }
 
 export interface AIProviderConfig {
@@ -186,6 +206,7 @@ export interface AppSettings {
   ai: AIProviderConfig;
   secretProviders?: Record<string, SecretProviderConfig>;
   registries?: RegistryConfig[];
+  skillsDisabled?: boolean;
 }
 
 export interface ToolInfo {

@@ -361,6 +361,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
           {toggleRow(t('settings.autostart'), draft.autoStart, () => set('autoStart', !draft.autoStart))}
           {toggleRow(t('settings.minimize_tray'), draft.minimizeToTray, () => set('minimizeToTray', !draft.minimizeToTray))}
           {toggleRow(t('settings.auto_backoff'), draft.autoBackoff, () => set('autoBackoff', !draft.autoBackoff))}
+          {toggleRow('Habilitar Hub Central de Skills (SKILL.md)', !draft.skillsDisabled, () => set('skillsDisabled', !draft.skillsDisabled))}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? t('settings.saving') : t('settings.save')}</button>

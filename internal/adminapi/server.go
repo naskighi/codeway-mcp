@@ -138,6 +138,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/workflows", s.handleWorkflows)
 	mux.HandleFunc("/api/workflows/", s.handleWorkflowByName)
 
+	mux.HandleFunc("/api/skills", s.handleSkills)
+	mux.HandleFunc("/api/skills/", s.handleSkillByName)
+
 	mux.HandleFunc("/api/connections", s.handleConnections)
 	mux.HandleFunc("/api/codemode/search", s.handleCodeModeSearch)
 	mux.HandleFunc("/api/codemode/execute", s.handleCodeModeExecute)
@@ -1726,6 +1729,10 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 
 	info, err := updater.CheckForUpdate(r.Context())
 	if err != nil {
+		if strings.Contains(err.Error(), "rate limit") {
+			writeErr(w, http.StatusTooManyRequests, "RATE_LIMITED", err.Error())
+			return
+		}
 		writeErr(w, http.StatusBadGateway, "UPDATE_CHECK_ERROR", err.Error())
 		return
 	}
@@ -1748,6 +1755,10 @@ func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 
 	info, err := updater.CheckForUpdate(r.Context())
 	if err != nil {
+		if strings.Contains(err.Error(), "rate limit") {
+			writeErr(w, http.StatusTooManyRequests, "RATE_LIMITED", err.Error())
+			return
+		}
 		writeErr(w, http.StatusBadGateway, "UPDATE_CHECK_ERROR", err.Error())
 		return
 	}

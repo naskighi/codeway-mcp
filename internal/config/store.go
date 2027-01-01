@@ -21,6 +21,7 @@ type Store struct {
 	servers    []domain.ServerConfig
 	profiles   []domain.Profile
 	workflows  []domain.Workflow
+	skills     []domain.Skill
 	settings   domain.AppSettings
 	catalogs   map[string]domain.ServerCatalog // key: "server/instance"
 	watcher      *fsnotify.Watcher
@@ -62,6 +63,9 @@ func (s *Store) Load() error {
 		return err
 	}
 	if err := s.loadWorkflows(); err != nil {
+		return err
+	}
+	if err := s.loadSkills(); err != nil {
 		return err
 	}
 	if err := s.loadSettings(); err != nil {

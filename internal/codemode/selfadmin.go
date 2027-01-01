@@ -15,15 +15,24 @@ import (
 // SelfAdminTools returns the tool definitions exposed under codeway_mcp according to level.
 // Workflow write tools (save_workflow/delete_workflow) require SelfAdminToolsForProfile with AllowWorkflowWrite enabled.
 func SelfAdminTools(level domain.SelfManagementLevel) []domain.ToolInfo {
-	return selfAdminTools(level, false)
+	return selfAdminTools(level, false, false)
 }
 
 // SelfAdminToolsForProfile returns the tool definitions exposed under codeway_mcp for a specific profile.
 func SelfAdminToolsForProfile(profile domain.Profile) []domain.ToolInfo {
-	return selfAdminTools(profile.SelfManagement, profile.AllowWorkflowWrite)
+	return selfAdminTools(profile.SelfManagement, profile.AllowWorkflowWrite, profile.AllowSkillWrite)
 }
 
-func selfAdminTools(level domain.SelfManagementLevel, allowWorkflowWrite bool) []domain.ToolInfo {
+// SelfAdminToolsForContext returns the tool definitions exposed under codeway_mcp respecting global settings.
+func SelfAdminToolsForContext(profile domain.Profile, skillsEnabled bool) []domain.ToolInfo {
+	return selfAdminTools(profile.SelfManagement, profile.AllowWorkflowWrite, profile.AllowSkillWrite, skillsEnabled)
+}
+
+func selfAdminTools(level domain.SelfManagementLevel, allowWorkflowWrite, allowSkillWrite bool, skillsEnabledOpt ...bool) []domain.ToolInfo {
+	skillsEnabled := true
+	if len(skillsEnabledOpt) > 0 {
+		skillsEnabled = skillsEnabledOpt[0]
+	}
 	if level == "" || level == domain.SelfMgmtDisabled {
 		return nil
 	}
@@ -36,6 +45,12 @@ func selfAdminTools(level domain.SelfManagementLevel, allowWorkflowWrite bool) [
 		{Name: "get_workflow", Description: "Get a saved workflow definition and source code", InputSchema: objSchema(map[string]any{"name": strProp("Workflow slug")}, []string{"name"})},
 		{Name: "query_logs", Description: "Query recent audit logs", InputSchema: objSchema(map[string]any{"server": strProp("Server filter"), "profile": strProp("Profile filter"), "limit": numProp("Max entries")}, nil)},
 		{Name: "check_runtimes", Description: "Check availability of external runtimes (npx, uvx, python, etc.)", InputSchema: map[string]any{}},
+	}
+	if skillsEnabled {
+		readOnly = append(readOnly,
+			domain.ToolInfo{Name: "list_skills", Description: "List shared Skills (SKILL.md playbooks) available to this profile", InputSchema: map[string]any{}},
+			domain.ToolInfo{Name: "get_skill", Description: "Read a shared Skill's SKILL.md instructions", InputSchema: objSchema(map[string]any{"name": strProp("Skill slug")}, []string{"name"})},
+		)
 	}
 
 	if level == domain.SelfMgmtReadOnly {
@@ -124,6 +139,18 @@ func selfAdminTools(level domain.SelfManagementLevel, allowWorkflowWrite bool) [
 			domain.ToolInfo{Name: "delete_workflow", Description: "Delete a saved workflow", InputSchema: objSchema(map[string]any{"name": strProp("Workflow slug")}, []string{"name"})},
 		)
 	}
+	if skillsEnabled && allowSkillWrite {
+		admin = append(admin,
+			domain.ToolInfo{Name: "save_skill", Description: "Propose or update a shared Skill (SKILL.md). Always saved as draft for human review before activation.", InputSchema: objSchema(map[string]any{
+				"name":        strProp("Unique skill slug"),
+				"description": strProp("When and why to use this skill"),
+				"content":     strProp("Markdown body of SKILL.md (without YAML frontmatter)"),
+				"profiles":    arrProp("Optional list of allowed profile names (empty = all profiles)"),
+				"tags":        arrProp("Optional search tags"),
+			}, []string{"name", "content"})},
+			domain.ToolInfo{Name: "delete_skill", Description: "Delete a shared Skill", InputSchema: objSchema(map[string]any{"name": strProp("Skill slug")}, []string{"name"})},
+		)
+	}
 
 	return append(readOnly, admin...)
 }
@@ -148,6 +175,12 @@ func ExecuteSelfAdmin(
 	}
 	if (toolName == "save_workflow" || toolName == "delete_workflow") && !callerProfile.AllowWorkflowWrite {
 		return nil, fmt.Errorf("ACCESS_DENIED: workflow creation/modification by LLM is disabled for profile %q (enable allowWorkflowWrite in profile settings)", callerProfile.Name)
+	}
+	if (toolName == "list_skills" || toolName == "get_skill" || toolName == "save_skill" || toolName == "delete_skill") && store.GetSettings().SkillsDisabled {
+		return nil, fmt.Errorf("SKILLS_DISABLED: Skills feature is disabled globally in Settings")
+	}
+	if (toolName == "save_skill" || toolName == "delete_skill") && !callerProfile.AllowSkillWrite {
+		return nil, fmt.Errorf("ACCESS_DENIED: skill creation/modification by LLM is disabled for profile %q (enable allowSkillWrite in profile settings)", callerProfile.Name)
 	}
 
 	switch toolName {
@@ -261,6 +294,82 @@ func ExecuteSelfAdmin(
 			return next, nil
 		})
 		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"removed": name}, nil
+
+	case "list_skills":
+		all := store.GetSkills()
+		var out []domain.Skill
+		for _, sk := range all {
+			if !sk.AllowsProfile(callerProfile.Name) {
+				continue
+			}
+			if callerProfile.SelfManagement != domain.SelfMgmtAdmin && !sk.IsActive() {
+				continue
+			}
+			cp := sk
+			cp.Content = ""
+			cp.Raw = ""
+			out = append(out, cp)
+		}
+		return out, nil
+
+	case "get_skill":
+		name, _ := args["name"].(string)
+		sk, ok := store.GetSkill(name)
+		if !ok {
+			return nil, fmt.Errorf("skill %q not found", name)
+		}
+		if !sk.AllowsProfile(callerProfile.Name) {
+			return nil, fmt.Errorf("ACCESS_DENIED: skill %q is not allowed for profile %q", name, callerProfile.Name)
+		}
+		if callerProfile.SelfManagement != domain.SelfMgmtAdmin && !sk.IsActive() {
+			return nil, fmt.Errorf("SKILL_DRAFT: skill %q is awaiting human approval", name)
+		}
+		return sk, nil
+
+	case "save_skill":
+		name, _ := args["name"].(string)
+		if err := domain.ValidateSlug(name); err != nil {
+			return nil, err
+		}
+		content, _ := args["content"].(string)
+		if content == "" {
+			return nil, fmt.Errorf("skill content cannot be empty")
+		}
+		sk := domain.Skill{
+			Name:    name,
+			Content: content,
+			Status:  "draft", // Always save LLM-authored skills as draft to prevent silent prompt injection
+		}
+		if existing, ok := store.GetSkill(name); ok {
+			sk.Description = existing.Description
+			sk.Profiles = existing.Profiles
+			sk.Tags = existing.Tags
+		}
+		if d, ok := args["description"].(string); ok {
+			sk.Description = d
+		}
+		if profs, ok := extractStringSlice(args["profiles"]); ok {
+			sk.Profiles = profs
+		}
+		if tags, ok := extractStringSlice(args["tags"]); ok {
+			sk.Tags = tags
+		}
+		saved, err := store.SaveSkill(sk)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"name":    saved.Name,
+			"status":  saved.Status,
+			"message": "Skill saved as draft; awaiting human approval in CodewayMCP UI before becoming active.",
+		}, nil
+
+	case "delete_skill":
+		name, _ := args["name"].(string)
+		if err := store.DeleteSkill(name); err != nil {
 			return nil, err
 		}
 		return map[string]any{"removed": name}, nil
@@ -621,7 +730,7 @@ func ExecuteSelfAdmin(
 
 func isReadOnlyTool(name string) bool {
 	switch name {
-	case "list_servers", "get_server_status", "list_profiles", "list_workflows", "get_workflow", "query_logs", "check_runtimes":
+	case "list_servers", "get_server_status", "list_profiles", "list_workflows", "get_workflow", "list_skills", "get_skill", "query_logs", "check_runtimes":
 		return true
 	default:
 		return false

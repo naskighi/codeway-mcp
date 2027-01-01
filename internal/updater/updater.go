@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -275,6 +276,9 @@ func fetchLatestRelease(ctx context.Context) (*ReleaseInfo, error) {
 	}
 	req.Header.Set("User-Agent", "codeway-mcp/"+Version)
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
+	if tok := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
@@ -285,6 +289,17 @@ func fetchLatestRelease(ctx context.Context) (*ReleaseInfo, error) {
 
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, fmt.Errorf("no releases found")
+	}
+	if resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0") {
+		if resetStr := resp.Header.Get("X-RateLimit-Reset"); resetStr != "" {
+			if ts, parseErr := strconv.ParseInt(resetStr, 10, 64); parseErr == nil && ts > 0 {
+				return nil, fmt.Errorf("GitHub API rate limit exceeded (HTTP %d); resets at %s", resp.StatusCode, time.Unix(ts, 0).Local().Format("15:04:05"))
+			}
+		}
+		return nil, fmt.Errorf("GitHub API rate limit exceeded (HTTP %d); try again later or set GITHUB_TOKEN", resp.StatusCode)
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		return nil, fmt.Errorf("GitHub API access forbidden (HTTP 403); this is usually a temporary rate limit — try again later or set GITHUB_TOKEN")
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GitHub API error: HTTP %d", resp.StatusCode)

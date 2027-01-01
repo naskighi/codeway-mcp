@@ -556,6 +556,46 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                       }}
                     />
                   </label>
+                  <label
+                    style={{
+                      marginTop: '8px',
+                      padding: '10px 12px',
+                      borderRadius: '9px',
+                      background: 'var(--bg-subtle)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      cursor: 'pointer',
+                      fontSize: '12.5px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600 }}>Permitir que a LLM proponha/edite Skills</div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                        Habilita <code className="mono">codeway_mcp.save_skill</code> (salvas sempre como rascunho para sua aprovação).
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.allowSkillWrite)}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        try {
+                          await api.updateProfile(p.name, { ...p, allowSkillWrite: checked });
+                          onToast(
+                            checked
+                              ? `Proposta de skills por LLM habilitada em "${p.name}"`
+                              : `Proposta de skills por LLM desabilitada em "${p.name}"`,
+                          );
+                          await onRefreshAll();
+                        } catch (err: any) {
+                          onToast(`Erro: ${err?.message}`);
+                        }
+                      }}
+                    />
+                  </label>
                   <div
                     style={{
                       marginTop: '10px',

@@ -543,7 +543,7 @@ func (sb *Sandbox) Execute(ctx context.Context, profile domain.Profile, req Exec
 
 	// Inject codeway_mcp if enabled on profile
 	if profile.SelfManagement == domain.SelfMgmtReadOnly || profile.SelfManagement == domain.SelfMgmtAdmin {
-		selfTools := SelfAdminToolsForProfile(profile)
+		selfTools := SelfAdminToolsForContext(profile, !settings.SkillsDisabled)
 		_ = vm.Set("codeway_mcp", buildServerProxy("codeway_mcp", "default", selfTools))
 	}
 
