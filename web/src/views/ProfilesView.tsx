@@ -311,6 +311,95 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               </tr>
             </thead>
             <tbody>
+              {/* Highlighted Self-Management Governance section (codeway_mcp) */}
+              <tr style={{ background: 'var(--accent-soft)' }}>
+                <td colSpan={profiles.length + 1} style={{ padding: '7px 12px', fontSize: '11.5px', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  Governança de Auto-Gerenciamento (codeway_mcp)
+                </td>
+              </tr>
+              <tr style={{ background: 'var(--accent-soft)' }}>
+                <td style={{ paddingLeft: '16px', fontSize: '12.5px', fontWeight: 600 }}>
+                  Nível de acesso (<span className="mono">selfManagement</span>)
+                </td>
+                {profiles.map((pr) => (
+                  <td key={pr.name} style={{ textAlign: 'center' }}>
+                    <select
+                      className="input-field"
+                      style={{ height: '28px', fontSize: '12px', padding: '0 6px', width: '112px', margin: '0 auto' }}
+                      value={pr.selfManagement || 'disabled'}
+                      onChange={(e) => handleSetGovernance(pr, e.target.value as SelfManagementLevel)}
+                    >
+                      <option value="disabled">disabled</option>
+                      <option value="readonly">readonly</option>
+                      <option value="admin">admin</option>
+                    </select>
+                  </td>
+                ))}
+              </tr>
+              <tr style={{ background: 'var(--accent-soft)' }}>
+                <td style={{ paddingLeft: '16px', fontSize: '12.5px' }}>
+                  Criar/editar Workflows (<span className="mono">allowWorkflowWrite</span>)
+                </td>
+                {profiles.map((pr) => {
+                  const isAdmin = pr.selfManagement === 'admin';
+                  return (
+                    <td key={pr.name} style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        disabled={!isAdmin}
+                        checked={isAdmin && Boolean(pr.allowWorkflowWrite)}
+                        title={isAdmin ? 'Permitir save_workflow / delete_workflow' : 'Requer selfManagement = admin'}
+                        onChange={async (e) => {
+                          const checked = e.target.checked;
+                          try {
+                            await api.updateProfile(pr.name, { ...pr, allowWorkflowWrite: checked });
+                            onToast(
+                              checked
+                                ? `Criação de workflows por LLM habilitada em "${pr.name}"`
+                                : `Criação de workflows por LLM desabilitada em "${pr.name}"`,
+                            );
+                            await onRefreshAll();
+                          } catch (err: any) {
+                            onToast(`Erro: ${err?.message}`);
+                          }
+                        }}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr style={{ background: 'var(--accent-soft)', borderBottom: '2px solid var(--border)' }}>
+                <td style={{ paddingLeft: '16px', fontSize: '12.5px' }}>
+                  Propor/editar Skills (<span className="mono">allowSkillWrite</span>)
+                </td>
+                {profiles.map((pr) => {
+                  const isAdmin = pr.selfManagement === 'admin';
+                  return (
+                    <td key={pr.name} style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        disabled={!isAdmin}
+                        checked={isAdmin && Boolean(pr.allowSkillWrite)}
+                        title={isAdmin ? 'Permitir save_skill / delete_skill (salvas como rascunho)' : 'Requer selfManagement = admin'}
+                        onChange={async (e) => {
+                          const checked = e.target.checked;
+                          try {
+                            await api.updateProfile(pr.name, { ...pr, allowSkillWrite: checked });
+                            onToast(
+                              checked
+                                ? `Proposta de skills por LLM habilitada em "${pr.name}"`
+                                : `Proposta de skills por LLM desabilitada em "${pr.name}"`,
+                            );
+                            await onRefreshAll();
+                          } catch (err: any) {
+                            onToast(`Erro: ${err?.message}`);
+                          }
+                        }}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
               {servers.flatMap((s) =>
                 getInstanceNames(s).map((instName) => (
                   <tr key={`${s.name}/${instName}`}>
@@ -433,46 +522,49 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                       (cria backup <code className="mono">.bak</code> automático antes de alterar)
                     </span>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '10px' }}>
                     {clients.map((c) => (
                       <div
                         key={c.id}
                         style={{
-                          padding: '9px 11px',
+                          padding: '11px 12px',
                           borderRadius: '10px',
                           background: 'var(--bg-subtle)',
                           border: `1px solid ${c.connected ? 'var(--accent)' : 'var(--border)'}`,
                           display: 'flex',
+                          flexDirection: 'column',
                           justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '8px',
+                          gap: '10px',
                         }}
                         title={c.configPath}
                       >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 600, fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span>{c.name}</span>
-                            {c.connected ? (
-                              <span className="badge badge-green" style={{ fontSize: '10px' }}>Conectado</span>
-                            ) : c.detected ? (
-                              <span className="badge badge-blue" style={{ fontSize: '10px' }}>Detectado</span>
-                            ) : (
-                              <span className="badge badge-gray" style={{ fontSize: '10px' }}>Não encontrado</span>
-                            )}
-                          </div>
-                          <div className="mono" style={{ fontSize: '10.5px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {c.defaultMode.toUpperCase()}
-                          </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ fontWeight: 600, fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {c.name}
+                          </span>
+                          {c.connected ? (
+                            <span className="badge badge-green" style={{ fontSize: '10px', flexShrink: 0 }}>Conectado</span>
+                          ) : c.detected ? (
+                            <span className="badge badge-blue" style={{ fontSize: '10px', flexShrink: 0 }}>Detectado</span>
+                          ) : (
+                            <span className="badge badge-gray" style={{ fontSize: '10px', flexShrink: 0 }}>Não encontrado</span>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${c.connected ? '' : 'btn-primary'}`}
-                          disabled={connectingId === c.id}
-                          onClick={() => handleConnectClient(c)}
-                        >
-                          {c.connected ? <Check size={12} /> : <Plug size={12} />}
-                          <span>{connectingId === c.id ? '...' : c.connected ? 'Atualizar' : 'Conectar'}</span>
-                        </button>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <span className="mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                            {c.defaultMode.toUpperCase()}
+                          </span>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${c.connected ? '' : 'btn-primary'}`}
+                            style={{ flexShrink: 0 }}
+                            disabled={connectingId === c.id}
+                            onClick={() => handleConnectClient(c)}
+                          >
+                            {c.connected ? <Check size={12} /> : <Plug size={12} />}
+                            <span>{connectingId === c.id ? '...' : c.connected ? 'Atualizar' : 'Conectar'}</span>
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

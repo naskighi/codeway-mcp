@@ -15,6 +15,7 @@ import {
   Smartphone,
   Terminal,
   Users,
+  Workflow,
 } from 'lucide-react';
 import { api } from './api';
 import { useI18n } from './i18n';
@@ -30,18 +31,19 @@ import { MobileAccessView } from './views/MobileAccessView';
 import { ExploreView } from './views/ExploreView';
 import { SkillsView } from './views/SkillsView';
 
-type Route = 'dashboard' | 'servers' | 'explore' | 'profiles' | 'playground' | 'skills' | 'logs' | 'mobile' | 'settings';
+type Route = 'dashboard' | 'servers' | 'explore' | 'profiles' | 'workflows' | 'skills' | 'playground' | 'logs' | 'mobile' | 'settings';
 
 const TITLE_KEYS: Record<Route, string> = {
   dashboard: 'title.dashboard',
   servers: 'title.servers',
+  explore: 'title.explore',
   profiles: 'title.profiles',
-  playground: 'title.playground',
+  workflows: 'title.workflows',
   skills: 'title.skills',
+  playground: 'title.playground',
   logs: 'title.logs',
   mobile: 'title.mobile',
   settings: 'title.settings',
-  explore: 'title.explore',
 };
 
 const NAV: Array<{ id: Route; key: string; icon: React.ReactNode }> = [
@@ -49,8 +51,9 @@ const NAV: Array<{ id: Route; key: string; icon: React.ReactNode }> = [
   { id: 'servers', key: 'nav.servers', icon: <Server size={17} /> },
   { id: 'explore', key: 'nav.explore', icon: <Compass size={17} /> },
   { id: 'profiles', key: 'nav.profiles', icon: <Users size={17} /> },
-  { id: 'playground', key: 'nav.playground', icon: <Terminal size={17} /> },
+  { id: 'workflows', key: 'nav.workflows', icon: <Workflow size={17} /> },
   { id: 'skills', key: 'nav.skills', icon: <BookOpen size={17} /> },
+  { id: 'playground', key: 'nav.playground', icon: <Terminal size={17} /> },
   { id: 'logs', key: 'nav.logs', icon: <FileText size={17} /> },
   { id: 'mobile', key: 'nav.mobile', icon: <Smartphone size={17} /> },
 ];
@@ -419,7 +422,14 @@ export default function App() {
           {route === 'profiles' && (
             <ProfilesView profiles={profiles} servers={servers} sessions={sessions} gatewayPort={systemStatus?.gatewayPort ?? settings?.gatewayPort ?? 3847} selectedProfile={selProfile} onSelectProfile={setSelProfile} onRefreshAll={refreshAll} onToast={toast} />
           )}
-          {route === 'playground' && <PlaygroundView profiles={profiles} replay={playgroundReplay} onToast={toast} />}
+          {(route === 'playground' || route === 'workflows') && (
+            <PlaygroundView
+              profiles={profiles}
+              replay={playgroundReplay}
+              initialMode={route === 'workflows' ? 'workflows' : 'editor'}
+              onToast={toast}
+            />
+          )}
           {route === 'skills' && !settings?.skillsDisabled && <SkillsView profiles={profiles} onToast={toast} />}
           {route === 'logs' && (
             <LogsView

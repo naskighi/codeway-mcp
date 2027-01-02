@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 interface PlaygroundViewProps {
   profiles: Profile[];
   replay?: { profile?: string; code: string; seq: number } | null;
+  initialMode?: 'editor' | 'workflows';
   onToast: (msg: string) => void;
 }
 
@@ -18,7 +19,7 @@ const status = { ok: true, at: new Date().toISOString() };
 console.log("Executando no perfil selecionado...");
 return status;`;
 
-export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, replay, onToast }) => {
+export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, replay, initialMode = 'editor', onToast }) => {
   const { t } = useI18n();
   const [profile, setProfile] = useState(profiles[0]?.name || '');
   const [query, setQuery] = useState('');
@@ -31,7 +32,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, replay
   const [result, setResult] = useState<ExecResult | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [tab, setTab] = useState<'json' | 'console' | 'traces'>('json');
-  const [pgMode, setPgMode] = useState<'editor' | 'workflows'>('editor');
+  const [pgMode, setPgMode] = useState<'editor' | 'workflows'>(initialMode);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [saveOpen, setSaveOpen] = useState(false);
   const [wfName, setWfName] = useState('');
@@ -50,6 +51,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, replay
   useEffect(() => {
     loadWorkflows();
   }, []);
+
+  useEffect(() => {
+    setPgMode(initialMode);
+  }, [initialMode]);
 
   useEffect(() => {
     if (!replay) return;
