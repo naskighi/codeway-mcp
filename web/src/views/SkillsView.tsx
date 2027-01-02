@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Check, Download, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { BookOpen, Check, Download, ExternalLink, Plus, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
 import type { Profile, Skill, SkillExportTarget } from '../types';
 import { api } from '../api';
 
@@ -23,6 +23,41 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
   const [tagsText, setTagsText] = useState('');
   const [isNew, setIsNew] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [aiUrlOpen, setAiUrlOpen] = useState(false);
+  const [aiUrl, setAiUrl] = useState('');
+  const [extracting, setExtracting] = useState(false);
+
+  const handleExtractFromUrl = async () => {
+    const targetUrl = aiUrl.trim();
+    if (!targetUrl) {
+      onToast('Informe uma URL (GitHub, SKILL.md ou documentação).');
+      return;
+    }
+    setExtracting(true);
+    try {
+      const res = await api.extractSkillFromUrl(targetUrl, false);
+      const sk = res.skill;
+      setSelected('');
+      setIsNew(true);
+      setEditing({
+        name: sk.name,
+        description: sk.description || '',
+        sourceUrl: sk.sourceUrl || targetUrl,
+        content: sk.content || '',
+        profiles: [],
+        tags: sk.tags || [],
+        status: 'active',
+      });
+      setTagsText((sk.tags || []).join(', '));
+      setAiUrlOpen(false);
+      setAiUrl('');
+      onToast(`Skill "${sk.name}" extraída com IA! Revise e clique em Salvar.`);
+    } catch (e: any) {
+      onToast(`Erro na extração com IA: ${e?.message}`);
+    } finally {
+      setExtracting(false);
+    }
+  };
 
   const loadAll = async () => {
     try {
@@ -140,11 +175,40 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
             <BookOpen size={15} />
             <span>Skills ({skills.length})</span>
           </strong>
-          <button type="button" className="btn btn-sm btn-primary" onClick={startNew}>
-            <Plus size={13} />
-            <span>Nova</span>
-          </button>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button type="button" className="btn btn-sm" onClick={() => setAiUrlOpen((v) => !v)} title="Extrair Skill de uma URL com IA">
+              <Sparkles size={13} />
+              <span>URL (IA)</span>
+            </button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={startNew}>
+              <Plus size={13} />
+              <span>Nova</span>
+            </button>
+          </div>
         </div>
+
+        {aiUrlOpen && (
+          <div style={{ padding: '10px', borderRadius: '10px', background: 'var(--bg-subtle)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <Sparkles size={12} />
+              <span>Extrair Skill via IA</span>
+            </div>
+            <input
+              className="input-field mono"
+              style={{ height: '30px', fontSize: '11.5px' }}
+              placeholder="https://github.com/... ou URL de docs"
+              value={aiUrl}
+              onChange={(e) => setAiUrl(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
+              <button type="button" className="btn btn-sm" onClick={() => setAiUrlOpen(false)}>Cancelar</button>
+              <button type="button" className="btn btn-sm btn-primary" disabled={extracting} onClick={handleExtractFromUrl}>
+                <Sparkles size={12} />
+                <span>{extracting ? 'Extraindo...' : 'Extrair'}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {skills.length === 0 ? (
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '12px 6px' }}>
@@ -226,6 +290,29 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
           value={editing.description || ''}
           onChange={(e) => setEditing((prev) => ({ ...prev, description: e.target.value }))}
         />
+
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <input
+            className="input-field mono"
+            style={{ flex: 1, fontSize: '12px' }}
+            placeholder="URL de referência / origem (opcional)"
+            value={editing.sourceUrl || ''}
+            onChange={(e) => setEditing((prev) => ({ ...prev, sourceUrl: e.target.value }))}
+          />
+          {editing.sourceUrl && /^https?:\/\//i.test(editing.sourceUrl.trim()) && (
+            <a
+              href={editing.sourceUrl.trim()}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-sm"
+              title="Abrir URL de referência"
+              style={{ flexShrink: 0, textDecoration: 'none' }}
+            >
+              <ExternalLink size={13} />
+              <span>Abrir</span>
+            </a>
+          )}
+        </div>
 
         <div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>

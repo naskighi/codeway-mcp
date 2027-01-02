@@ -85,6 +85,7 @@ export default function App() {
   const [addOpen, setAddOpen] = useState(false);
   const [addUrl, setAddUrl] = useState('');
   const [playgroundReplay, setPlaygroundReplay] = useState<{ profile?: string; code: string; seq: number } | null>(null);
+  const [workflowDraft, setWorkflowDraft] = useState<{ profile?: string; code: string; seq: number } | null>(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -440,6 +441,7 @@ export default function App() {
           {route === 'workflows' && (
             <WorkflowsView
               profiles={profiles}
+              draftWorkflow={workflowDraft}
               onOpenInPlayground={(code, prof) => {
                 setPlaygroundReplay({ profile: prof, code, seq: Date.now() });
                 navigate('playground');
@@ -451,6 +453,10 @@ export default function App() {
             <PlaygroundView
               profiles={profiles}
               replay={playgroundReplay}
+              onSaveAsWorkflow={(code, prof) => {
+                setWorkflowDraft({ profile: prof, code, seq: Date.now() });
+                navigate('workflows');
+              }}
               onToast={toast}
             />
           )}

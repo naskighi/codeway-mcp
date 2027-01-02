@@ -561,6 +561,7 @@ func joinTags(tags []string) string {
 type Skill struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description,omitempty"`
+	SourceURL   string    `json:"sourceUrl,omitempty"`
 	Content     string    `json:"content"`
 	Raw         string    `json:"raw,omitempty"`
 	Profiles    []string  `json:"profiles,omitempty"` // empty = shared across all profiles

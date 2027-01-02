@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/naskighi/codeway-mcp/internal/aiextract"
 	"github.com/naskighi/codeway-mcp/internal/domain"
 )
 
@@ -109,6 +110,10 @@ func (s *Server) handleSkillByName(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, knownSkillExportTargets())
 		return
 	}
+	if rest == "extract-url" {
+		s.handleSkillExtractURL(w, r)
+		return
+	}
 
 	parts := strings.Split(rest, "/")
 	name := parts[0]
@@ -177,6 +182,56 @@ func (s *Server) handleSkillByName(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET, PUT or DELETE required")
 	}
+}
+
+func (s *Server) handleSkillExtractURL(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+	var body struct {
+		URL     string `json:"url"`
+		Name    string `json:"name"`
+		Install bool   `json:"install"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	aiCfg := s.store.GetSettings().AI
+	resolvedKey, keyErr := s.sup.Secrets().Resolve(r.Context(), aiCfg.APIKey)
+	if keyErr != nil {
+		writeErr(w, http.StatusBadGateway, "SECRET_RESOLUTION_FAILED", keyErr.Error())
+		return
+	}
+	aiCfg.APIKey = resolvedKey
+
+	sk, err := aiextract.ExtractSkillFromURL(r.Context(), aiCfg, body.URL)
+	if err != nil {
+		code := "AI_EXTRACT_ERROR"
+		if strings.Contains(err.Error(), "AI_NOT_CONFIGURED") {
+			code = "AI_NOT_CONFIGURED"
+		}
+		writeErr(w, http.StatusBadRequest, code, err.Error())
+		return
+	}
+	if strings.TrimSpace(body.Name) != "" {
+		sk.Name = strings.TrimSpace(body.Name)
+	}
+	if err := domain.ValidateSlug(sk.Name); err != nil {
+		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	if !body.Install {
+		writeJSON(w, http.StatusOK, map[string]any{"skill": sk, "installed": false})
+		return
+	}
+	saved, err := s.store.SaveSkill(sk)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "PERSISTENCE_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"skill": saved, "installed": true})
 }
 
 func (s *Server) handleSkillExport(w http.ResponseWriter, r *http.Request, name string) {

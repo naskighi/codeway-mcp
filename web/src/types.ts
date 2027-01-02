@@ -100,6 +100,7 @@ export interface Workflow {
 export interface Skill {
   name: string;
   description?: string;
+  sourceUrl?: string;
   content: string;
   raw?: string;
   profiles?: string[];

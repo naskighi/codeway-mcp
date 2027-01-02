@@ -16,6 +16,7 @@ import { CodeBlock, CodeEditor } from '../components/CodeHighlight';
 
 interface WorkflowsViewProps {
   profiles: Profile[];
+  draftWorkflow?: { code: string; profile?: string; seq: number } | null;
   onOpenInPlayground?: (code: string, profile?: string) => void;
   onToast: (msg: string) => void;
 }
@@ -90,6 +91,7 @@ return { ok: true, at: new Date().toISOString() };`;
 
 export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
   profiles,
+  draftWorkflow,
   onOpenInPlayground,
   onToast,
 }) => {
@@ -136,10 +138,23 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
 
   useEffect(() => {
     loadAll().then((list) => {
-      if (list.length > 0) selectWorkflow(list[0]);
+      if (!draftWorkflow && list.length > 0) selectWorkflow(list[0]);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!draftWorkflow) return;
+    startNew();
+    setCode(draftWorkflow.code);
+    if (draftWorkflow.profile && profiles.some((p) => p.name === draftWorkflow.profile)) {
+      setWfProfiles([draftWorkflow.profile]);
+      setTestProfile(draftWorkflow.profile);
+    }
+    setActiveTab('props');
+    onToast('Script do Playground carregado! Preencha o nome e salve.');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftWorkflow?.seq]);
 
   const selectWorkflow = (wf: Workflow) => {
     setSelected(wf.name);

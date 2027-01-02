@@ -221,6 +221,11 @@ export const api = {
       `/api/skills/${encodeURIComponent(name)}/export`,
       { method: 'POST', body: JSON.stringify({ targetId }) },
     ),
+  extractSkillFromUrl: (url: string, install = false, name?: string) =>
+    request<{ skill: import('./types').Skill; installed: boolean }>('/api/skills/extract-url', {
+      method: 'POST',
+      body: JSON.stringify({ url, install, name: name || '' }),
+    }),
 
   getConnections: () => request<SessionInfo[]>('/api/connections'),
 

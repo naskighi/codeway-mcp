@@ -16,6 +16,7 @@ import (
 type skillFrontmatter struct {
 	Name        string   `yaml:"name"`
 	Description string   `yaml:"description,omitempty"`
+	SourceURL   string   `yaml:"sourceUrl,omitempty"`
 	Profiles    []string `yaml:"profiles,omitempty"`
 	Tags        []string `yaml:"tags,omitempty"`
 	Status      string   `yaml:"status,omitempty"`
@@ -85,6 +86,7 @@ func ParseSkillMarkdown(fallbackName, raw string) domain.Skill {
 					sk.Name = strings.TrimSpace(fm.Name)
 				}
 				sk.Description = strings.TrimSpace(fm.Description)
+				sk.SourceURL = strings.TrimSpace(fm.SourceURL)
 				sk.Profiles = fm.Profiles
 				sk.Tags = fm.Tags
 				if fm.Status == "draft" || fm.Status == "active" {
@@ -115,6 +117,7 @@ func FormatSkillMarkdown(sk domain.Skill) (string, error) {
 	fm := skillFrontmatter{
 		Name:        sk.Name,
 		Description: strings.TrimSpace(sk.Description),
+		SourceURL:   strings.TrimSpace(sk.SourceURL),
 		Profiles:    sk.Profiles,
 		Tags:        sk.Tags,
 		Status:      status,

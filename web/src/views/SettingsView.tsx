@@ -255,10 +255,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
     </label>
   );
 
-  const toggleRow = (label: string, on: boolean, onToggle: () => void) => (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <span>{label}</span>
-      <button type="button" className={`switch ${on ? 'on' : ''}`} onClick={onToggle} />
+  const toggleRow = (label: string, on: boolean, onToggle: () => void, desc?: string) => (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
+      <div>
+        <div style={{ fontWeight: 500 }}>{label}</div>
+        {desc && <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>{desc}</div>}
+      </div>
+      <button type="button" className={`switch ${on ? 'on' : ''}`} style={{ flexShrink: 0 }} onClick={onToggle} />
     </div>
   );
 
@@ -357,11 +360,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
           {numField(t('settings.sandbox_mem'), draft.sandbox.maxMemoryMb, (n) => setSandbox('maxMemoryMb', n))}
           {numField(t('settings.max_calls'), draft.sandbox.maxToolCalls, (n) => setSandbox('maxToolCalls', n))}
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
-          {toggleRow(t('settings.autostart'), draft.autoStart, () => set('autoStart', !draft.autoStart))}
-          {toggleRow(t('settings.minimize_tray'), draft.minimizeToTray, () => set('minimizeToTray', !draft.minimizeToTray))}
-          {toggleRow(t('settings.auto_backoff'), draft.autoBackoff, () => set('autoBackoff', !draft.autoBackoff))}
-          {toggleRow('Habilitar Hub Central de Skills (SKILL.md)', !draft.skillsDisabled, () => set('skillsDisabled', !draft.skillsDisabled))}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
+          {toggleRow(
+            t('settings.autostart'),
+            draft.autoStart,
+            () => set('autoStart', !draft.autoStart),
+            'Inicia o CodewayMCP automaticamente ao fazer login no sistema.',
+          )}
+          {toggleRow(
+            t('settings.minimize_tray'),
+            draft.minimizeToTray,
+            () => set('minimizeToTray', !draft.minimizeToTray),
+            'Mantém o gateway ativo em segundo plano na bandeja ao fechar a janela.',
+          )}
+          {toggleRow(
+            t('settings.auto_backoff'),
+            draft.autoBackoff,
+            () => set('autoBackoff', !draft.autoBackoff),
+            'Reinicia automaticamente servidores que caírem, com atraso progressivo entre tentativas.',
+          )}
+          {toggleRow(
+            'Habilitar Hub Central de Skills (SKILL.md)',
+            !draft.skillsDisabled,
+            () => set('skillsDisabled', !draft.skillsDisabled),
+            'Ativa o menu Skills, recursos skill://, prompts skill/ e ferramentas de Skills nos agentes.',
+          )}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>{saving ? t('settings.saving') : t('settings.save')}</button>

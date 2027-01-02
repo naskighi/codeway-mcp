@@ -345,6 +345,7 @@ func ExecuteSelfAdmin(
 		}
 		if existing, ok := store.GetSkill(name); ok {
 			sk.Description = existing.Description
+			sk.SourceURL = existing.SourceURL
 			sk.Profiles = existing.Profiles
 			sk.Tags = existing.Tags
 		}
