@@ -30,6 +30,7 @@ import { SettingsView } from './views/SettingsView';
 import { MobileAccessView } from './views/MobileAccessView';
 import { ExploreView } from './views/ExploreView';
 import { SkillsView } from './views/SkillsView';
+import { WorkflowsView } from './views/WorkflowsView';
 
 type Route = 'dashboard' | 'servers' | 'explore' | 'profiles' | 'workflows' | 'skills' | 'playground' | 'logs' | 'mobile' | 'settings';
 
@@ -49,7 +50,6 @@ const TITLE_KEYS: Record<Route, string> = {
 const NAV: Array<{ id: Route; key: string; icon: React.ReactNode }> = [
   { id: 'dashboard', key: 'nav.dashboard', icon: <LayoutGrid size={17} /> },
   { id: 'servers', key: 'nav.servers', icon: <Server size={17} /> },
-  { id: 'explore', key: 'nav.explore', icon: <Compass size={17} /> },
   { id: 'profiles', key: 'nav.profiles', icon: <Users size={17} /> },
   { id: 'workflows', key: 'nav.workflows', icon: <Workflow size={17} /> },
   { id: 'skills', key: 'nav.skills', icon: <BookOpen size={17} /> },
@@ -323,9 +323,14 @@ export default function App() {
             {!collapsed && <span>{t(n.key)}</span>}
           </button>
         ))}
+        {!collapsed && <div className="nav-section-label">DESCOBERTA</div>}
         <button type="button" title={t('nav.add_server')} className="nav-btn" onClick={() => setAddOpen(true)}>
           <PlusCircle size={17} color="#60A5FA" />
           {!collapsed && <span>{t('nav.add_server')}</span>}
+        </button>
+        <button type="button" title={t('nav.explore')} className={`nav-btn ${route === 'explore' ? 'active' : ''}`} onClick={() => navigate('explore')}>
+          <Compass size={17} />
+          {!collapsed && <span>{t('nav.explore')}</span>}
         </button>
 
         {!collapsed && <div className="nav-section-label">{t('nav.others')}</div>}
@@ -420,13 +425,32 @@ export default function App() {
             />
           )}
           {route === 'profiles' && (
-            <ProfilesView profiles={profiles} servers={servers} sessions={sessions} gatewayPort={systemStatus?.gatewayPort ?? settings?.gatewayPort ?? 3847} selectedProfile={selProfile} onSelectProfile={setSelProfile} onRefreshAll={refreshAll} onToast={toast} />
+            <ProfilesView
+              profiles={profiles}
+              servers={servers}
+              sessions={sessions}
+              gatewayPort={systemStatus?.gatewayPort ?? settings?.gatewayPort ?? 3847}
+              selectedProfile={selProfile}
+              skillsDisabled={Boolean(settings?.skillsDisabled)}
+              onSelectProfile={setSelProfile}
+              onRefreshAll={refreshAll}
+              onToast={toast}
+            />
           )}
-          {(route === 'playground' || route === 'workflows') && (
+          {route === 'workflows' && (
+            <WorkflowsView
+              profiles={profiles}
+              onOpenInPlayground={(code, prof) => {
+                setPlaygroundReplay({ profile: prof, code, seq: Date.now() });
+                navigate('playground');
+              }}
+              onToast={toast}
+            />
+          )}
+          {route === 'playground' && (
             <PlaygroundView
               profiles={profiles}
               replay={playgroundReplay}
-              initialMode={route === 'workflows' ? 'workflows' : 'editor'}
               onToast={toast}
             />
           )}

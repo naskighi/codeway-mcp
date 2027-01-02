@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Plug, Plus, X } from 'lucide-react';
-import type { ClientTarget, Profile, SelfManagementLevel, ServerConfig, SessionInfo } from '../types';
+import type { ClientTarget, Profile, SelfManagementLevel, ServerConfig, SessionInfo, Skill, Workflow } from '../types';
 import { api } from '../api';
 import { CodeBlock } from '../components/CodeHighlight';
 import { useI18n } from '../i18n';
@@ -11,6 +11,7 @@ interface ProfilesViewProps {
   sessions: SessionInfo[];
   gatewayPort: number;
   selectedProfile: string;
+  skillsDisabled?: boolean;
   onSelectProfile: (name: string) => void;
   onRefreshAll: () => Promise<void>;
   onToast: (msg: string) => void;
@@ -46,12 +47,16 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   sessions,
   gatewayPort,
   selectedProfile,
+  skillsDisabled = false,
   onSelectProfile,
   onRefreshAll,
   onToast,
 }) => {
   const { t } = useI18n();
   const [viewMode, setViewMode] = useState<'split' | 'matrix'>('split');
+  const [matrixTab, setMatrixTab] = useState<'servers' | 'workflows' | 'skills'>('servers');
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
   const [snippetMode, setSnippetMode] = useState<'http' | 'cli'>('http');
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -61,6 +66,56 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const [connectingId, setConnectingId] = useState<string | null>(null);
 
   const p = profiles.find((x) => x.name === selectedProfile) || profiles[0];
+
+  useEffect(() => {
+    if (viewMode !== 'matrix') return;
+    api.getWorkflows().then((res) => setWorkflows(res || [])).catch(() => setWorkflows([]));
+    if (!skillsDisabled) {
+      api.getSkills().then((res) => setSkills(res || [])).catch(() => setSkills([]));
+    } else {
+      setSkills([]);
+    }
+  }, [viewMode, skillsDisabled]);
+
+  const itemAllowsProfile = (allowedList: string[] | undefined, profName: string) =>
+    !allowedList || allowedList.length === 0 || allowedList.includes(profName);
+
+  const toggleNextProfiles = (current: string[] | undefined, profName: string): string[] | undefined => {
+    const allNames = profiles.map((x) => x.name);
+    const curList = !current || current.length === 0 ? allNames : current;
+    const exists = curList.includes(profName);
+    const next = exists ? curList.filter((x) => x !== profName) : [...curList, profName];
+    if (next.length === allNames.length) return undefined; // empty = all profiles
+    return next;
+  };
+
+  const handleToggleWorkflowProfile = async (wf: Workflow, profName: string) => {
+    const nextProfiles = toggleNextProfiles(wf.profiles, profName);
+    if (nextProfiles && nextProfiles.length === 0) {
+      onToast('Deixe pelo menos 1 perfil habilitado (ou desative o workflow).');
+      return;
+    }
+    try {
+      const updated = await api.updateWorkflow(wf.name, { ...wf, profiles: nextProfiles });
+      setWorkflows((prev) => prev.map((x) => (x.name === wf.name ? updated : x)));
+    } catch (e: any) {
+      onToast(`Erro ao atualizar workflow: ${e?.message}`);
+    }
+  };
+
+  const handleToggleSkillProfile = async (sk: Skill, profName: string) => {
+    const nextProfiles = toggleNextProfiles(sk.profiles, profName);
+    if (nextProfiles && nextProfiles.length === 0) {
+      onToast('Deixe pelo menos 1 perfil habilitado (ou exclua a skill).');
+      return;
+    }
+    try {
+      const updated = await api.updateSkill(sk.name, { ...sk, profiles: nextProfiles });
+      setSkills((prev) => prev.map((x) => (x.name === sk.name ? updated : x)));
+    } catch (e: any) {
+      onToast(`Erro ao atualizar skill: ${e?.message}`);
+    }
+  };
 
   useEffect(() => {
     if (!p?.name) {
@@ -272,6 +327,19 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         </div>
       ) : viewMode === 'matrix' ? (
         <div className="card" style={{ overflowX: 'auto' }}>
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '12px', flexWrap: 'wrap' }}>
+            <button type="button" className={`btn btn-sm ${matrixTab === 'servers' ? 'btn-primary' : ''}`} onClick={() => setMatrixTab('servers')}>
+              Servidores ({servers.length})
+            </button>
+            <button type="button" className={`btn btn-sm ${matrixTab === 'workflows' ? 'btn-primary' : ''}`} onClick={() => setMatrixTab('workflows')}>
+              Workflows ({workflows.length})
+            </button>
+            {!skillsDisabled && (
+              <button type="button" className={`btn btn-sm ${matrixTab === 'skills' ? 'btn-primary' : ''}`} onClick={() => setMatrixTab('skills')}>
+                Skills ({skills.length})
+              </button>
+            )}
+          </div>
           <table
             className="data-table"
             style={{
@@ -400,7 +468,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   );
                 })}
               </tr>
-              {servers.flatMap((s) =>
+              {matrixTab === 'servers' && servers.flatMap((s) =>
                 getInstanceNames(s).map((instName) => (
                   <tr key={`${s.name}/${instName}`}>
                     <td
@@ -428,6 +496,66 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                     })}
                   </tr>
                 )),
+              )}
+              {matrixTab === 'workflows' && (
+                workflows.length === 0 ? (
+                  <tr>
+                    <td colSpan={profiles.length + 1} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '18px' }}>
+                      Nenhum workflow salvo ainda.
+                    </td>
+                  </tr>
+                ) : (
+                  workflows.map((wf) => (
+                    <tr key={`wf-${wf.name}`}>
+                      <td className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={wf.description || wf.name}>
+                        <strong>workflows.{wf.name}</strong>
+                        {wf.disabled && <span className="badge badge-gray" style={{ marginLeft: '6px', fontSize: '10px' }}>Off</span>}
+                      </td>
+                      {profiles.map((pr) => {
+                        const on = itemAllowsProfile(wf.profiles, pr.name);
+                        return (
+                          <td key={pr.name} style={{ textAlign: 'center' }}>
+                            <button
+                              type="button"
+                              className={`switch ${on ? 'on' : ''}`}
+                              onClick={() => handleToggleWorkflowProfile(wf, pr.name)}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))
+                )
+              )}
+              {matrixTab === 'skills' && !skillsDisabled && (
+                skills.length === 0 ? (
+                  <tr>
+                    <td colSpan={profiles.length + 1} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '18px' }}>
+                      Nenhuma skill cadastrada ainda.
+                    </td>
+                  </tr>
+                ) : (
+                  skills.map((sk) => (
+                    <tr key={`sk-${sk.name}`}>
+                      <td className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={sk.description || sk.name}>
+                        <strong>{sk.name}</strong>
+                        {sk.status === 'draft' && <span className="badge badge-amber" style={{ marginLeft: '6px', fontSize: '10px' }}>Rascunho</span>}
+                      </td>
+                      {profiles.map((pr) => {
+                        const on = itemAllowsProfile(sk.profiles, pr.name);
+                        return (
+                          <td key={pr.name} style={{ textAlign: 'center' }}>
+                            <button
+                              type="button"
+                              className={`switch ${on ? 'on' : ''}`}
+                              onClick={() => handleToggleSkillProfile(sk, pr.name)}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))
+                )
               )}
             </tbody>
           </table>
