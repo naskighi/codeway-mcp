@@ -365,25 +365,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, runtimes, 
             t('settings.autostart'),
             draft.autoStart,
             () => set('autoStart', !draft.autoStart),
-            'Inicia o CodewayMCP automaticamente ao fazer login no sistema.',
+            t('settings.autostart_desc'),
           )}
           {toggleRow(
             t('settings.minimize_tray'),
             draft.minimizeToTray,
             () => set('minimizeToTray', !draft.minimizeToTray),
-            'Mantém o gateway ativo em segundo plano na bandeja ao fechar a janela.',
+            t('settings.minimize_tray_desc'),
           )}
           {toggleRow(
             t('settings.auto_backoff'),
             draft.autoBackoff,
             () => set('autoBackoff', !draft.autoBackoff),
-            'Reinicia automaticamente servidores que caírem, com atraso progressivo entre tentativas.',
+            t('settings.auto_backoff_desc'),
           )}
           {toggleRow(
-            'Habilitar Hub Central de Skills (SKILL.md)',
+            t('settings.skills_hub'),
             !draft.skillsDisabled,
             () => set('skillsDisabled', !draft.skillsDisabled),
-            'Ativa o menu Skills, recursos skill://, prompts skill/ e ferramentas de Skills nos agentes.',
+            t('settings.skills_hub_desc'),
           )}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>

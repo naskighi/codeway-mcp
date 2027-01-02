@@ -329,14 +329,14 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         <div className="card" style={{ overflowX: 'auto' }}>
           <div style={{ display: 'flex', gap: '6px', marginBottom: '12px', flexWrap: 'wrap' }}>
             <button type="button" className={`btn btn-sm ${matrixTab === 'servers' ? 'btn-primary' : ''}`} onClick={() => setMatrixTab('servers')}>
-              Servidores ({servers.length})
+              {t('prof.matrix_servers')} ({servers.length})
             </button>
             <button type="button" className={`btn btn-sm ${matrixTab === 'workflows' ? 'btn-primary' : ''}`} onClick={() => setMatrixTab('workflows')}>
-              Workflows ({workflows.length})
+              {t('prof.matrix_workflows')} ({workflows.length})
             </button>
             {!skillsDisabled && (
               <button type="button" className={`btn btn-sm ${matrixTab === 'skills' ? 'btn-primary' : ''}`} onClick={() => setMatrixTab('skills')}>
-                Skills ({skills.length})
+                {t('prof.matrix_skills')} ({skills.length})
               </button>
             )}
           </div>
@@ -382,12 +382,12 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               {/* Highlighted Self-Management Governance section (codeway_mcp) */}
               <tr style={{ background: 'var(--accent-soft)' }}>
                 <td colSpan={profiles.length + 1} style={{ padding: '7px 12px', fontSize: '11.5px', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                  Governança de Auto-Gerenciamento (codeway_mcp)
+                  {t('prof.matrix_gov_title')}
                 </td>
               </tr>
               <tr style={{ background: 'var(--accent-soft)' }}>
                 <td style={{ paddingLeft: '16px', fontSize: '12.5px', fontWeight: 600 }}>
-                  Nível de acesso (<span className="mono">selfManagement</span>)
+                  {t('prof.matrix_gov_level')} (<span className="mono">selfManagement</span>)
                 </td>
                 {profiles.map((pr) => (
                   <td key={pr.name} style={{ textAlign: 'center' }}>
@@ -406,7 +406,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               </tr>
               <tr style={{ background: 'var(--accent-soft)' }}>
                 <td style={{ paddingLeft: '16px', fontSize: '12.5px' }}>
-                  Criar/editar Workflows (<span className="mono">allowWorkflowWrite</span>)
+                  {t('prof.matrix_gov_workflows')} (<span className="mono">allowWorkflowWrite</span>)
                 </td>
                 {profiles.map((pr) => {
                   const isAdmin = pr.selfManagement === 'admin';
@@ -438,7 +438,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               </tr>
               <tr style={{ background: 'var(--accent-soft)', borderBottom: '2px solid var(--border)' }}>
                 <td style={{ paddingLeft: '16px', fontSize: '12.5px' }}>
-                  Propor/editar Skills (<span className="mono">allowSkillWrite</span>)
+                  {t('prof.matrix_gov_skills')} (<span className="mono">allowSkillWrite</span>)
                 </td>
                 {profiles.map((pr) => {
                   const isAdmin = pr.selfManagement === 'admin';
@@ -501,7 +501,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 workflows.length === 0 ? (
                   <tr>
                     <td colSpan={profiles.length + 1} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '18px' }}>
-                      Nenhum workflow salvo ainda.
+                      {t('prof.matrix_no_workflows')}
                     </td>
                   </tr>
                 ) : (
@@ -531,7 +531,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 skills.length === 0 ? (
                   <tr>
                     <td colSpan={profiles.length + 1} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '18px' }}>
-                      Nenhuma skill cadastrada ainda.
+                      {t('prof.matrix_no_skills')}
                     </td>
                   </tr>
                 ) : (
@@ -645,9 +645,9 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
                     <Plug size={14} style={{ color: 'var(--accent)' }} />
-                    <strong style={{ fontSize: '13px' }}>Conectar em 1 Clique</strong>
+                    <strong style={{ fontSize: '13px' }}>{t('prof.connect_title')}</strong>
                     <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                      (cria backup <code className="mono">.bak</code> automático antes de alterar)
+                      {t('prof.connect_backup_note')}
                     </span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '10px' }}>
@@ -671,11 +671,11 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             {c.name}
                           </span>
                           {c.connected ? (
-                            <span className="badge badge-green" style={{ fontSize: '10px', flexShrink: 0 }}>Conectado</span>
+                            <span className="badge badge-green" style={{ fontSize: '10px', flexShrink: 0 }}>{t('prof.client_connected')}</span>
                           ) : c.detected ? (
-                            <span className="badge badge-blue" style={{ fontSize: '10px', flexShrink: 0 }}>Detectado</span>
+                            <span className="badge badge-blue" style={{ fontSize: '10px', flexShrink: 0 }}>{t('prof.client_detected')}</span>
                           ) : (
-                            <span className="badge badge-gray" style={{ fontSize: '10px', flexShrink: 0 }}>Não encontrado</span>
+                            <span className="badge badge-gray" style={{ fontSize: '10px', flexShrink: 0 }}>{t('prof.client_not_found')}</span>
                           )}
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
@@ -690,7 +690,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             onClick={() => handleConnectClient(c)}
                           >
                             {c.connected ? <Check size={12} /> : <Plug size={12} />}
-                            <span>{connectingId === c.id ? '...' : c.connected ? 'Atualizar' : 'Conectar'}</span>
+                            <span>{connectingId === c.id ? '...' : c.connected ? t('prof.client_btn_update') : t('prof.client_btn_connect')}</span>
                           </button>
                         </div>
                       </div>
@@ -752,9 +752,9 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600 }}>Permitir que a LLM crie/edite/exclua Workflows</div>
+                      <div style={{ fontWeight: 600 }}>{t('prof.allow_wf_title')}</div>
                       <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                        Habilita <code className="mono">codeway_mcp.save_workflow</code> e <code className="mono">delete_workflow</code> neste perfil.
+                        {t('prof.allow_wf_desc')}
                       </div>
                     </div>
                     <input
@@ -792,9 +792,9 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600 }}>Permitir que a LLM proponha/edite Skills</div>
+                      <div style={{ fontWeight: 600 }}>{t('prof.allow_sk_title')}</div>
                       <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                        Habilita <code className="mono">codeway_mcp.save_skill</code> (salvas sempre como rascunho para sua aprovação).
+                        {t('prof.allow_sk_desc')}
                       </div>
                     </div>
                     <input

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, Check, Download, ExternalLink, Plus, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
 import type { Profile, Skill, SkillExportTarget } from '../types';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
 interface SkillsViewProps {
   profiles: Profile[];
@@ -9,6 +10,7 @@ interface SkillsViewProps {
 }
 
 export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => {
+  const { t } = useI18n();
   const [skills, setSkills] = useState<Skill[]>([]);
   const [targets, setTargets] = useState<SkillExportTarget[]>([]);
   const [selected, setSelected] = useState<string>('');
@@ -173,16 +175,16 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 4px 8px' }}>
           <strong style={{ fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <BookOpen size={15} />
-            <span>Skills ({skills.length})</span>
+            <span>{t('sk.title')} ({skills.length})</span>
           </strong>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <button type="button" className="btn btn-sm" onClick={() => setAiUrlOpen((v) => !v)} title="Extrair Skill de uma URL com IA">
+            <button type="button" className="btn btn-sm" onClick={() => setAiUrlOpen((v) => !v)} title={t('sk.ai_title')}>
               <Sparkles size={13} />
-              <span>URL (IA)</span>
+              <span>{t('sk.btn_url_ai')}</span>
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={startNew}>
               <Plus size={13} />
-              <span>Nova</span>
+              <span>{t('sk.btn_new')}</span>
             </button>
           </div>
         </div>
@@ -191,20 +193,20 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
           <div style={{ padding: '10px', borderRadius: '10px', background: 'var(--bg-subtle)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '5px' }}>
               <Sparkles size={12} />
-              <span>Extrair Skill via IA</span>
+              <span>{t('sk.ai_title')}</span>
             </div>
             <input
               className="input-field mono"
               style={{ height: '30px', fontSize: '11.5px' }}
-              placeholder="https://github.com/... ou URL de docs"
+              placeholder={t('sk.ai_placeholder')}
               value={aiUrl}
               onChange={(e) => setAiUrl(e.target.value)}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
-              <button type="button" className="btn btn-sm" onClick={() => setAiUrlOpen(false)}>Cancelar</button>
+              <button type="button" className="btn btn-sm" onClick={() => setAiUrlOpen(false)}>{t('common.cancel')}</button>
               <button type="button" className="btn btn-sm btn-primary" disabled={extracting} onClick={handleExtractFromUrl}>
                 <Sparkles size={12} />
-                <span>{extracting ? 'Extraindo...' : 'Extrair'}</span>
+                <span>{extracting ? t('sk.ai_extracting') : t('sk.ai_extract')}</span>
               </button>
             </div>
           </div>
@@ -212,7 +214,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
 
         {skills.length === 0 ? (
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '12px 6px' }}>
-            Nenhuma Skill cadastrada ainda. Crie a primeira ao lado ou habilite <code className="mono">allowSkillWrite</code> em um perfil.
+            {t('sk.empty')}
           </div>
         ) : (
           skills.map((sk) => (
@@ -226,11 +228,11 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
                   {sk.name}
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                  {sk.profiles && sk.profiles.length > 0 ? sk.profiles.join(', ') : 'Todos os perfis'}
+                  {sk.profiles && sk.profiles.length > 0 ? sk.profiles.join(', ') : t('sk.all_profiles')}
                 </div>
               </div>
               <span className={`badge ${sk.status === 'draft' ? 'badge-amber' : 'badge-green'}`}>
-                {sk.status === 'draft' ? 'Rascunho' : 'Ativa'}
+                {sk.status === 'draft' ? t('sk.status_draft') : t('sk.status_active')}
               </span>
             </div>
           ))
@@ -240,30 +242,30 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <strong style={{ fontSize: '15px' }}>
-            {isNew ? 'Nova Skill (SKILL.md)' : `Skill: ${editing.name}`}
+            {isNew ? t('sk.new_title') : `Skill: ${editing.name}`}
           </strong>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {!isNew && editing.status === 'draft' && (
               <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={() => handleSave('active')}>
                 <Check size={13} />
-                <span>Aprovar e Ativar</span>
+                <span>{t('sk.btn_approve')}</span>
               </button>
             )}
             {!isNew && editing.hasPrev && (
               <button type="button" className="btn btn-sm" onClick={() => handleRestore(editing.name)}>
                 <RotateCcw size={13} />
-                <span>Restaurar Anterior</span>
+                <span>{t('sk.btn_restore')}</span>
               </button>
             )}
             {!isNew && (
               <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(editing.name)}>
                 <Trash2 size={13} />
-                <span>Excluir</span>
+                <span>{t('sk.btn_delete')}</span>
               </button>
             )}
             <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={() => handleSave()}>
               <Save size={13} />
-              <span>{saving ? 'Salvando...' : 'Salvar'}</span>
+              <span>{saving ? t('sk.btn_saving') : t('sk.btn_save')}</span>
             </button>
           </div>
         </div>
@@ -271,14 +273,14 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
           <input
             className="input-field mono"
-            placeholder="slug-da-skill"
+            placeholder={t('sk.name_placeholder')}
             disabled={!isNew}
             value={editing.name}
             onChange={(e) => setEditing((prev) => ({ ...prev, name: e.target.value }))}
           />
           <input
             className="input-field"
-            placeholder="Tags separadas por vírgula (ex: sql, cph)"
+            placeholder={t('sk.tags_placeholder')}
             value={tagsText}
             onChange={(e) => setTagsText(e.target.value)}
           />
@@ -286,7 +288,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
 
         <input
           className="input-field"
-          placeholder="Descrição (quando e por que usar esta Skill)"
+          placeholder={t('sk.desc_placeholder')}
           value={editing.description || ''}
           onChange={(e) => setEditing((prev) => ({ ...prev, description: e.target.value }))}
         />
@@ -295,7 +297,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
           <input
             className="input-field mono"
             style={{ flex: 1, fontSize: '12px' }}
-            placeholder="URL de referência / origem (opcional)"
+            placeholder={t('sk.source_url_placeholder')}
             value={editing.sourceUrl || ''}
             onChange={(e) => setEditing((prev) => ({ ...prev, sourceUrl: e.target.value }))}
           />
@@ -305,18 +307,18 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
               target="_blank"
               rel="noreferrer"
               className="btn btn-sm"
-              title="Abrir URL de referência"
+              title={t('sk.open_url')}
               style={{ flexShrink: 0, textDecoration: 'none' }}
             >
               <ExternalLink size={13} />
-              <span>Abrir</span>
+              <span>{t('sk.open_url')}</span>
             </a>
           )}
         </div>
 
         <div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-            Perfis com acesso (nenhum selecionado = compartilhada por todos os perfis)
+            {t('sk.profiles_label')}
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             {profiles.map((p) => {
@@ -344,7 +346,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
         <textarea
           className="input-field mono"
           style={{ minHeight: '260px', padding: '12px', fontSize: '12.5px', lineHeight: 1.5, resize: 'vertical' }}
-          placeholder="# Instruções da Skill (Markdown)..."
+          placeholder={t('sk.content_placeholder')}
           value={editing.content}
           onChange={(e) => setEditing((prev) => ({ ...prev, content: e.target.value }))}
         />
@@ -353,7 +355,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
           <div style={{ paddingTop: '10px', borderTop: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', fontSize: '12.5px', fontWeight: 600 }}>
               <Download size={14} style={{ color: 'var(--accent)' }} />
-              <span>Exportar SKILL.md em 1 Clique (backup <code className="mono">.bak</code> automático)</span>
+              <span>{t('sk.export_title')}</span>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {targets.map((tgt) => (
@@ -365,7 +367,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({ profiles, onToast }) => 
                   onClick={() => handleExport(editing.name, tgt)}
                 >
                   <Download size={12} />
-                  <span>{tgt.name}{tgt.detected ? '' : ' (criar pasta)'}</span>
+                  <span>{tgt.name}{tgt.detected ? '' : ` ${t('sk.create_folder')}`}</span>
                 </button>
               ))}
             </div>

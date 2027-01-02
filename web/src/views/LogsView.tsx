@@ -134,7 +134,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ logs, sessions, profiles, se
                               }}
                             >
                               <Terminal size={12} />
-                              <span>Abrir no Playground</span>
+                              <span>{t('logs.replay_playground')}</span>
                             </button>
                           </div>
                         )}

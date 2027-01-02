@@ -712,7 +712,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
                 className={`tab-btn ${activeTab === 'console' ? 'active' : ''}`}
                 onClick={() => setActiveTab('console')}
               >
-                Console (stderr)
+                {t('srv.tab_console')}
               </button>
             )}
             <button
@@ -765,7 +765,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
                     </div>
                     <input
                       className="input-field mono"
-                      placeholder="Diretório de trabalho (cwd, opcional)"
+                      placeholder={t('srv.cwd_placeholder')}
                       value={baseCwd}
                       onChange={(e) => setBaseCwd(e.target.value)}
                     />
@@ -828,7 +828,7 @@ export const ServersView: React.FC<ServersViewProps> = ({
                       />
                       <input
                         className="input-field mono"
-                        placeholder="Override de cwd desta instância (opcional)"
+                        placeholder={t('srv.cwd_override_placeholder')}
                         value={instCwd}
                         onChange={(e) => setInstCwd(e.target.value)}
                       />
@@ -1025,34 +1025,34 @@ export const ServersView: React.FC<ServersViewProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  Saída <code className="mono">stderr</code> em tempo real (últimas 200 linhas, atualização automática)
+                  {t('srv.console_desc')}
                 </span>
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={() => {
                     navigator.clipboard?.writeText(stderrLines.join('\n'));
-                    onToast('Console stderr copiado!');
+                    onToast(t('srv.console_copied'));
                   }}
                   disabled={stderrLines.length === 0}
                 >
-                  Copiar Logs
+                  {t('srv.console_copy')}
                 </button>
               </div>
               {loadingStderr && stderrLines.length === 0 ? (
                 <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', fontSize: '12.5px' }}>
-                  Carregando logs...
+                  {t('srv.console_loading')}
                 </div>
               ) : stderrLines.length === 0 ? (
                 <div style={{ padding: '18px', borderRadius: '12px', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', fontSize: '12.5px' }}>
-                  Nenhuma saída em <code className="mono">stderr</code> registrada para esta instância ainda.
+                  {t('srv.console_empty')}
                 </div>
               ) : (
                 <CodeBlock
                   language="cli"
                   maxHeight="420px"
                   code={stderrLines.join('\n')}
-                  onCopy={() => onToast('Console stderr copiado!')}
+                  onCopy={() => onToast(t('srv.console_copied'))}
                 />
               )}
             </div>

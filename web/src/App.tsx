@@ -324,7 +324,7 @@ export default function App() {
             {!collapsed && <span>{t(n.key)}</span>}
           </button>
         ))}
-        {!collapsed && <div className="nav-section-label">DESCOBERTA</div>}
+        {!collapsed && <div className="nav-section-label">{t('nav.discovery')}</div>}
         <button type="button" title={t('nav.add_server')} className="nav-btn" onClick={() => setAddOpen(true)}>
           <PlusCircle size={17} color="#60A5FA" />
           {!collapsed && <span>{t('nav.add_server')}</span>}

@@ -13,6 +13,7 @@ import {
 import type { ExecResult, Profile, Workflow } from '../types';
 import { api } from '../api';
 import { CodeBlock, CodeEditor } from '../components/CodeHighlight';
+import { useI18n } from '../i18n';
 
 interface WorkflowsViewProps {
   profiles: Profile[];
@@ -95,6 +96,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
   onOpenInPlayground,
   onToast,
 }) => {
+  const { t } = useI18n();
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [selected, setSelected] = useState<string>('');
   const [isNew, setIsNew] = useState(true);
@@ -152,7 +154,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
       setTestProfile(draftWorkflow.profile);
     }
     setActiveTab('props');
-    onToast('Script do Playground carregado! Preencha o nome e salve.');
+    onToast(t('wf.draft_loaded'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftWorkflow?.seq]);
 
@@ -360,17 +362,17 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 4px 8px' }}>
           <strong style={{ fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <WorkflowIcon size={15} />
-            <span>Workflows ({workflows.length})</span>
+            <span>{t('wf.title')} ({workflows.length})</span>
           </strong>
           <button type="button" className="btn btn-sm btn-primary" onClick={startNew}>
             <Plus size={13} />
-            <span>Novo</span>
+            <span>{t('wf.new')}</span>
           </button>
         </div>
 
         {workflows.length === 0 ? (
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '12px 6px' }}>
-            Nenhum workflow salvo ainda. Crie um novo ou salve direto pelo Playground.
+            {t('wf.empty')}
           </div>
         ) : (
           workflows.map((wf) => {
@@ -386,11 +388,11 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
                     {wf.name}
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                    {paramCount} param · {wf.profiles && wf.profiles.length > 0 ? wf.profiles.join(', ') : 'Todos os perfis'}
+                    {paramCount} param · {wf.profiles && wf.profiles.length > 0 ? wf.profiles.join(', ') : t('wf.all_profiles')}
                   </div>
                 </div>
                 <span className={`badge ${wf.disabled ? 'badge-gray' : 'badge-green'}`}>
-                  {wf.disabled ? 'Off' : 'Ativo'}
+                  {wf.disabled ? t('wf.status_off') : t('wf.status_active')}
                 </span>
               </div>
             );
@@ -403,7 +405,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <strong className="mono" style={{ fontSize: '16px', color: 'var(--accent)' }}>
-              {isNew ? 'Novo Workflow' : `workflows.${name}`}
+              {isNew ? t('wf.new_title') : `workflows.${name}`}
             </strong>
             {description && !isNew && (
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>{description}</div>
@@ -420,7 +422,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
                 }}
               >
                 <Copy size={12} />
-                <span>Copiar</span>
+                <span>{t('wf.btn_copy')}</span>
               </button>
             )}
             {onOpenInPlayground && (
@@ -430,18 +432,18 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
                 onClick={() => onOpenInPlayground(code, wfProfiles[0] || testProfile)}
               >
                 <Terminal size={12} />
-                <span>Abrir no Playground</span>
+                <span>{t('wf.btn_playground')}</span>
               </button>
             )}
             {!isNew && (
               <button type="button" className="btn btn-sm btn-danger" onClick={handleDelete}>
                 <Trash2 size={12} />
-                <span>Excluir</span>
+                <span>{t('wf.btn_delete')}</span>
               </button>
             )}
             <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={handleSave}>
               <Save size={12} />
-              <span>{saving ? 'Salvando...' : 'Salvar'}</span>
+              <span>{saving ? t('wf.btn_saving') : t('wf.btn_save')}</span>
             </button>
           </div>
         </div>
@@ -450,15 +452,15 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
         <div className="tabs-bar" style={{ marginBottom: 0 }}>
           <button type="button" className={`tab-btn ${activeTab === 'code' ? 'active' : ''}`} onClick={() => setActiveTab('code')}>
             <Code2 size={13} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            Código
+            {t('wf.tab_code')}
           </button>
           <button type="button" className={`tab-btn ${activeTab === 'props' ? 'active' : ''}`} onClick={() => setActiveTab('props')}>
             <Sliders size={13} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            Propriedades & Parâmetros ({params.length})
+            {t('wf.tab_props')} ({params.length})
           </button>
           <button type="button" className={`tab-btn ${activeTab === 'test' ? 'active' : ''}`} onClick={() => setActiveTab('test')}>
             <Play size={13} style={{ marginRight: '5px', verticalAlign: '-2px' }} />
-            Testar
+            {t('wf.tab_test')}
           </button>
         </div>
 
@@ -467,7 +469,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {destructureHint && (
               <div style={{ padding: '7px 10px', borderRadius: '8px', background: 'var(--bg-subtle)', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                Parâmetros injetados automaticamente: <code className="mono" style={{ color: 'var(--accent)' }}>{destructureHint}</code>
+                {t('wf.injected_params')} <code className="mono" style={{ color: 'var(--accent)' }}>{destructureHint}</code>
               </div>
             )}
             <CodeEditor
@@ -490,14 +492,14 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <input
                 className="input-field mono"
-                placeholder="slug-do-workflow (ex: resumo_sprint)"
+                placeholder={t('wf.name_placeholder')}
                 disabled={!isNew}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
               <input
                 className="input-field"
-                placeholder="Tags separadas por vírgula (ex: jira, sprint)"
+                placeholder={t('wf.tags_placeholder')}
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
               />
@@ -505,7 +507,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
 
             <input
               className="input-field"
-              placeholder="Descrição (exibida para a LLM no search_tools)"
+              placeholder={t('wf.desc_placeholder')}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
@@ -513,7 +515,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '10px 12px', borderRadius: '10px', background: 'var(--bg-subtle)' }}>
               <div>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  Perfis com acesso (nenhum selecionado = todos os perfis)
+                  {t('wf.profiles_label')}
                 </div>
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   {profiles.map((p) => {
@@ -537,21 +539,21 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
               </div>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={!disabled} onChange={(e) => setDisabled(!e.target.checked)} />
-                <span>Workflow ativo</span>
+                <span>{t('wf.active_toggle')}</span>
               </label>
             </div>
 
             <div style={{ paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-                <strong style={{ fontSize: '13px' }}>Parâmetros de Entrada (`inputSchema`)</strong>
+                <strong style={{ fontSize: '13px' }}>{t('wf.params_title')}</strong>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <button type="button" className="btn btn-sm" onClick={toggleRawSchema}>
-                    {rawSchemaMode ? 'Usar Formulário' : 'Editar JSON bruto'}
+                    {rawSchemaMode ? t('wf.use_form') : t('wf.edit_raw_json')}
                   </button>
                   {!rawSchemaMode && (
                     <button type="button" className="btn btn-sm btn-primary" onClick={addParam}>
                       <Plus size={12} />
-                      <span>Parâmetro</span>
+                      <span>{t('wf.add_param')}</span>
                     </button>
                   )}
                 </div>
@@ -561,7 +563,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
                 <CodeEditor language="json" minHeight="180px" maxHeight="320px" value={rawSchemaText} onChange={setRawSchemaText} />
               ) : params.length === 0 ? (
                 <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--bg-subtle)', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  Nenhum parâmetro declarado. Clique em <strong>+ Parâmetro</strong> para definir entradas tipadas (com valor padrão opcional).
+                  {t('wf.no_params')}
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -581,7 +583,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
                       <input
                         className="input-field mono"
                         style={{ height: '30px', fontSize: '12px' }}
-                        placeholder="nome"
+                        placeholder={t('wf.param_name')}
                         value={r.name}
                         onChange={(e) => updateParam(r.id, { name: e.target.value })}
                       />
@@ -601,24 +603,24 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
                       <input
                         className="input-field mono"
                         style={{ height: '30px', fontSize: '12px' }}
-                        placeholder="default"
+                        placeholder={t('wf.param_default')}
                         value={r.defaultValue}
                         onChange={(e) => updateParam(r.id, { defaultValue: e.target.value })}
                       />
                       <input
                         className="input-field"
                         style={{ height: '30px', fontSize: '12px' }}
-                        placeholder="descrição"
+                        placeholder={t('wf.param_desc')}
                         value={r.description}
                         onChange={(e) => updateParam(r.id, { description: e.target.value })}
                       />
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', cursor: 'pointer', whiteSpace: 'nowrap' }} title="Obrigatório">
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', cursor: 'pointer', whiteSpace: 'nowrap' }} title={t('wf.param_req')}>
                         <input
                           type="checkbox"
                           checked={r.required}
                           onChange={(e) => updateParam(r.id, { required: e.target.checked })}
                         />
-                        <span>Req</span>
+                        <span>{t('wf.param_req')}</span>
                       </label>
                       <button type="button" className="btn btn-sm btn-danger" style={{ padding: '4px 6px' }} onClick={() => removeParam(r.id)}>
                         <Trash2 size={12} />
@@ -635,7 +637,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
         {activeTab === 'test' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>Perfil:</span>
+              <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{t('wf.test_profile')}</span>
               <select
                 className="input-field"
                 style={{ width: '220px', height: '32px' }}
@@ -648,7 +650,7 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
               </select>
               <button type="button" className="btn btn-sm btn-primary" disabled={running} onClick={handleRunTest} style={{ marginLeft: 'auto' }}>
                 <Play size={13} />
-                <span>{running ? 'Executando...' : 'Executar Teste'}</span>
+                <span>{running ? t('wf.test_running') : t('wf.test_run')}</span>
               </button>
             </div>
 
@@ -687,14 +689,14 @@ export const WorkflowsView: React.FC<WorkflowsViewProps> = ({
                 <strong>Erro:</strong> {errMsg}
               </div>
             ) : !result ? (
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Clique em <strong>Executar Teste</strong> para validar o workflow.</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('wf.test_hint')}</div>
             ) : resTab === 'json' ? (
               <CodeBlock language="json" maxHeight="280px" code={JSON.stringify(result.value ?? null, null, 2)} />
             ) : resTab === 'console' ? (
               <CodeBlock language="typescript" maxHeight="280px" code={(result.logs || []).join('\n') || '// empty'} />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {(result.traces || []).length === 0 && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Sem traces.</span>}
+                {(result.traces || []).length === 0 && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('wf.test_no_traces')}</span>}
                 {(result.traces || []).map((tr, i) => (
                   <div key={i} className="mono" style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', borderRadius: '8px', background: 'var(--bg-subtle)' }}>
                     <span>{tr.server}/{tr.instance}.{tr.tool}{tr.error ? ` — ${tr.error}` : ''}</span>

@@ -41,7 +41,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, replay
     setCode(replay.code);
     setResult(null);
     setErrMsg(null);
-    onToast('Script carregado do log para replay!');
+    onToast(t('pg.replay_loaded'));
   }, [replay?.seq]);
 
   const completionSource = useCallback(
@@ -193,7 +193,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ profiles, replay
           {onSaveAsWorkflow && (
             <button type="button" className="btn" onClick={() => onSaveAsWorkflow(code, profile)}>
               <Save size={14} />
-              <span>Salvar como Workflow</span>
+              <span>{t('pg.save_as_workflow')}</span>
             </button>
           )}
           <button type="button" className="btn btn-primary" disabled={running} onClick={run}>
